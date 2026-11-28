@@ -23,6 +23,8 @@ export type LineReq = {
   stress?: string;                         // the line above, spoken: CAPITALS = strong syllables
   current?: string;                        // what's on the line now (may be empty)
   avoid?: string[];                        // ideas already shown
+  mode?: 'next' | 'fit';                   // 'fit' = rewrite the current line to sit on the beat
+  pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
 };
 
 export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: string[] }> {
@@ -34,7 +36,20 @@ export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: stri
   const rhyme = clip(b.rhyme, 30).replace(/[^A-Za-z']/g, '');
   const sheet = lines.map((t, i) => `${i + 1}. ${i === li ? '>>> (write this line)' + (t.trim() ? ` [draft: ${t}]` : '') : (t || '(empty)')}`).join('\n') || `1. >>> (write this line)`;
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map((x) => clip(x, 140));
-  const prompt = [
+  const fit = b.mode === 'fit' && clip(b.current, 140).trim();
+  const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
+  const prompt = fit ? [
+    `You are a hit songwriter and vocal coach. Song: "${clip(b.title, 60) || 'untitled'}". Lyrics so far:\n${sheet}`,
+    `Rewrite line ${li + 1}: "${fit}" so it sings naturally on the melody's rhythm.`,
+    pattern ? `The melody's rhythm, one slot per sung syllable: ${pattern}\n(DUM = strong beat 1 or 3, dum = beat 2 or 4, da = between beats.)` : '',
+    `- Put the syllables people naturally lean on (stressed syllables, important words) on DUM and dum slots; small words and weak syllables on da.`,
+    `- Keep the meaning, mood, point of view and the key images. You may reorder words, swap a word for a close synonym, add or drop small words, or use contractions.`,
+    `- About ${syl} syllables (${Math.max(2, syl - 1)}\u2013${syl + 1}).`,
+    rhyme ? `- Keep it ending on a word that rhymes with "${rhyme}".` : `- Keep the same end word if you can, since it may carry the rhyme.`,
+    `- Say it the way people talk. Original words only.`,
+    avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
+    `Write 6 different versions. Reply with JSON only: {"lines":["...","..."]}`,
+  ].filter(Boolean).join('\n') : [
     `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}"${b.theme ? `, about: ${clip(b.theme, 60)}` : ''}. Section: ${clip(b.section, 20) || 'Verse'}.`,
     `Lyrics so far:\n${sheet}`,
     `Write 6 different options for line ${li + 1}. Rules:`,

@@ -327,7 +327,9 @@ export async function run() {
 
   await S.test("✨ Line ideas: sends the song + rhyme + syllable aim, shows the 3 best (rhyming first) with ▶ and Use; lyrics change only on Use and Undo puts them back; signed out / server down says so plainly", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null, down = false;
-    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+    let nosrv = false; await ctx.exposeFunction("__down", (v) => { down = v; }); await ctx.exposeFunction("__nosrv", (v) => { nosrv = v; });
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (nosrv) return r.fulfill({ status: 404, contentType: "text/html", body: "<h1>Not found</h1>" }); if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: !down }) });
       if (down) return r.fulfill({ status: 503, contentType: "application/json", headers: h, body: JSON.stringify({ error: "Line ideas aren't turned on yet." }) });
       sent = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["nobody hears me when I call", "the quiet in this empty hall", "I wonder if you think of me", "and still I feel so very small"] }) }); });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", ""], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } }, "Trav");
@@ -346,8 +348,33 @@ export async function run() {
     assert(r.lyrBefore[3] === "" && r.after[3] && r.after[3] !== "" && JSON.stringify(r.after.slice(0, 3)) === JSON.stringify(r.lyrBefore.slice(0, 3)), "Use changed the wrong line " + JSON.stringify(r));
     assert(r.undone[3] === "", "Undo did not put the line back " + JSON.stringify(r.undone));
     down = true; const r2 = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); document.querySelector('.sw-line[data-l="3"] [data-a="ideas"]').click(); await w(300); document.querySelector("[data-ai]").click(); await w(800);
-      const t1 = document.querySelector(".sw-ai").innerText; localStorage.removeItem("majick-token"); document.querySelector("[data-ai]").click(); await w(300); return { t1, t2: document.querySelector(".sw-ai").innerText }; });
-    assert(/aren't turned on yet/.test(r2.t1) && /Sign in/.test(r2.t2), "unclear message when the server can't help " + JSON.stringify(r2));
+      const t1 = document.querySelector(".sw-ai").innerText; window.__down(false); localStorage.removeItem("majick-token"); document.querySelector("[data-airetry]").click(); await w(600); const t2 = document.querySelector(".sw-ai").innerText;
+      window.__nosrv(true); document.querySelector("[data-airetry]").click(); await w(600); return { t1, t2, t3: document.querySelector(".sw-ai").innerText }; });
+    assert(/aren't turned on yet/.test(r2.t1) && /Sign in/.test(r2.t2) && /needs the main MMU site/.test(r2.t3), "unclear message when the server can't help " + JSON.stringify(r2));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("✨ Fit it to the beat: beat map shows each syllable under 1 & 2 & 3 & 4 &; the AI gets the line + rhythm pattern; best-fitting versions show with their own beat map, ▶ and Use; Undo puts the line back", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null;
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) });
+      sent = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["What a great day to give thanks", "Such a great day to give thanks", "a great day today to give thanks"] }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Thanks", ["Today a great day to give thanks", "We gather round the table"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } }, "Trav");
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false;
+      const P = { today: "T AH0 D EY1", great: "G R EY1 T", day: "D EY1", give: "G IH1 V", thanks: "TH AE1 NG K S", what: "W AH1 T", such: "S AH1 CH", gather: "G AE1 DH ER0", round: "R AW1 N D", table: "T EY1 B AH0 L" };
+      window.swDM = (q) => { const m = /sp=([^&]+)/.exec(q), wd = m ? decodeURIComponent(m[1]) : ""; return Promise.resolve(P[wd] ? [{ word: wd, tags: ["pron:" + P[wd]] }] : []); };
+      const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100);
+      document.querySelector('.sw-line[data-l="0"] [data-a="ideas"]').click(); await w(1500);
+      const fm = document.querySelector(".sw-fitm"), cells = [...fm.querySelectorAll(".sw-bg .sw-bgc")], out = { labels: cells.slice(0, 8).map((c) => c.querySelector("i").textContent).join(""), placed: fm.querySelectorAll(".sw-bg b").length, before: swSong().sections[0].lines[0].t };
+      const fb = fm.querySelector("[data-fitai]"); out.btn = !!fb; if (fb) fb.click(); await w(1500);
+      out.vers = [...fm.querySelectorAll(".sw-fitai .sw-pfv span")].map((e) => e.textContent); out.grids = fm.querySelectorAll(".sw-fitai .sw-bg").length; out.same = swSong().sections[0].lines[0].t === out.before;
+      const u = fm.querySelector('[data-fu="0"]'); if (u) u.click(); await w(200); out.used = swSong().sections[0].lines[0].t; out.line2 = swSong().sections[0].lines[1].t;
+      const ub = document.querySelector("#swUndo button"); if (ub) ub.click(); await w(100); out.undone = swSong().sections[0].lines[0].t; return out; });
+    assert(r.labels === "1&2&3&4&" && r.placed >= 6, "no beat map " + JSON.stringify(r));
+    assert(r.btn && sent && sent.mode === "fit" && sent.current === "Today a great day to give thanks" && /DUM/.test(sent.pattern) && sent.syl > 0, "fit request missing the line or rhythm " + JSON.stringify(sent));
+    assert(r.vers.length === 3 && r.grids === 3 && r.same, "versions not shown with beat maps, or lyrics changed early " + JSON.stringify(r));
+    assert(r.used !== r.before && r.line2 === "We gather round the table" && r.undone === r.before, "Use/Undo wrong " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
