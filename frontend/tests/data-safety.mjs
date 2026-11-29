@@ -1187,7 +1187,7 @@ export async function run() {
       save(mk("voice", "belt-" + dayKey()), 99); renderVoxBelt(); await until(() => document.getElementById("vbtBody")); out.beltCapped = /enough belting/.test(document.getElementById("vbtBody").textContent);
       openEar("tone"); await w(300); out.earRoute = /Vocal Training/.test((document.querySelector(".ttitle") || {}).textContent || "");
       return out; });
-    assert(r.door && r.hub === 13 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
+    assert(r.door && r.hub === 16 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
     assert(r.range === "45-67 Baritone" && r.shift === -12 && r.warmStart === 47, "range fit " + JSON.stringify(r));
     assert(r.weekly === 1, "weekly check not saved " + JSON.stringify(r));
     assert(r.flowGood >= 90 && r.flowOff <= 20 && r.beltCapped, "flow/belt " + JSON.stringify(r));
@@ -1984,7 +1984,42 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-  await S.test("REAL TAPS: Scale Runs — slower default pace that's remembered, hear the first note and sing it to begin, 4-click count-in, Stop really stops, leaving mid-run leaves no notes playing (no overlap)", async () => {
+      await S.test("REAL TAPS: Sing in a style — Pop, Singer-Songwriter and Alternative open from search, play listen bars then sing bars over the groove, and score pitch plus each style's focus (on the beat / held ending / soft-then-loud)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }])); }
+      window.__opens = 0;
+      navigator.mediaDevices.getUserMedia = async () => { window.__opens++; const c = new AudioContext(), d = c.createMediaStreamDestination();
+        const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), ch = nb.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        const room = c.createBufferSource(); room.buffer = nb; room.loop = true; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; const rg = c.createGain(); rg.gain.value = 0.003; room.connect(lp); lp.connect(rg); rg.connect(d); room.start();
+        const hs = c.createBufferSource(); hs.buffer = nb; hs.loop = true; const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 4000; const hg = c.createGain(); hg.gain.value = 0; hs.connect(hp); hp.connect(hg); hg.connect(d); hs.start();
+        const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        window.__voice = { hiss: (on) => hg.gain.setTargetAtTime(on ? 0.006 : 0, c.currentTime, 0.02),
+          sing: (f, gn) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(gn || 0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); },
+          glide: (f1, f2, s) => { o.frequency.setValueAtTime(f1, c.currentTime); o.frequency.exponentialRampToValueAtTime(f2, c.currentTime + s / 2); o.frequency.exponentialRampToValueAtTime(f1, c.currentTime + s); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } };
+        return d.stream; };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.evaluate(() => { window.__sung = 0; const o = window.playSing; window.playSing = function () { window.__sung++; return o.apply(this, arguments); }; });
+    const res = {};
+    for (const [id, title] of [["pop", "Pop"], ["ss", "Singer-Songwriter"], ["alt", "Alternative"]]) {
+      const q = pg.locator("#homeSearch"); for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(400); }
+      await q.fill(""); await q.click(); await pg.keyboard.type(title); await pg.waitForTimeout(500);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: new RegExp("^" + title + "$") }) }).first().click(); await pg.waitForTimeout(900);
+      await pg.locator("#gnGo").click(); await pg.waitForTimeout(300);
+      await pg.evaluate((id) => { window.__iv = setInterval(() => { const h = document.getElementById("gnHint").textContent, cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
+        const key = gnKey(VX_STYLES[id]), L = VX_STYLES[id].lines[0], k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] - 69) / 12), /power/.test(h) ? 0.12 : id === "alt" ? 0.03 : 0.05); }, 60); }, id);
+      for (let k = 0; k < 70 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(500);
+      await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); });
+      res[id] = await pg.locator("#gnFb").innerText();
+    }
+    assert(/[AB]\n/.test(res.pop) && /in tune/.test(res.pop) && /after the beat/.test(res.pop), "Pop didn't score " + res.pop);
+    assert(/[AB]\n/.test(res.ss) && /held/.test(res.ss), "Singer-Songwriter didn't score " + res.ss);
+    assert(/[AB]\n/.test(res.alt) && /\+\d+ dB/.test(res.alt), "Alternative didn't score the contrast " + res.alt);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Scale Runs 'Wait for me' — the run holds on a note until you sing it (replaying the piano), then moves on; the lane shows your voice", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }])); }
@@ -2004,12 +2039,48 @@ export async function run() {
     const open = async () => { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type("Scale Runs"); await pg.waitForTimeout(400);
       await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Scale Runs$/ }) }).first().click(); await pg.waitForTimeout(900); };
     await open();
-    assert(/75\/min/.test(await pg.locator("#wmDurV").innerText()), "default pace isn't the slower 75/min: " + (await pg.locator("#wmDurV").innerText()));
-    await pg.locator("#wmDur").fill("0.8"); assert(/60\/min/.test(await pg.locator("#wmDurV").innerText()), "pace slider didn't slow to 60/min");
+    await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(300); await pg.locator('#wmPace [data-pace="wait"]').click(); await pg.locator("#czAX").click(); await pg.waitForTimeout(300);
+    await pg.locator("#wmGo").click(); await pg.waitForTimeout(400); await pg.locator("#wmSkip").click();
+    for (let k = 0; k < 40 && (await pg.evaluate(() => WARM.phase !== "run")); k++) await pg.waitForTimeout(250);
+    await pg.waitForTimeout(6000); const held = await pg.evaluate(() => ({ vt: WARM.lane.vt, first: WARM.lane.notes.find((n) => !n.cue), waits: WARM.waits }));
+    const s0 = await pg.evaluate(() => window.__sung); await pg.waitForTimeout(3000); const replays = (await pg.evaluate(() => window.__sung)) - s0;
+    await pg.evaluate(() => { const n = WARM.lane.notes.find((x) => !x.cue); window.__voice.sing(440 * Math.pow(2, (n.midi - 69) / 12)); }); await pg.waitForTimeout(2500); await pg.evaluate(() => window.__voice.sing(0));
+    const moved = await pg.evaluate(() => ({ vt: WARM.lane.vt, hit: WARM.lane.notes.find((n) => !n.cue).hit, trace: WARM.lane.trace.filter((p) => p.ok).length }));
+    await pg.screenshot({ path: "/tmp/shots/scales-wait.png" }); await pg.locator("#wmGo").click();
+    assert(held.vt < held.first.b1 && held.waits >= 1, "didn't wait on the first note " + JSON.stringify(held));
+    assert(replays >= 1, "didn't replay the note while waiting");
+    assert(moved.hit && moved.vt > held.first.b1 && moved.trace > 3, "didn't move on after I sang it " + JSON.stringify(moved));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a wide note lane, hear the first note and sing it to begin, 4-click count-in, Stop really stops, leaving mid-run leaves no notes playing (no overlap)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }])); }
+      window.__opens = 0;
+      navigator.mediaDevices.getUserMedia = async () => { window.__opens++; const c = new AudioContext(), d = c.createMediaStreamDestination();
+        const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), ch = nb.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        const room = c.createBufferSource(); room.buffer = nb; room.loop = true; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 800; const rg = c.createGain(); rg.gain.value = 0.003; room.connect(lp); lp.connect(rg); rg.connect(d); room.start();
+        const hs = c.createBufferSource(); hs.buffer = nb; hs.loop = true; const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 4000; const hg = c.createGain(); hg.gain.value = 0; hs.connect(hp); hp.connect(hg); hg.connect(d); hs.start();
+        const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        window.__voice = { hiss: (on) => hg.gain.setTargetAtTime(on ? 0.006 : 0, c.currentTime, 0.02),
+          sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); },
+          glide: (f1, f2, s) => { o.frequency.setValueAtTime(f1, c.currentTime); o.frequency.exponentialRampToValueAtTime(f2, c.currentTime + s / 2); o.frequency.exponentialRampToValueAtTime(f1, c.currentTime + s); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } };
+        return d.stream; };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.evaluate(() => { window.__sung = 0; const o = window.playSing; window.playSing = function () { window.__sung++; return o.apply(this, arguments); }; });
+    const open = async () => { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type("Scale Runs"); await pg.waitForTimeout(400);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Scale Runs$/ }) }).first().click(); await pg.waitForTimeout(900); };
+    await open();
+    assert(await pg.evaluate(() => WARM.pace === "slow" && /Slow/.test(document.querySelector("#wmPace .sel").textContent)), "default pace isn't Slow");
+    assert(await pg.evaluate(() => { const c = document.getElementById("wmLane"); return c && c.getBoundingClientRect().height >= 200; }), "no wide note lane");
+    await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator('#wmPace [data-pace="fast"]').click(); await pg.locator('#wmPace [data-pace="med"]').click(); await pg.locator("#czAX").click(); await pg.waitForTimeout(400); assert(await pg.evaluate(() => WARM.pace === "med" && load("mjk-warmpace") === "med"), "pace choice not saved");
     await pg.locator("#wmGo").click(); await pg.waitForTimeout(1800);
     assert(/Now sing it/.test(await pg.locator("#wmHint").innerText()), "doesn't ask me to sing the first note: " + (await pg.locator("#wmHint").innerText()));
     assert(/Stop/.test(await pg.locator("#wmGo").innerText()), "no Stop button while running");
-    assert(await pg.locator("#wmDur").isDisabled(), "pace can be changed mid-run");
+    assert(await pg.evaluate(() => document.querySelector('#wmPace [data-pace="fast"]').disabled), "pace can be changed mid-run");
     await pg.evaluate(() => window.__voice.sing(100)); await pg.waitForTimeout(1500);
     assert(await pg.evaluate(() => WARM.phase === "find"), "a wrong note started the scale");
     await pg.evaluate(() => { const N = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"], m = document.getElementById("wmCur").textContent.match(/^([A-G]#?)(\d)/); window.__voice.sing(440 * Math.pow(2, ((+m[2] + 1) * 12 + N.indexOf(m[1]) - 69) / 12)); });
@@ -2026,10 +2097,10 @@ export async function run() {
     await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Scale Runs$/ }) }).first().click(); await pg.waitForTimeout(700);
     await pg.locator("#wmGo").click(); await pg.waitForTimeout(400); await pg.locator("#wmSkip").click(); await pg.waitForTimeout(5300);
     const t = await pg.evaluate(async () => { const c = window.__sung; await new Promise((r) => setTimeout(r, 3000)); return window.__sung - c; });
-    assert(t <= 5, "two scales playing at once: " + t + " notes in 3 s at 60/min");
+    assert(t <= 5, "two scales playing at once: " + t + " notes in 3 s at the Medium pace");
     await pg.locator("#wmGo").click(); await pg.screenshot({ path: "/tmp/shots/scales-p.png" });
     await pg.reload(); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600); await open();
-    assert(/60\/min/.test(await pg.locator("#wmDurV").innerText()), "pace not remembered after reload");
+    assert(await pg.evaluate(() => WARM.pace === "med" && /Medium/.test(document.querySelector("#wmPace .sel").textContent)), "pace not remembered after reload");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
@@ -2097,7 +2168,8 @@ export async function run() {
     await pg.locator("#vsGo").click(); await pg.waitForTimeout(400); await pg.evaluate(() => window.__voice.glide(130, 520, 9)); await pg.waitForTimeout(11500); await pg.evaluate(() => window.__voice.sing(0));
     assert(/covered \d+%/.test(await pg.locator("#vsH").innerText()), "siren didn't grade");
     await pg.locator("#vsGo").click(); await pg.waitForTimeout(1200);
-    await pg.locator("#wmDur").fill("1.3"); await pg.locator("#wmGo").click(); await pg.waitForTimeout(1700);
+    await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(300); await pg.locator('#wmPace [data-pace="fast"]').click(); await pg.locator("#czAX").click(); await pg.waitForTimeout(300);
+    await pg.locator("#wmGo").click(); await pg.waitForTimeout(1700);
     await pg.evaluate(() => { const N = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"], m = document.getElementById("wmCur").textContent.match(/^([A-G]#?)(\d)/); window.__voice.sing(440 * Math.pow(2, ((+m[2] + 1) * 12 + N.indexOf(m[1]) - 69) / 12)); });
     for (let k = 0; k < 90 && (await pg.evaluate(() => WARM.on)); k++) await pg.waitForTimeout(1000); await pg.evaluate(() => window.__voice.sing(0)); await pg.waitForTimeout(1200);
     await pg.locator("#view button").filter({ hasText: /Next/ }).filter({ visible: true }).first().click(); await pg.waitForTimeout(900);
