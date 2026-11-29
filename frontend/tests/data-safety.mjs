@@ -272,6 +272,24 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Record part + All melodies: Record row offers Whole Verse / Bars 1–2 / Bars 3–4; Bars 3–4 makes ● Record say lines 3–4; 📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
+      out.parts = [...document.querySelectorAll("[data-part]")].map((b) => b.textContent);
+      document.querySelector('[data-part="b"]').click(); await w(80); out.rec = document.getElementById("swRecB").textContent;
+      document.querySelector('[data-part="all"]').click(); await w(80); out.recAll = document.getElementById("swRecB").textContent;
+      out.rollsBefore = document.querySelectorAll(".sw-rollbox").length; document.querySelector("[data-open]").click(); await w(100); out.rolls = document.querySelectorAll(".sw-rollbox").length;
+      document.querySelector('.sw-line[data-l="1"] .sw-t').focus(); await w(80); out.rollsAfterTap = document.querySelectorAll(".sw-rollbox").length; out.fitShown = [...document.querySelectorAll(".sw-fit")].filter((e) => e.offsetParent).length; return out; });
+    assert(r.parts.join("|") === "Whole Verse|Bars 1–2|Bars 3–4", "part buttons " + JSON.stringify(r));
+    assert(/lines 3–4/.test(r.rec) && /lines 1–4/.test(r.recAll), "record label " + JSON.stringify(r));
+    assert(r.rollsBefore <= 1 && r.rolls === 4 && r.rollsAfterTap === 4 && r.fitShown === 4, "all melodies not open " + JSON.stringify(r));
+    await pg.reload(); await pg.waitForTimeout(400); await open(pg);
+    const n = await pg.evaluate(async () => { SW.lib = false; swDraw(); await new Promise((z) => setTimeout(z, 100)); return document.querySelectorAll(".sw-rollbox").length; });
+    assert(n === 4, "All melodies not remembered " + n);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Practice Coach: 🎯 Coach shows on a section with a melody and words; tapping it opens the note lane; singing a line in tune scores it high and saves your best; singing it off scores it low with a tip and offers 'Next weak line'; ← closes it and the melody guide setting is back as it was", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
