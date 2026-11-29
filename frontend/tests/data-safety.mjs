@@ -259,6 +259,34 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Record cleanup: ● Record says exactly which lines it records (selected lines, else the section), Play loop never changes it, those line numbers go red while recording, the take lands only on them with a plain 'Take N saved on …' message, ◀ 1 bar shifts it, lyrics untouched; Write by singing only fills empty lines and never adds lines", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); SW.active = { s: sg.sections[0].id, l: 1 }; swDraw(); await w(100);
+      const lbl = () => document.getElementById("swRecB").textContent, out = { l0: lbl() };
+      document.querySelector('.sw-line[data-l="1"] [data-pick]').click(); await w(80); document.querySelector('.sw-line[data-l="2"] [data-pick]').click(); await w(80); out.l1 = lbl();
+      document.querySelector('[data-loop="8"]').click(); await w(80); out.l2 = lbl(); document.querySelector('[data-loop="0"]').click(); await w(80);
+      unlockAudio(); const a = ac(); await a.resume(); const o = a.createOscillator(), g = a.createGain(), dd = a.createMediaStreamDestination(); g.gain.value = 0.2; o.connect(g); g.connect(dd); o.start(); micStream = dd.stream; window.ensureMic = () => { micStream = dd.stream; return Promise.resolve(true); };
+      const lyr0 = swSong().sections[0].lines.map((l) => l.t).join("|"); document.getElementById("swRecB").click(); await w(900);
+      out.red = [...document.querySelectorAll(".sw-line.recOn")].map((e) => e.dataset.l).join(",");
+      for (let k = 0; k < 40 && !(swSong().takes && swSong().takes.Verse); k++) await w(400); await w(500); swStopPlay();
+      const s1 = swSong(), key = swTakeKey(s1, "Verse", 1); out.at = Object.keys((s1.takeMeta[key] || {}).at || {}).sort().join(","); out.msg = document.getElementById("swRecMsg").textContent; out.lyrSame = s1.sections[0].lines.map((l) => l.t).join("|") === lyr0;
+      const at0 = s1.takeMeta[key].at[1]; document.querySelector('[data-nbar="1"]').click(); await w(200); swStopPlay(); out.barShift = +(swSong().takeMeta[key].at[1] - at0).toFixed(3);
+      /* Write by singing: hidden on a full section; on a section with one empty line it fills only that line */
+      out.singFull = !!document.querySelector('.sw-sec [data-m="singsec"]:not([hidden])');
+      const s2 = swSong(), sec = s2.sections[0]; sec.lines[3].t = ""; swSave(); swDraw(); await w(100); out.singShown = !!document.querySelector('.sw-sec [data-m="singsec"]:not([hidden])');
+      const nLines = sec.lines.length; window.swGridNotes = () => [{ midi: 60, step: 0, len: 2 }, { midi: 62, step: 4, len: 2 }, { midi: 64, step: 16, len: 2 }, { midi: 65, step: 20, len: 2 }];
+      swSingFill(s2, sec, { frames: [{ t: 0 }, { t: 3 }], words: "hello there new words" }, 16, swS16()); await w(200);
+      out.after = swSong().sections[0].lines.map((l) => l.t); out.nSame = swSong().sections[0].lines.length === nLines; try { o.stop(); } catch (e) {} return out; });
+    assert(/Record Verse lines 1–4/.test(r.l0) && /Record Verse lines 2–3/.test(r.l1) && r.l2 === r.l1, "Record label doesn't say what it records " + JSON.stringify(r));
+    assert(r.red === "1,2", "selected lines not red while recording " + JSON.stringify(r));
+    assert(r.at === "1,2" && /Take 1 saved on Verse lines 2–3/.test(r.msg) && r.lyrSame, "take not on exactly those lines " + JSON.stringify(r));
+    assert(Math.abs(r.barShift - 240 / 170) < 0.01, "1-bar shift wrong " + JSON.stringify(r));
+    assert(!r.singFull && r.singShown, "Write by singing shown on a full section " + JSON.stringify(r));
+    assert(r.nSame && r.after[0] === "am I the only one" && r.after[1] === "who feels it all" && r.after[2] === "the night is long" && r.after[3], "Write by singing changed written lines or added lines " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Clean takes: a quiet mic take is saved louder (peak ~0.7, no clipping); Timing earlier/later moves only that take's timing and is remembered; lyrics untouched", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
