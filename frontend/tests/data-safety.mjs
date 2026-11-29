@@ -290,6 +290,24 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Verse 2 has its own takes: recording Verse 1 never plays on Verse 2's lines; recording Verse 2 saves a separate take; Play uses each verse's own voice; Verse 1's old takes stay put", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 170, prog: { Verse: 1, Chorus: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "a brand new line"; v2.lines[1].t = "another new one"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
+      unlockAudio(); const a = ac(); await a.resume(); const o = a.createOscillator(), g = a.createGain(), dd = a.createMediaStreamDestination(); g.gain.value = 0.2; o.connect(g); g.connect(dd); o.start(); micStream = dd.stream; window.ensureMic = () => { micStream = dd.stream; return Promise.resolve(true); };
+      const rec = async (secId) => { SW.active = { s: secId, l: 0 }; SW.selL = new Set(); swDraw(); await w(80); const before = JSON.stringify(swSong().takes || {}); document.getElementById("swRecB").click(); for (let k = 0; k < 50 && JSON.stringify(swSong().takes || {}) === before; k++) await w(400); await w(500); swStopPlay(); swDraw(); await w(100); };
+      const out = {}; const s0 = swSong(), v1 = s0.sections[0];
+      await rec(v1.id); const s1 = swSong(); out.afterV1 = JSON.stringify(s1.takes); out.v2take = swTakeFor(s1, swTT(s1, s1.sections[1]), 0); out.v2mic = !!document.querySelector('.sw-line[data-s="' + v2.id + '"] .sw-ltk');
+      await rec(v2.id); const s2 = swSong(); out.afterV2 = JSON.stringify(s2.takes); out.tt2 = swTT(s2, s2.sections[1]);
+      /* what Play would schedule: each verse's own take */
+      const keys = []; const oRun = swRun; window.swRun = (ev, cb) => { ev.filter((e) => e.k === "v").forEach((e) => keys.push(e.key)); }; swPlaySecs(s2.sections, {}); await w(1500); window.swRun = oRun; swStopPlay(); out.keys = [...new Set(keys)];
+      try { o.stop(); } catch (e) {} return out; });
+    assert(r.v2take === 0 && !r.v2mic, "Verse 1's take shows up on Verse 2 " + JSON.stringify(r));
+    assert(/"Verse":1/.test(r.afterV2) && /"Verse#[^"]+":1/.test(r.afterV2) && r.tt2.startsWith("Verse#"), "Verse 2 take not separate " + JSON.stringify(r));
+    assert(r.keys.length === 2 && r.keys.some((k) => /:Verse$/.test(k)) && r.keys.some((k) => /:Verse#/.test(k)), "playback mixes up the verses " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Record part + All melodies: Record row offers Whole Verse / Bars 1–2 / Bars 3–4; Bars 3–4 makes ● Record say lines 3–4; 📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
