@@ -182,7 +182,7 @@ export async function run() {
       const notes = document.querySelectorAll(".sw-line .sw-rollbox rect[rx]").length; SW.mp = "Verse"; SW.pi.Verse = 2; swDraw();
       const pick = { roll: !!document.querySelector(".sw-mp .sw-rollbox"), theory: (document.querySelector(".sw-theory") || {}).textContent || "" }; SW.mp = null; swDraw();
       unlockAudio(); await ac().resume(); window.swShareFile = () => {}; swData().loop = 1; swSave(); swDraw(); document.querySelectorAll(".sw-t")[0].focus(); document.getElementById("swBounce").click(); await new Promise((z) => setTimeout(z, 7000));
-      return { notes, want: swLineNotes(sg, "Verse", 1, sg.sections[0].lines[1].t).length, pick, player: !!document.querySelector("#swBncOut audio"), save: !!document.getElementById("swBncSave") }; });
+      return { notes, want: swLineNotes(sg, "Verse", 1, sg.sections[0].lines[1].t).length, pick, player: !!document.querySelector("#swBncTop audio"), save: !!document.getElementById("swBncSave") }; });
     assert(r.notes === r.want && r.notes > 0, "grid shows " + r.notes + " notes, melody has " + r.want); assert(r.pick.roll && /Range:/.test(r.pick.theory), "melody option view missing");
     assert(r.player && r.save, "bounce result not shown"); assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
@@ -269,6 +269,24 @@ export async function run() {
     assert(r.btns.some((b) => /🔁 Verse/.test(b)) && r.btns.some((b) => /🔁 Chorus/.test(b)) && r.btns.includes("1 line"), "no named section loop buttons " + JSON.stringify(r.btns));
     assert(r.keys.length === 2 && r.keys.every((k) => k.startsWith(r.chId + ":")), "Chorus loop includes other lines " + JSON.stringify(r));
     assert(/Loop Chorus/.test(r.label), "play button doesn't say what it loops " + r.label);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Bounce on a phone: Verse + Chorus bounce shows a timer in the main screen (not hidden in Settings), plays once and stops, then shows the file with a Share / Save button (no surprise share sheet); Play mid-bounce stops it cleanly; back-to-back pieces of one take join into one smooth piece", async () => {
+    const ctx = await b.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 844 } });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 170, prog: { Verse: 1, Chorus: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [swLine(), swLine()]; ch.lines[0].t = "only one only one"; ch.lines[1].t = "I'm the only one"; sg.sections.push(ch); sg.mel.Verse = swCand(sg, "Verse", 0); sg.mel.Chorus = swCand(sg, "Chorus", 0); swSave(); swDraw(); unlockAudio(); await ac().resume();
+      let shared = 0; window.swShareFile = () => { shared++; }; const out = {};
+      document.getElementById("swBounce").click(); await w(1200); const top = document.getElementById("swBncTop"); out.prog = top.textContent; out.inSheet = !!top.closest("#czA");
+      for (let k = 0; k < 40 && !SW.lastBounce; k++) await w(400); out.made = !!SW.lastBounce && SW.lastBounce.name; out.shared = shared; out.card = !!document.querySelector("#swBncTop audio") && !!document.getElementById("swBncSave"); out.stillPlaying = !!SW.stopT;
+      document.getElementById("swBounce").click(); await w(1000); document.getElementById("swPlay").click(); await w(900); out.cancel = document.getElementById("swBncTop").textContent; out.btn = document.getElementById("swBounce").textContent; out.bncRec = BNC.rec;
+      out.join = swVoxJoin([{ k: "v", key: "t1", at: 0, off: 1, dur: 2 }, { k: "v", key: "t1", at: 2, off: 3, dur: 2 }, { k: "v", key: "t2", at: 4, off: 0, dur: 2 }]).filter((e) => e.k === "v").map((e) => e.key + ":" + e.dur).join(",");
+      return out; });
+    assert(/Bouncing/.test(r.prog) && /\d:\d\d \/ \d:\d\d/.test(r.prog) && !r.inSheet, "no visible bounce progress " + JSON.stringify(r));
+    assert(r.made === "Only One - Full song - 4 bars.wav" && r.card && r.shared === 0 && !r.stillPlaying, "bounce result wrong " + JSON.stringify(r));
+    assert(/stopped/i.test(r.cancel) && /Bounce the whole song \(4 bars\)/.test(r.btn) && !r.bncRec, "stopping a bounce didn't clean up " + JSON.stringify(r));
+    assert(r.join === "t1:4,t2:2", "take pieces not joined " + r.join);
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
