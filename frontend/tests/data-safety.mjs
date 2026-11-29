@@ -259,6 +259,19 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Loop a section by name: Play loop shows a button per section (🔁 Verse, 🔁 Chorus); Chorus loops only the chorus lines even with the cursor in the verse, and the play button says '🔁 Loop Chorus'", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [swLine(), swLine()]; ch.lines[0].t = "only one only one"; ch.lines[1].t = "I'm the only one"; sg.sections.push(ch); swSave();
+      SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100);
+      const btns = [...document.querySelectorAll("[data-loop]")].map((b) => b.textContent); const cb = [...document.querySelectorAll("[data-loop]")].find((b) => /Chorus/.test(b.textContent)); cb.click(); await w(100);
+      const keys = [...(swLoopKeys() || [])]; return { btns, keys, chId: ch.id, label: document.getElementById("swPlay").textContent }; });
+    assert(r.btns.some((b) => /🔁 Verse/.test(b)) && r.btns.some((b) => /🔁 Chorus/.test(b)) && r.btns.includes("1 line"), "no named section loop buttons " + JSON.stringify(r.btns));
+    assert(r.keys.length === 2 && r.keys.every((k) => k.startsWith(r.chId + ":")), "Chorus loop includes other lines " + JSON.stringify(r));
+    assert(/Loop Chorus/.test(r.label), "play button doesn't say what it loops " + r.label);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Record cleanup: ● Record says exactly which lines it records (selected lines, else the section), Play loop never changes it, those line numbers go red while recording, the take lands only on them with a plain 'Take N saved on …' message, ◀ 1 bar shifts it, lyrics untouched; Write by singing only fills empty lines and never adds lines", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
@@ -307,20 +320,24 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Clean takes: a quiet mic take is saved louder (peak ~0.7, no clipping); Timing earlier/later moves only that take's timing and is remembered; lyrics untouched", async () => {
+  await S.test("Clean takes: every take is saved at the same singing loudness (a quiet single line matches a loud section take, no clipping); Timing earlier/later moves only that take's timing and is remembered; lyrics untouched", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); const lyr0 = sg.sections[0].lines.map((l) => l.t).join("|"); swSave(); swDraw(); unlockAudio(); const a = ac(); await a.resume();
       const o = a.createOscillator(), g = a.createGain(), dd = a.createMediaStreamDestination(); o.frequency.value = 440; g.gain.value = 0.03; o.connect(g); g.connect(dd); o.start(); micStream = dd.stream; window.ensureMic = () => { micStream = dd.stream; return Promise.resolve(true); };
       swData().loop = "sec"; swSave(); swDraw(); document.getElementById("swRecB").click(); for (let k = 0; k < 40 && !(swSong().takes && swSong().takes.Verse); k++) await w(500); swData().loop = null; swSave(); await w(400); swStopPlay(); swDraw();
       const s1 = swSong(), key = swTakeKey(s1, "Verse", 1), blob = await idbGet("swtake:" + key), out = { saved: !!blob };
-      if (blob) { const dv = new DataView(await blob.arrayBuffer()); let pk = 0, clip = 0; for (let i = 44; i + 1 < dv.byteLength; i += 2) { const x = Math.abs(dv.getInt16(i, true)) / 32768; if (x > pk) pk = x; if (x > 0.99) clip++; } out.peak = +pk.toFixed(3); out.clip = clip; }
+      if (blob) { const dv = new DataView(await blob.arrayBuffer()); let pk = 0, clip = 0, q = 0, n = 0, mid = []; for (let i = 44; i + 1 < dv.byteLength; i += 2) { const x = Math.abs(dv.getInt16(i, true)) / 32768; if (x > pk) pk = x; if (x > 0.99) clip++; }
+        for (let i = 44 + Math.floor((dv.byteLength - 44) * 0.3) & ~1; i + 1 < 44 + Math.floor((dv.byteLength - 44) * 0.7); i += 2) { const x = dv.getInt16(i, true) / 32768; q += x * x; n++; } out.peak = +pk.toFixed(3); out.clip = clip; out.rms = +Math.sqrt(q / Math.max(1, n)).toFixed(3);
+        /* a quiet single line and a loud whole-section take come out equally loud */ const sr = 48000, mk2 = (amp, burst) => { const a = new Float32Array(sr * 3); for (let i = 0; i < a.length; i++) a[i] = amp * Math.sin(2 * Math.PI * 220 * i / sr) * (burst && i > sr && i < sr * 1.05 ? 3 : 1); return a; };
+        const lvl = (a) => { let q2 = 0; for (let i = sr * 2; i < sr * 2.5; i++) q2 += a[i] * a[i]; return Math.sqrt(q2 / (sr * 0.5)); }; const A = swTakeClean(mk2(0.02, false), sr), Bq = swTakeClean(mk2(0.15, true), sr); out.lineRms = +lvl(A).toFixed(3); out.secRms = +lvl(Bq).toFixed(3); }
       const at0 = JSON.stringify(s1.takeMeta[key].at); out.lbl0 = (document.querySelector(".sw-nudge") || {}).textContent || "";
       document.querySelector('[data-nudge="1"]').click(); await w(300); swStopPlay();
       const at1 = swSong().takeMeta[key].at; out.shift = Object.keys(at1).map((k) => +(at1[k] - JSON.parse(at0)[k]).toFixed(3)); out.fix = +load("mjk-swlatfix", 0); out.lbl1 = (document.querySelector(".sw-nudge") || {}).textContent || "";
       out.lyrSame = swSong().sections[0].lines.map((l) => l.t).join("|") === lyr0; try { o.stop(); } catch (e) {} return out; });
     assert(r.saved, "take not saved " + JSON.stringify(r));
-    assert(r.peak > 0.5 && r.peak <= 0.97 && r.clip === 0, "quiet take not leveled to a clean volume " + JSON.stringify(r));
+    assert(r.rms > 0.07 && r.rms < 0.16 && r.peak <= 0.97 && r.clip === 0, "quiet take not leveled to a clean volume " + JSON.stringify(r));
+    assert(Math.abs(r.lineRms - r.secRms) / r.secRms < 0.2, "a single line and a section take come out at different loudness " + JSON.stringify(r));
     assert(/Timing/.test(r.lbl0) && r.shift.length && r.shift.every((x) => x === 0.02) && r.fix === 0.02 && /20 ms earlier/.test(r.lbl1), "timing nudge wrong " + JSON.stringify(r));
     assert(r.lyrSame, "lyrics changed"); assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });

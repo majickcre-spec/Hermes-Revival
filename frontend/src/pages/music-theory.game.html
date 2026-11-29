@@ -4089,7 +4089,7 @@ function swDraw(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song=
     <div class="sw-sub" id="swRecMsg" data-nocz style="text-align:center;margin:2px 0 4px">${swRecNoteHTML()}</div>
     <div class="sw-mix" data-nocz>${[["mel","🎵 Melody"],["ch","🎹 Chords"],["vox","🎤 My voice"],["clk","🥁 Groove"]].map(x=>{const v=Math.round((+swMix()[x[0]]||0)*100);return '<label><span>'+x[1]+'</span><input type="range" min="0" max="100" value="'+v+'" data-mix="'+x[0]+'"><b>'+(v?v+"%":"off")+'</b></label>';}).join("")}</div>
     <div class="rrow2" data-nocz style="justify-content:center;margin-top:6px"><span class="rlab">Play with</span><span class="rchips tight">${[["off","Melody only"],["block","Chords"],["band","🥁 Backing"]].map(v=>{const cur=D.acc||"block",on=v[0]==="block"?(cur==="block"||cur==="arp"):cur===v[0];return '<button class="rchip sm'+(on?" sel":"")+'" data-acc="'+(v[0]==="block"&&cur==="arp"?"arp":v[0])+'">'+v[1]+'</button>';}).join("")}</span></div>
-    <div class="rrow2" data-nocz style="justify-content:center;margin-top:4px"><span class="rlab">Play loop</span><span class="rchips tight">${[["0","Off"],["1","1 bar"],["2","2"],["4","4"],["8","8"],["16","16"],["sec","Section"]].map(v=>'<button class="rchip sm'+(String(D.loop||0)===v[0]?" sel":"")+'" data-loop="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
+    <div class="rrow2" data-nocz style="justify-content:center;margin-top:4px"><span class="rlab">Play loop</span><span class="rchips tight">${[["0","Off"],["1",(D.bars||1)===1?"1 line":"1 bar"],["2","2"],["4","4"],["8","8"],["16","16"]].concat(swLoopSecs(song)).map(v=>'<button class="rchip sm'+(String(D.loop||0)===v[0]?" sel":"")+'" data-loop="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
     <div data-nocz style="text-align:center;margin:4px 0 2px"><button class="rchip sm" id="swBounce">⬇ Bounce ${D.loop?"this loop":"the song"} to send me</button><div id="swBncOut"></div></div>
     <details id="swSet" style="margin-top:8px"${setOpen?" open":""}><summary style="cursor:pointer;list-style:none;padding:8px 2px;font:800 .85rem system-ui;color:var(--muted)">⚙️ Settings</summary>
       <div class="rrow2"><span class="rlab">Songs</span><span class="rchips tight">${D.songs.map(s=>'<button class="rchip sm'+(s.id===song.id?" sel":"")+'" data-song="'+s.id+'">'+swEsc(s.title||"Untitled")+'</button>').join("")}<button class="rchip sm" id="swNew">+ New song</button></span></div>
@@ -4150,7 +4150,7 @@ function swWire(D,song){
     save("mjk-swlatfix",+((+load("mjk-swlatfix",0)||0)+d).toFixed(3));SW.nudgeMs=Math.round(((SW.nudgeMs||0)/1000+d)*1000);swSave();swStopPlay();swDraw();const h=$("#swHear");if(h)h.click();});
   if($("#swHear"))$("#swHear").onclick=()=>{const m=swMix();if(!(m.vox>0.05)){m.vox=0.8;swMixApply();}if(SW.stopT){SW.loopOn=false;swStopPlay();}swPlayMain();};if($("#swThrow"))$("#swThrow").onclick=swThrowLast;
   view.querySelectorAll("[data-mix]").forEach(r=>{const k=r.dataset.mix;r.oninput=()=>{const m=swMix();m[k]=r.value/100;if(k==="clk")D.click=m.clk>0;const l=r.nextElementSibling;if(l)l.textContent=+r.value?r.value+"%":"off";swMixApply();};r.onchange=()=>swSave();});
-  view.querySelectorAll("[data-loop]").forEach(x=>x.onclick=()=>{const v=x.dataset.loop;D.loop=v==="0"?0:(v==="sec"?"sec":+v);swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}swDraw();});
+  view.querySelectorAll("[data-loop]").forEach(x=>x.onclick=()=>{const v=x.dataset.loop;D.loop=v==="0"?0:(/^sec/.test(v)?v:+v);swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}swDraw();});
   if($("#swBounce"))$("#swBounce").onclick=swBounce;swBncPaint();swLoopMark();
   const vb=$("#swVoice");if(vb)vb.onclick=()=>{if(SW.voiceQ||SW.takeAud){swStopPlay();swDraw();return;}
     const tags=song.sections.filter(x=>swTakeN(song,x.tag)).map(x=>x.tag);
@@ -4504,8 +4504,11 @@ function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();unlockAudio();if
   /* a take whose audio is missing or unplayable on this phone is skipped: play again so another take of that line is used */
   if(need.length){SW.stopT=SW.stopT||-1;const bad0=Object.keys(SW.voxBad||{}).length;Promise.all(need.map(swVoxLoad)).then(()=>{if(SW.stopT===-1)SW.stopT=null;if(Object.keys(SW.voxBad||{}).length>bad0&&(opt._retry||0)<3){swPlaySecs(secs,Object.assign({},opt,{_retry:(opt._retry||0)+1}));return;}go();});}else go();}
 /* ---- loop any number of bars, starting at the line you're on ---- */
-function swPlayLbl(){try{const sg=swSong();if(BK.on&&!swHasWords(sg)&&!swHasTakes(sg))return "■ Stop chords";}catch(e){}const nS=SW.selL?SW.selL.size:0;if(nS)return "▶ Play "+nS+(nS>1?" lines":" line");const L=swData().loop;return L?"🔁 Play loop":"▶ Play song";}
+function swPlayLbl(){try{const sg=swSong();if(BK.on&&!swHasWords(sg)&&!swHasTakes(sg))return "■ Stop chords";}catch(e){}const nS=SW.selL?SW.selL.size:0;if(nS)return "▶ Play "+nS+(nS>1?" lines":" line");const L=swData().loop;if(typeof L==="string"&&L.indexOf("sec:")===0){try{const sg=swSong(),sx=sg.sections.find(x=>x.id===L.slice(4)),nm=swLoopSecs(sg).find(v=>v[0]===L);if(sx&&nm)return "🔁 Loop "+nm[1].replace("🔁 ","");}catch(e){}}return L?"🔁 Play loop":"▶ Play song";}
+/* loop buttons for each section, by name ("Verse", "Chorus", "Verse 2" when a name repeats) */
+function swLoopSecs(song){const cnt={},seen={};song.sections.forEach(x=>cnt[x.tag]=(cnt[x.tag]||0)+1);return song.sections.filter(x=>swLinesOf(song,x).length).map(x=>{seen[x.tag]=(seen[x.tag]||0)+1;return ["sec:"+x.id,"🔁 "+x.tag+(cnt[x.tag]>1?" "+seen[x.tag]:"")];});}
 function swLoopKeys(){const D=swData(),song=swSong(),L=D.loop;if(!L)return null;const nb=D.bars||1,act=SW.active,keys=new Set();
+  if(typeof L==="string"&&L.indexOf("sec:")===0){const sx=song.sections.find(x=>x.id===L.slice(4));if(sx){swLinesOf(song,sx).forEach((ln,li)=>keys.add(sx.id+":"+li));return keys;}}
   const s0=(act&&song.sections.find(x=>x.id===act.s))||song.sections[0];if(!s0)return keys;
   if(L==="sec"){swLinesOf(song,s0).forEach((ln,li)=>keys.add(s0.id+":"+li));return keys;}
   let n=Math.max(1,Math.round(L/nb)),started=false;for(const sec of song.sections){const ls=swLinesOf(song,sec);for(let li=0;li<ls.length&&n>0;li++){
@@ -4946,8 +4949,14 @@ function swCalLat(pcm,sr,capT0,times){if(!pcm||capT0==null||!times||times.length
 /* a take as you'd want to hear it: low rumble filtered out, then brought up to a healthy level (never more than 8x, so room hiss stays down) */
 function swTakeClean(pcm,sr){if(!pcm||!pcm.length)return pcm;const o=new Float32Array(pcm.length),rc=1/(2*Math.PI*80),dt=1/sr,al=rc/(rc+dt);let py=0,px=pcm[0];
   for(let i=0;i<pcm.length;i++){const x=pcm[i];py=al*(py+x-px);px=x;o[i]=py;}
+  /* every take comes in at the same loudness (singing, not silence), so a single redone line matches a whole-section take
+     and the voice effect (Warm has a little saturation) treats them the same; never pushed into clipping */
   const st=Math.max(1,Math.floor(o.length/40000)),v=[];for(let i=0;i<o.length;i+=st)v.push(Math.abs(o[i]));v.sort((a,b)=>a-b);const pk=v[Math.floor(v.length*0.999)]||0;
-  const g=pk>1e-4?Math.min(20,0.7/pk):1;if(g!==1)for(let i=0;i<o.length;i++){let y=o[i]*g;if(y>0.95)y=0.95+Math.tanh((y-0.95)*4)*0.05;else if(y<-0.95)y=-0.95-Math.tanh((-y-0.95)*4)*0.05;o[i]=y;}return o;}
+  const B=Math.max(64,Math.round(sr*0.02)),bl=[];for(let i=0;i+B<=o.length;i+=B){let q=0;for(let j=i;j<i+B;j++)q+=o[j]*o[j];bl.push(Math.sqrt(q/B));}bl.sort((a,b)=>a-b);
+  const top=bl.length?bl[Math.floor(bl.length*0.98)]:0,sung=bl.filter(x=>x>top*0.25),lv=sung.length?sung[Math.floor(sung.length*0.6)]:0;
+  const g=lv>1e-4?Math.min(20,SW_TAKE_RMS/lv,pk>1e-4?0.93/pk:20):(pk>1e-4?Math.min(20,0.7/pk):1);
+  if(g!==1)for(let i=0;i<o.length;i++){let y=o[i]*g;if(y>0.95)y=0.95+Math.tanh((y-0.95)*4)*0.05;else if(y<-0.95)y=-0.95-Math.tanh((-y-0.95)*4)*0.05;o[i]=y;}return o;}
+const SW_TAKE_RMS=0.12;
 function swCapPCM(C){const n=C.chunks.reduce((x,c)=>x+c.length,0),o=new Float32Array(n);let p=0;C.chunks.forEach(c=>{o.set(c,p);p+=c.length;});return o;}
 function swPcmFrames(pcm,sr,tShift){const ds=sr>32000?2:1,r=sr/ds,W=1024,H=Math.round(r*0.0116),out=[],win=new Float32Array(W);
   const x=ds===1?pcm:(()=>{const y=new Float32Array(Math.floor(pcm.length/2));for(let i=0;i<y.length;i++)y[i]=(pcm[2*i]+pcm[2*i+1])*0.5;return y;})();
