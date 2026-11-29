@@ -287,6 +287,26 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Lyric Lab sounds are real recordings: Grand piano plays the app's own sampled grand (no synth once it's loaded), Electric keys plays the electric piano, Voice (ooh) plays the human 'ooh' voices", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); unlockAudio(); await ac().resume();
+      for (let k = 0; k < 40 && !GR.ready; k++) await w(250);
+      const calls = { gr: 0, synth: 0, sf: [] }, oGr = grPlay, oPs = proSynth, oSf = sfPlayKey, oRdy = sfInstReady;
+      window.grPlay = (...a) => { calls.gr++; return oGr(...a); }; window.proSynth = (...a) => { calls.synth++; }; window.playSustain = () => { calls.synth++; };
+      const labels = [...document.querySelectorAll("[data-voice]")].map((b) => b.textContent);
+      swNote(64, 0.05, 0.3, "mel"); swNote(67, 0.1, 0.3, "ch"); await w(100); const piano = { gr: calls.gr, synth: calls.synth };
+      window.sfInstReady = (k) => k === "epiano" || k === "oohs" || oRdy(k); window.sfPlayKey = (k, ...a) => { calls.sf.push(k); return true; };
+      document.querySelector('[data-voice="keys"]').click(); await w(50); swNote(64, 0.05, 0.3, "mel");
+      document.querySelector('[data-voice="voice"]').click(); await w(50); swNote(64, 0.05, 0.3, "mel");
+      document.querySelector('[data-voice="piano"]').click(); await w(50);
+      return { ready: GR.ready, labels, piano, sf: calls.sf, synth: calls.synth }; });
+    assert(r.ready && r.piano.gr === 2 && r.piano.synth === 0, "grand piano not used " + JSON.stringify(r));
+    assert(r.sf.join(",") === "epiano,oohs" && r.synth === 0, "keys/voice not real recordings " + JSON.stringify(r));
+    assert(r.labels.join("|") === "Grand piano|Electric keys|Voice (ooh)", "labels " + JSON.stringify(r.labels));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Clean takes: a quiet mic take is saved louder (peak ~0.7, no clipping); Timing earlier/later moves only that take's timing and is remembered; lyrics untouched", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);

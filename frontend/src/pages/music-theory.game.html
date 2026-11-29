@@ -1859,7 +1859,7 @@ function pianoMaster(a){
 /* one struck-piano note: fast hammer attack, exponential decay, timbre mellows as it rings */
 /* ===== Real sampled instruments — multi-instrument, loaded in the browser; silent fallback to the built-in engine ===== */
 var SF={ready:{},loading:{},buf:{},anchors:{},base:"https://cdn.jsdelivr.net/gh/gleitz/midi-js-soundfonts@gh-pages/MusyngKite/",
-  folder:{piano:"acoustic_grand_piano-mp3",guitar:"acoustic_guitar_nylon-mp3",bass:"electric_bass_finger-mp3",handpan:"steel_drums-mp3",
+  folder:{oohs:"voice_oohs-mp3",piano:"acoustic_grand_piano-mp3",guitar:"acoustic_guitar_nylon-mp3",bass:"electric_bass_finger-mp3",handpan:"steel_drums-mp3",
     epiano:"electric_piano_1-mp3",organ:"drawbar_organ-mp3",vibes:"vibraphone-mp3",marimba:"marimba-mp3",musicbox:"music_box-mp3",celesta:"celesta-mp3",
     strings:"string_ensemble_1-mp3",violin:"violin-mp3",cello:"cello-mp3",harp:"orchestral_harp-mp3",eguitar:"electric_guitar_clean-mp3",
     flute:"flute-mp3",clarinet:"clarinet-mp3",sax:"alto_sax-mp3",trumpet:"trumpet-mp3",harmonica:"harmonica-mp3",panflute:"pan_flute-mp3",
@@ -1867,7 +1867,7 @@ var SF={ready:{},loading:{},buf:{},anchors:{},base:"https://cdn.jsdelivr.net/gh/
   range:{piano:[33,96],guitar:[40,86],bass:[28,67],handpan:[48,84],epiano:[36,96],organ:[36,96],vibes:[53,89],marimba:[45,96],musicbox:[60,96],celesta:[60,96],
     strings:[36,96],violin:[55,96],cello:[36,76],harp:[36,96],eguitar:[40,86],flute:[60,96],clarinet:[50,91],sax:[49,81],trumpet:[52,84],harmonica:[60,84],panflute:[60,96],
     choir:[48,84],oohs:[48,84],pad:[36,90],lead:[36,90],kalimba:[60,90]},
-  ring:{piano:1.3,guitar:0.9,bass:1.0,handpan:1.5,epiano:0.9,organ:0.15,vibes:1.6,marimba:0.7,musicbox:1.4,celesta:1.2,strings:0.45,violin:0.3,cello:0.35,harp:1.4,eguitar:0.8,
+  ring:{oohs:0.35,piano:1.3,guitar:0.9,bass:1.0,handpan:1.5,epiano:0.9,organ:0.15,vibes:1.6,marimba:0.7,musicbox:1.4,celesta:1.2,strings:0.45,violin:0.3,cello:0.35,harp:1.4,eguitar:0.8,
     flute:0.2,clarinet:0.2,sax:0.2,trumpet:0.18,harmonica:0.2,panflute:0.25,choir:0.5,oohs:0.45,pad:0.9,lead:0.2,kalimba:1.0}};
 var SF_NN=["C","Cs","D","Ds","E","F","Fs","G","Gs","A","As","B"];
 function sfFile(midi){return SF_NN[((midi%12)+12)%12]+(Math.floor(midi/12)-1);}
@@ -3673,7 +3673,7 @@ function swLineNotes(song,tag,li,text){const m=song.mel[tag];if(!m)return [];con
 function swTagN(song,tag){const c=[];song.sections.forEach(sec=>{if(sec.tag===tag&&!swTarget(song,sec))sec.lines.forEach(l=>{const n=llSylN(l.t);if(n)c.push(n);});});if(!c.length)return 6;c.sort((p,q)=>p-q);return Math.max(SW_SYL_LO,Math.min(SW_SYL_HI,c[c.length>>1]));}
 function swCands(song,tag){return song.sung[tag]?1:0;}
 function swCand(song,tag,i){const hs=swCands(song,tag);if(hs&&i===0){const m=song.sung[tag];return Object.assign({},m,{label:"Your sung melody"});}const k=i-hs+1;const m=swGen(swTagN(song,tag),k,tag,swKey(song));m.label=(["Arc","Falling","Rising","Wave"][m.sh]||"Shaped")+" melody "+k+" in "+swKeyName(song);m.seed=k;return m;}
-function swPlayNotes(ns,off){const s16=swS16(),v=swData().voice||"piano";(ns||[]).forEach(n=>melNote(n.midi,off+n.step*s16,Math.max(0.12,n.len*s16*0.92),v));}
+function swPlayNotes(ns,off){const s16=swS16(),v=swData().voice||"piano";(ns||[]).forEach(n=>{const t=off+n.step*s16,d=Math.max(0.12,n.len*s16*0.92);if(!swInst(v,n.midi,t,d,0.9))melNote(n.midi,t,d,v);});}
 /* ---- Lyric Lab backing: a looping chord progression riding Metronome Flow's own engine (R), so grooves, timing and background play are shared, not rebuilt ---- */
 const BK={on:false,bar:0,tm:[],bus:null,saved:null};
 const BK_GROOVES=["off","backbeat","ht_trap","ht_dnb","g_rock","g_hiphop","g_trap","g_reggae","g_afro","g_funk","g_country","g_jazz","g_house","g_clave","quarter"];
@@ -3756,7 +3756,16 @@ function swHeard(){const D=swData();if(!D.hear||typeof D.hear!=="object")D.hear=
 function swMixHeard(){const m=swMix(),h=swHeard(),rec=!!(SW.vrec||SW.rec),o={};["mel","ch","vox","clk"].forEach(k=>o[k]=(rec||h[k])?(+m[k]||0):0);
   if(SW.full4){o.ch=Math.max(o.ch,0.6);o.clk=Math.max(o.clk,0.6);}return o;}
 function swBus(layer){const a=ac();SW.bus=SW.bus||{};let b=SW.bus[layer];if(!b||b.context!==a){b=a.createGain();try{b.connect(pianoMaster(a));}catch(e){b.connect(a.destination);}SW.bus[layer]=b;}b.gain.value=swMix()[layer]||0;return b;}
+/* Lyric Lab instruments are all real recordings: Grand piano = the app's own 4-layer sampled grand, Keys = electric piano, Voice = human "ooh" voices.
+   Returns true if a recording played; the synth is only a stand-in for the first seconds while recordings load. */
+function swInst(vc,midi,t,dur,gain){try{
+  if(vc==="voice"){if(sfInstReady("oohs"))return !!sfPlayKey("oohs",midi,t,Math.max(dur,0.25),gain*1.1);sfLoadInst("oohs");return false;}
+  const key=vc==="keys"?"epiano":vc==="piano"?"piano":(SF.folder&&SF.folder[vc]?vc:null);if(!key)return false;
+  if(key==="piano"){if(!GR.ready)grLoad();if(GR.ready&&sfOn()&&grPlay(midi,t,dur,gain*0.82))return true;}
+  if(!sfInstReady(key)){sfLoadInst(key);return false;}return !!sfPlayKey(key,midi,t,dur,gain);}catch(e){return false;}}
+function swInstLoad(){try{const vc=swData().voice||"piano";grLoad();if(vc==="keys")sfLoadInst("epiano");if(vc==="voice")sfLoadInst("oohs");}catch(e){}}
 function swNote(midi,t,dur,layer){let v=+swMixHeard()[layer]||0;if(v<=0.001)return;if(layer==="ch")v*=0.85;else v*=0.8; /* chords at full level: you sing to them */const vc=swData().voice||"piano",a=ac();
+  if(swInst(vc,midi,t,dur,(vc==="piano"?0.92:0.95)*Math.min(1.2,v)))return;
   if(vc==="voice"){playSustain(midiToFreq(midi),t,dur,0.9*v);return;}
   const key=vc==="piano"?"piano":(SF.folder&&SF.folder[vc]?vc:null);
   if(key){if(!sfInstReady(key))sfLoadInst(key);if(sfInstReady(key)&&sfPlayKey(key,midi,t,dur,(key==="piano"?0.92:0.95)*Math.min(1.2,v)))return;}
@@ -3980,7 +3989,7 @@ function swDraw(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song=
       <div class="rrow"><span class="rlab">Topic</span><input id="swTopic" value="${swEsc(song.topic)}" placeholder="What's it about?" style="flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:inherit;padding:6px"></div>
       <div class="rrow"><span class="rlab">Tempo</span><input type="range" id="swBpm" min="50" max="160" value="${song.bpm||90}" style="flex:1"><span class="rbpm" id="swBpmV">${song.bpm||90} BPM</span></div>
       <div class="rrow2"><span class="rlab">Each line is</span><span class="rchips tight">${[1,2].map(b=>'<button class="rchip sm'+((D.bars||1)===b?" sel":"")+'" data-bars="'+b+'">'+b+(b>1?" bars":" bar")+'</button>').join("")}</span></div>
-      <div class="rrow2"><span class="rlab">Melody sound</span><span class="rchips tight">${[["piano","Piano"],["keys","Keys"],["voice","Voice"]].map(v=>'<button class="rchip sm'+((D.voice||"piano")===v[0]?" sel":"")+'" data-voice="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
+      <div class="rrow2"><span class="rlab">Melody sound</span><span class="rchips tight">${[["piano","Grand piano"],["keys","Electric keys"],["voice","Voice (ooh)"]].map(v=>'<button class="rchip sm'+((D.voice||"piano")===v[0]?" sel":"")+'" data-voice="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Your voice plays</span><span class="rchips tight">${[["nat","Natural"],["warm","🕯️ Warm"],["space","✨ Space · echo"]].map(v=>'<button class="rchip sm'+((D.vfx||"warm")===v[0]?" sel":"")+'" data-vfx="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Key</span><span class="rchips tight" style="flex-wrap:wrap">${['<button class="rchip sm'+(!swKey(song).minor?" sel":"")+'" data-bkm="0">Major</button>','<button class="rchip sm'+(swKey(song).minor?" sel":"")+'" data-bkm="1">Minor</button>'].join("")}${SW_SHARPN.map((nm,i)=>'<button class="rchip sm'+(swKey(song).root===i?" sel":"")+'" data-kr="'+i+'">'+nm+'</button>').join("")}<button class="rchip sm${swKey(song).minor?"":" sel"}" data-kq="0">Major</button><button class="rchip sm${swKey(song).minor?" sel":""}" data-kq="1">Minor</button></span></div>
       <div class="rrow2"><span class="rlab">Chords play as</span><span class="rchips tight">${[["off","Off"],["block","Block chords"],["arp","Arpeggio"]].map(v=>'<button class="rchip sm'+((D.acc||"block")===v[0]?" sel":"")+'" data-acc="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
@@ -4049,7 +4058,8 @@ function swWire(D,song){
   const tp=$("#swTopic");tp.oninput=()=>{song.topic=tp.value.trim();swSave();};
   const bp=$("#swBpm");bp.oninput=()=>{song.bpm=+bp.value;$("#swBpmV").textContent=song.bpm+" BPM";const tv=$("#swTv");if(tv)tv.textContent=song.bpm+" BPM";bkTempo(song);swSave();};
   view.querySelectorAll("[data-bars]").forEach(b=>b.onclick=()=>{D.bars=+b.dataset.bars;swSave();swDraw();});
-  view.querySelectorAll("[data-voice]").forEach(b=>b.onclick=()=>{D.voice=b.dataset.voice;swSave();swDraw();});
+  view.querySelectorAll("[data-voice]").forEach(b=>b.onclick=()=>{D.voice=b.dataset.voice;swSave();swInstLoad();swDraw();});
+  if(!SW._il){SW._il=1;swInstLoad();}
   view.querySelectorAll("[data-vfx]").forEach(b=>b.onclick=()=>{D.vfx=b.dataset.vfx;swSave();swDraw();});
   $("#swSyl").onclick=()=>{D.syl=!D.syl;swSave();swDraw();};
   view.querySelectorAll("[data-kr]").forEach(b=>b.onclick=()=>{swSetKey(song,+b.dataset.kr,swKey(song).minor);swDraw();});
