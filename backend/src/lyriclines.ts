@@ -25,6 +25,8 @@ export type LineReq = {
   syl?: number;                            // syllables to aim for
   stress?: string;                         // the line above, spoken: CAPITALS = strong syllables
   current?: string;                        // what's on the line now (may be empty)
+  sectionAbout?: string;                   // the story of this part, in the writer's words
+  style?: 'talk' | 'poetic' | 'hook';      // how this part should sound
   avoid?: string[];                        // ideas already shown
   mode?: 'next' | 'fit';                   // 'fit' = rewrite the current line to sit on the beat
   pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
@@ -40,30 +42,41 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
   const syl = Math.max(3, Math.min(16, Math.round(+(b.syl ?? 8) || 8)));
   const rhyme = clip(b.rhyme, 30).replace(/[^A-Za-z']/g, '');
   const sheet = lines.map((t, i) => `${i + 1}. ${i === li ? '>>> (write this line)' + (t.trim() ? ` [draft: ${t}]` : '') : (t || '(empty)')}`).join('\n') || `1. >>> (write this line)`;
+  const about = clip(b.sectionAbout, 160).trim(), theme = clip(b.theme, 120).trim();
+  const story = [theme ? `The song is about: ${theme}.` : '', about ? `This ${clip(b.section, 20) || 'section'} is about: ${about}. Stay inside that story.` : ''].filter(Boolean).join(' ');
+  /* the writer picks how this part sounds; conversational means really how people talk, not "lyric-y" */
+  const STYLE: Record<string, string> = {
+    talk: `- Style: CONVERSATIONAL. Write it the way a real person would actually say it out loud to someone \u2014 everyday words, contractions, normal word order, plain and direct. No metaphors, no poetic phrasing, no clich\u00e9s, no fancy words. If it sounds like a poem or a greeting card, it's wrong; if it sounds like something you'd text or say across a table, it's right.`,
+    poetic: `- Style: POETIC. Fresh, specific images and metaphor are welcome (never clich\u00e9s); keep natural word order so it still sings easily.`,
+    hook: `- Style: PUNCHY HOOK. Short, simple, memorable \u2014 the line people sing back. Strong rhythm, plain words, a phrase that sticks; repeating a word or phrase is fine.`,
+  };
+  const styleLine = STYLE[String(b.style || '')] || STYLE.talk;
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map((x) => clip(x, 140));
   const fit = b.mode === 'fit' && clip(b.current, 140).trim();
   const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
   const prompt = fit ? [
-    `You are a hit songwriter and vocal coach. Song: "${clip(b.title, 60) || 'untitled'}". Lyrics so far:\n${sheet}`,
+    `You are a hit songwriter and vocal coach. Song: "${clip(b.title, 60) || 'untitled'}". ${story}\nLyrics so far:\n${sheet}`,
     `Rewrite line ${li + 1}: "${fit}" so it sings naturally on the melody's rhythm.`,
     pattern ? `The melody's rhythm, one slot per sung syllable: ${pattern}\n(DUM = strong beat 1 or 3, dum = beat 2 or 4, da = between beats.)` : '',
     `- Put the syllables people naturally lean on (stressed syllables, important words) on DUM and dum slots; small words and weak syllables on da.`,
     `- Keep the meaning, mood, point of view and the key images. You may reorder words, swap a word for a close synonym, add or drop small words, or use contractions.`,
     `- About ${syl} syllables (${Math.max(2, syl - 1)}\u2013${syl + 1}).`,
     rhyme ? `- Keep it ending on a word that rhymes with "${rhyme}".` : `- Keep the same end word if you can, since it may carry the rhyme.`,
-    `- Say it the way people talk. Original words only.`,
+    styleLine,
+    `- Original words only.`,
     avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
     `Write 6 different versions. Reply with JSON only: {"lines":["...","..."]}`,
   ].filter(Boolean).join('\n') : [
-    `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}"${b.theme ? `, about: ${clip(b.theme, 60)}` : ''}. Section: ${clip(b.section, 20) || 'Verse'}.`,
+    `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}". Section: ${clip(b.section, 20) || 'Verse'}. ${story}`,
     `Lyrics so far:\n${sheet}`,
     `Write 6 different options for line ${li + 1}. Rules:`,
     `- About ${syl} syllables each (${Math.max(2, syl - 1)}–${syl + 1}).`,
     rhyme ? `- End on a word that rhymes with "${rhyme}" (perfect rhyme preferred, a close slant rhyme is ok). Don't end on "${rhyme}" itself.` : `- No rhyme needed; end on a strong, singable word.`,
     b.stress ? `- Match the stress of the line above (CAPITALS are stressed): ${clip(b.stress, 160)}. Stressed syllables in the same places so it sings to the same melody.` : '',
-    `- Say it the way people talk. Concrete images over clichés. Continue the story and feeling of the lines above; keep the same point of view.`,
+    styleLine,
+    `- Continue the story and feeling of the lines above; keep the same point of view.`,
     `- Original words only — never borrow lines from existing songs.`,
-    `- Mix it up: some plain and direct, some with an image, one that turns the idea.`,
+    `- Give 6 different takes within that style (different angles on the moment, not the same line reworded).`,
     avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
     `Reply with JSON only: {"lines":["...","..."]}`,
   ].filter(Boolean).join('\n');

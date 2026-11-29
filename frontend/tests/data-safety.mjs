@@ -402,6 +402,29 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Story boxes + Style: 'Song is about', 'This Verse is about' and Style (verses Conversational, choruses Punchy hook by default) in the 💡 panel are saved, keep Settings' topic in step, steer the rhyme-word ideas, and go to the AI with every request", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null; const dm = [];
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) });
+      sent = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["the party lights are low", "I scan the room for you", "your laugh behind the door"] }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Where", ["Where can I find you in this crowd", ""], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } }, "Trav");
+    await open(pg);
+    await pg.evaluate(async () => { window.__dm = []; window.swDM = (q) => { window.__dm.push(q); return Promise.resolve([]); }; SW.lib = false; const sg = swSong(); SW.active = { s: sg.sections[0].id, l: 1 }; swDraw(); document.querySelector('.sw-line[data-l="1"] [data-a="ideas"]').click(); });
+    await pg.waitForTimeout(400);
+    await pg.locator('[data-about="song"]').click(); await pg.keyboard.type("missing someone in a crowded city"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
+    await pg.locator('[data-about="sec"]').click(); await pg.keyboard.type("looking for her at the party"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(500);
+    const defSel = await pg.locator(".sw-style .sel").innerText();
+    await pg.locator(".sw-ai [data-ai]").click(); await pg.waitForTimeout(1200); const style1 = sent && sent.style;
+    await pg.locator('[data-sty="poetic"]').click(); await pg.waitForTimeout(150); await pg.locator(".sw-ai [data-ai]").click(); await pg.waitForTimeout(1200);
+    const r = await pg.evaluate(() => { const sg = swSong(); return { style: sg.sections[0].style, chorusDefault: swStyleOf({ tag: "Chorus" }), preDefault: swStyleOf({ tag: "Pre-Chorus" }), topic: sg.topic, about: sg.sections[0].about, set: (document.getElementById("swTopic") || {}).value, dm: window.__dm.filter((q) => /ml=/.test(q)).slice(-1)[0] || "", shown: document.querySelectorAll(".sw-ai .sw-pfv").length, saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /mjk-sw$/.test(k)) || "x") || "null") }; });
+    assert(r.topic === "missing someone in a crowded city" && r.about === "looking for her at the party", "story not saved " + JSON.stringify(r));
+    assert(r.set === r.topic, "Settings topic out of step " + JSON.stringify(r));
+    assert(/looking%20for%20her/.test(r.dm) && /crowded%20city/.test(r.dm), "rhyme ideas don't use the story " + JSON.stringify(r.dm));
+    assert(sent && sent.theme === "missing someone in a crowded city" && sent.sectionAbout === "looking for her at the party" && r.shown === 3, "AI didn't get the story " + JSON.stringify(sent));
+    assert(/Conversational/.test(defSel) && style1 === "talk" && sent.style === "poetic" && r.style === "poetic" && r.chorusDefault === "hook" && r.preDefault === "talk", "Style row wrong " + JSON.stringify({ defSel, style1, sent: sent.style, r }));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Fit it to the beat: beat map shows each syllable under 1 & 2 & 3 & 4 &; the AI gets the line + rhythm pattern; best-fitting versions show with their own beat map, ▶ and Use; Undo puts the line back", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null;
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
