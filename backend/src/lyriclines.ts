@@ -3,13 +3,16 @@
 
 const MODEL = process.env.LYRIC_MODEL || 'claude-sonnet-5-5';
 const PER_HOUR = +(process.env.LYRIC_PER_HOUR || 40);
+const PER_HOUR_GUEST = +(process.env.LYRIC_PER_HOUR_GUEST || 15);
+const PER_DAY_ALL = +(process.env.LYRIC_PER_DAY || 400); /* whole app, keeps the bill small */
 const used = new Map<string, number[]>();
+let day = { d: '', n: 0 };
 
 export function lyricAiOn(): boolean { return !!process.env.ANTHROPIC_API_KEY; }
 
-function allow(acc: string): boolean {
+function allow(acc: string, guest = false): boolean {
   const now = Date.now(), hr = 3600e3, list = (used.get(acc) || []).filter((t) => now - t < hr);
-  if (list.length >= PER_HOUR) { used.set(acc, list); return false; }
+  if (list.length >= (guest ? PER_HOUR_GUEST : PER_HOUR)) { used.set(acc, list); return false; }
   list.push(now); used.set(acc, list); return true;
 }
 
@@ -27,9 +30,11 @@ export type LineReq = {
   pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
 };
 
-export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: string[] }> {
+export async function lyricLines(acc: string, b: LineReq, guest = false): Promise<{ lines: string[] }> {
   if (!lyricAiOn()) throw { status: 503, msg: "Line ideas aren't turned on yet." };
-  if (!allow(acc)) throw { status: 429, msg: 'That’s a lot of ideas for one hour — try again a bit later.' };
+  const today = new Date().toISOString().slice(0, 10); if (day.d !== today) day = { d: today, n: 0 };
+  if (day.n >= PER_DAY_ALL) throw { status: 429, msg: 'Line ideas are resting for today \u2014 back tomorrow.' };
+  if (!allow(acc, guest)) throw { status: 429, msg: 'That’s a lot of ideas for one hour — try again a bit later.' };
   const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 16).map((x) => clip(x, 140));
   const li = Math.max(0, Math.min(lines.length, Math.floor(+(b.li ?? lines.length) || 0)));
   const syl = Math.max(3, Math.min(16, Math.round(+(b.syl ?? 8) || 8)));
@@ -63,6 +68,7 @@ export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: stri
     `Reply with JSON only: {"lines":["...","..."]}`,
   ].filter(Boolean).join('\n');
 
+  day.n++;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },

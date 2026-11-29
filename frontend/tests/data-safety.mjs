@@ -377,8 +377,8 @@ export async function run() {
     assert(r.undone[3] === "", "Undo did not put the line back " + JSON.stringify(r.undone));
     down = true; const r2 = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); document.querySelector('.sw-line[data-l="3"] [data-a="ideas"]').click(); await w(300); document.querySelector("[data-ai]").click(); await w(800);
       const t1 = document.querySelector(".sw-ai").innerText; window.__down(false); localStorage.removeItem("majick-token"); document.querySelector("[data-airetry]").click(); await w(600); const t2 = document.querySelector(".sw-ai").innerText;
-      window.__nosrv(true); document.querySelector("[data-airetry]").click(); await w(600); return { t1, t2, t3: document.querySelector(".sw-ai").innerText }; });
-    assert(/aren't turned on yet/.test(r2.t1) && /Sign in/.test(r2.t2) && /needs the main MMU site/.test(r2.t3), "unclear message when the server can't help " + JSON.stringify(r2));
+      window.__nosrv(true); document.querySelector(".sw-ai [data-airetry], .sw-ai [data-ai]").click(); await w(600); return { t1, t2, t3: document.querySelector(".sw-ai").innerText }; });
+    assert(/aren't turned on yet/.test(r2.t1) && /ideas for line/i.test(r2.t2) && !/Sign in/.test(r2.t2) && /needs the main MMU site/.test(r2.t3), "signed-out player should still get ideas; unclear message when the server can't help " + JSON.stringify(r2));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 

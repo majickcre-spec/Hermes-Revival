@@ -150,8 +150,11 @@ export function registerRoutes(app: Express) {
   // Lyric Lab: original next-line ideas that rhyme and fit the rhythm (needs ANTHROPIC_API_KEY)
   app.get('/api/lyric-lines', (req: Request, res: Response) => { res.json({ on: lyricAiOn() }); });
   app.post('/api/lyric-lines', async (req: Request, res: Response) => {
-    const acc = requireAuth(req, res); if (!acc) return;
-    try { res.json(await lyricLines(acc, req.body || {})); }
+    /* signed in or not: a signed-in player is counted by account, anyone else by their connection (with a lower hourly limit) */
+    const h = req.headers.authorization || '', id = verifyToken(h.startsWith('Bearer ') ? h.slice(7) : null);
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const acc = id || ('ip:' + ip);
+    try { res.json(await lyricLines(acc, req.body || {}, !id)); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Couldn\u2019t get ideas right now.' }); }
   });
   app.post('/api/claude-key', async (req: Request, res: Response) => {
