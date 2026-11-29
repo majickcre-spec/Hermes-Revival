@@ -1831,7 +1831,7 @@ export async function run() {
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500);
     await pg.locator('#doors .door[data-d="lyric"]').click(); await pg.waitForTimeout(1000);
     await pg.locator("#swSTitle").fill("Chords Test"); await pg.locator("#view button").filter({ hasText: /^Start with one verse/ }).first().click(); await pg.locator("#swStart").click(); await pg.waitForTimeout(1200);
-    await pg.locator("#view input.sw-t").first().click(); await pg.keyboard.type("What if there is only one"); await pg.keyboard.press("Enter"); await pg.keyboard.type("I feel so alone"); await pg.waitForTimeout(400);
+    await pg.locator("#view .sw-t").first().click(); await pg.keyboard.type("What if there is only one"); await pg.keyboard.press("Enter"); await pg.keyboard.type("I feel so alone"); await pg.waitForTimeout(400);
     await pg.evaluate(() => { window.__L = {}; const on = window.swNote; window.swNote = function (mi, t, d, layer) { window.__L[layer] = (window.__L[layer] || 0) + 1; return on.apply(this, arguments); }; });
     await pg.locator("#swPlay").click(); const rms = await listen(4000); const L1 = await pg.evaluate(() => ({ ...window.__L })); await pg.locator("#swPlay").click(); await pg.waitForTimeout(500);
     assert((L1.ch || 0) > 0 && rms > 0.02, "Play song has no chords without a melody/chords picked: " + JSON.stringify(L1) + " rms " + rms.toFixed(4));
@@ -1869,7 +1869,7 @@ export async function run() {
     await pg.locator("#swRecB").click(); await pg.waitForTimeout(1500);
     assert(/YOUR JAM/i.test(await pg.locator("#view").innerText()), "Stop & review didn't open the jam review");
     for (let k = 0; k < 3 && !(await pg.locator("#swRecB").count()); k++) { await pg.locator("#view button").filter({ hasText: /Done|Back|←/ }).first().click().catch(() => {}); await pg.waitForTimeout(800); }
-    await pg.locator("#view input.sw-t").first().click(); await pg.keyboard.type("Morning on the mountain"); await pg.waitForTimeout(300);
+    await pg.locator("#view .sw-t").first().click(); await pg.keyboard.type("Morning on the mountain"); await pg.waitForTimeout(300);
     await pg.evaluate(() => { window.__C = []; const on = window.swNote; window.swNote = function (mi, t, d, layer) { if (layer === "ch") window.__C.push(mi); return on.apply(this, arguments); }; });
     await pg.locator("#swRecB").click(); await pg.waitForTimeout(16000);
     for (let k = 0; k < 20 && /Stop recording/.test(await pg.locator("#swRecB").innerText()); k++) await pg.waitForTimeout(500);
