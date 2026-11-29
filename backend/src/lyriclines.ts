@@ -66,7 +66,7 @@ export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: stri
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': String(process.env.ANTHROPIC_API_KEY), 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 700, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }),
     signal: AbortSignal.timeout(25000),
   }).catch(() => null);
   if (!r || !r.ok) {
@@ -84,12 +84,18 @@ export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: stri
     throw { status: 502, msg: why };
   }
   const j: any = await r.json().catch(() => ({}));
-  const txt = String((j.content || []).map((c: any) => c.text || '').join(''));
+  /* only the written answer counts (newer models may also return thinking blocks) */
+  const txt = String((j.content || []).filter((c: any) => c && c.type === 'text').map((c: any) => c.text || '').join(''));
   let out: string[] = [];
   try { const m = txt.match(/\{[\s\S]*\}/); out = m ? JSON.parse(m[0]).lines : []; } catch { out = []; }
+  /* JSON slightly off (a stray quote, a code fence)? pull the quoted lines out directly */
+  if (!Array.isArray(out) || !out.length) { const q = [...txt.matchAll(/"((?:[^"\\]|\\.){6,160})"/g)].map((m) => m[1].replace(/\\"/g, '"')).filter((x) => x !== 'lines'); if (q.length) out = q; }
   if (!Array.isArray(out) || !out.length) out = txt.split('\n').map((x) => x.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').replace(/^"|"$/g, '').trim()).filter((x) => x && x.length < 140 && !/[{}]/.test(x));
   const seen = new Set<string>();
   out = out.map((x) => clip(x, 140).trim()).filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 8);
-  if (!out.length) throw { status: 502, msg: 'Couldn’t get ideas right now — try again.' };
+  if (!out.length) {
+    console.error('lyric-lines empty', j.stop_reason, JSON.stringify(j.content || j).slice(0, 600));
+    throw { status: 502, msg: j.stop_reason === 'max_tokens' ? 'The AI ran out of room before writing lines \u2014 try again.' : 'The AI answered but no lines came out (' + (j.stop_reason || 'no text') + ') \u2014 try again.' };
+  }
   return { lines: out };
 }
