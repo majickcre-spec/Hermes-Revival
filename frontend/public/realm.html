@@ -79,6 +79,7 @@ body.cyOn .host{bottom:156px}
 .chip{cursor:pointer;color:#fff}
 .hrv{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:96px;width:min(360px,calc(100% - 24px));z-index:7;background:rgba(6,4,16,.82);border:1px solid rgba(255,140,160,.45);border-radius:18px;padding:10px 12px;backdrop-filter:blur(8px);font-size:13px}
 .hrv[hidden]{display:none}
+#hrChip.coh{box-shadow:0 0 0 2px rgba(255,200,110,.75),0 0 18px rgba(255,190,90,.55);background:rgba(60,40,10,.7)}
 .hrvh{display:flex;justify-content:space-between;align-items:center;gap:8px}.hrvh .pill{min-height:36px;width:36px;padding:0;justify-content:center}
 #hrDot{display:inline-block;width:10px;height:10px;border-radius:5px;background:#f3c14a;margin-right:6px;vertical-align:middle}
 .hrvb{display:flex;align-items:center;gap:12px;margin:6px 0}
@@ -107,7 +108,7 @@ body.cyOn .host{bottom:156px}
 <div class="hrv" id="hrv" hidden role="region" aria-label="Heart dashboard">
  <div class="hrvh"><span><i id="hrDot"></i><b id="hrName">Heart sensor</b> · <span id="hrStat">waiting</span></span><button class="pill" id="hrvX" type="button" aria-label="Hide heart dashboard">✕</button></div>
  <div class="hrvb"><div class="big"><span id="hrHeart">♥</span><b id="hrBpm">--</b><small>bpm</small></div>
-  <div class="grid"><div><small>Beat gap</small><b id="hrRR">--</b></div><div><small>RMSSD</small><b id="hrRm">--</b></div><div><small>SDNN</small><b id="hrSd">--</b></div><div><small>In sync</small><b id="hrCo">--</b></div></div></div>
+  <div class="grid"><div><small>Beat gap</small><b id="hrRR">--</b></div><div><small>RMSSD</small><b id="hrRm">--</b></div><div><small>SDNN</small><b id="hrSd">--</b></div><div style="grid-column:1/-1"><small>Coherence</small><b id="hrCo">--</b></div></div></div>
  <canvas id="hrvC"></canvas>
  <div class="hrvf" id="hrFoot">Waiting for the first heartbeat…</div>
 </div>
@@ -174,7 +175,7 @@ const FS=`precision highp float;
 uniform vec2 R;uniform float T,B,M,Z,F,K,NP,PR;uniform vec3 PAL,PAL2;uniform vec3 PD[11];uniform vec3 PC[11];uniform float MT;uniform vec2 MC;uniform sampler2D RT;uniform float RL,MI,DZ,MAXD;
 vec3 ry(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
 vec3 rx(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
-uniform float YAW,PIT,FO,NF,MS,LZ,HB,HC,GS,CRY,GZ,AU,ROLL,WARP,KN,KF,IO,LV,FL,IO2,BRA,SIL,TP,TW,TR,TPA,TPB,CYW,CYS,CYA,CYV,CYC,FB,FR,FK,FL2,FA,FO2;uniform vec4 CY0,CY1;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];
+uniform float YAW,PIT,FO,NF,MS,LZ,HB,HC,GS,CRY,GZ,AU,ROLL,WARP,KN,KF,IO,LV,FL,IO2,BRA,SIL,TP,TW,TR,TPA,TPB,CYW,CYS,CYA,CYV,CYC,FB,FR,FK,FL2,FA,FO2;uniform vec4 CY0,CY1;uniform float HCB,HV;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];
 vec3 pal(float t,vec3 d){return .5+.5*cos(6.2831*(t+d));}
 /* the inner wall: a kaleidoscopic 3D fractal evaluated on the direction you look, so it surrounds you with no seams */
 vec3 wall(vec3 d,vec3 ph,float k,float sc){vec3 p=d*sc;p.xz=mat2(cos(T*.01),-sin(T*.01),sin(T*.01),cos(T*.01))*p.xz;
@@ -483,7 +484,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);uv=rm(ROLL)*uv;
   float ring=exp(-pow((a-rad)/(.012+.01*PR),2.));float inside=smoothstep(rad,rad-.02,a);
   if(inside>0.){vec3 g=wall(normalize(d*3.+PD[i]*2.),PC[i],.7+float(i)*.012,2.6)*1.6+geo(normalize(d*4.+PD[i]),PC[i],px*3.);col=mix(col,g,inside*.92*wv);}col+=(.5+.5*cos(6.2831*(PC[i]+.1)))*ring*1.6*wv;col+=(.5+.5*cos(6.2831*PC[i]))*exp(-a*a*40./max(PR,.05))*.15*wv;}
  if(GS>.01){float fs=1.+.16*BRA*bb;vec2 uf=uv/fs;col=mix(col,col*.16,GS*.88)+(sunflower(uf,1.4/min(R.x,R.y)/fs,PAL)*1.7+bloom(uf,1.4/min(R.x,R.y)/fs,PAL))*GS;}
- if(HC>0.)col=mix(col,col*vec3(1.15,1.,.8)*1.2,HC*.6);
+ if(HC>0.)col=mix(col,col*vec3(1.15,1.,.8)*1.2,HC*.6);/* entering coherence: a slow golden ring opens from the centre */if(HCB<7.){float cr=length(uv),rg=exp(-pow((cr-HCB*.21)*8.,2.))*exp(-HCB*.5);col+=vec3(1.,.78,.42)*rg*.32+col*vec3(.22,.13,0.)*exp(-HCB*.7);}/* higher HRV: softer, deeper, more spacious light */if(HV>0.){float cr=length(uv);col*=1.+HV*.13*smoothstep(.95,0.,cr);col=mix(col,col*vec3(.97,.99,1.05)+vec3(.006,.006,.014),HV*.45);}
  if(HB<3.){float rg=exp(-pow((length(uv)-HB*1.3)*7.,2.))*exp(-HB*2.2);col+=col*rg*.9+vec3(1.,.55,.6)*rg*.06;}
  col*=(1.+.3*AU)*(1.+.24*BRA*bb);
  if(SIL>.01){float lum=dot(col,vec3(.3,.59,.11));col=mix(col,vec3(lum)*.55,SIL*.9);}
@@ -495,7 +496,7 @@ if(!gl)$("nogl").classList.remove("hide");
 else{const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;};
   const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));}
+  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1","HCB","HV"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));}
 
 /* reference orbit for the deep zoom, in double precision */
 const FX=gl&&gl.getExtension("OES_texture_float");let RTEX=null,RLEN=2;
@@ -546,7 +547,7 @@ function flyTo(i){const w=S.dirs[i];const tyaw=Math.atan2(w[0],w[2]),tpit=-Math.
 $("back").onclick=()=>{if((S.room>=0||typeof S.room==="object")&&!S.fly){$("fade").style.opacity=.9;setTimeout(()=>{setRoom(-1);S.z=0;$("fade").style.opacity=0;$("host").style.opacity=1;zl();},450);}};
 $("dis").onclick=()=>{S.meltTo=S.meltTo?0:1;$("dis").textContent=S.meltTo?"Re-form":"Dissolve";};
 $("still").onclick=()=>{S.still=!S.still;$("still").textContent=S.still?"Drift":"Hold still";};
-const PACES=[[11,"5.5 a minute"],[8,"7.5 a minute"],[16,"3.75 a minute"]];let pi=0;$("speed").onclick=()=>{pi=(pi+1)%PACES.length;S.breath=PACES[pi][0];$("speed").textContent=PACES[pi][1];};
+const PACES=[[11,"5.5 a minute"],[8,"7.5 a minute"],[16,"3.75 a minute"]];let pi=0;$("speed").onclick=()=>{pi=(pi+1)%PACES.length;S.paceManual=true;setBreath(PACES[pi][0]);$("speed").textContent=PACES[pi][1];};
 const LIV={on:true};
 $("livBtn").onclick=()=>{LIV.on=!LIV.on;$("livBtn").textContent=LIV.on?"On":"Off";$("livBtn").setAttribute("aria-pressed",LIV.on);try{localStorage.setItem("realm-liv",LIV.on?"1":"0");}catch(e){}};
 try{if(localStorage.getItem("realm-liv")==="0"){LIV.on=false;$("livBtn").textContent="Off";}}catch(e){}
@@ -564,8 +565,8 @@ let fq={n:0,t:performance.now()};function frame(){requestAnimationFrame(frame);c
   if(deep()){const nowT=performance.now(),dtt=Math.min(.1,(nowT-(S.lastF||nowT))/1000);S.lastF=nowT;if(S.dive&&S.mt!==1){S.dzTo=Math.min(S.maxd-1,S.dzTo+dtt*.35);if(fq.n%10===0)zl();}else if(S.dive){const P=120,ph=((performance.now()-S.diveT)/1000%P)/P;S.dzTo=(S.maxd-1)*(.5-.5*Math.cos(ph*2*Math.PI));if(fq.n%10===0)zl();}S.dz+=(S.dzTo-S.dz)*.06;S.fo=S.foTo=1.1;}
   else if(S.dive&&!S.fly){const P=26,ph=((performance.now()-S.diveT)/1000%P)/P;S.fo=S.foTo=1.1*Math.pow(27,ph);const edge=ph>.95?(ph-.95)/.05:ph<.05?1-ph/.05:0;$("fade").style.transition="none";$("fade").style.background="#000";$("fade").style.opacity=edge*.9;S.dfade=1;}else if(S.dfade){S.dfade=0;$("fade").style.opacity=0;$("fade").style.transition="";$("fade").style.background="#fff";}
   sesTick(t);myFrame(t);tunnelTick();{const n2=performance.now(),d2=Math.min(.1,(n2-(S.rlt||n2))/1000);S.rlt=n2;cyTick(d2);flTick(d2);}S.melt+=(S.meltTo-S.melt)*0.04;if(fq.n%6===0)sndTick(t);
-  if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,t);gl.uniform1f(U.B,1+0.08*(2*(S.br?S.br.v:.5)-1));gl.uniform1f(U.HB,HR.on?t-HR.last:9);gl.uniform1f(U.HC,HR.coh);gl.uniform1f(U.GS,G.fl||0);gl.uniform1f(U.CRY,S.cur.cry||0);gl.uniform1f(U.GZ,G.gz||0);gl.uniform1f(U.AU,S.au||0);gl.uniform1f(U.ROLL,S.roll||0);gl.uniform1f(U.WARP,G.warp||0);{const L=livingM(t);gl.uniform1f(U.KN,L[0]);gl.uniform1f(U.KF,L[1]);gl.uniform1f(U.IO,L[2]);}{const L2=livingR(t);S.liv=L2;gl.uniform1f(U.LV,L2[0]);gl.uniform1f(U.FL,L2[1]);gl.uniform1f(U.IO2,L2[2]);}gl.uniform1f(U.BRA,G.on?1:.35);gl.uniform1f(U.SIL,MY.sil);{const dtc=Math.min(.1,Math.max(0,t-(S.cpt||t)));S.cpt=t;if(S.cur&&S.cur.mt===3){S.cpa=(S.cpa||0)+dtc*.035*(1+S.dz*.35+(G.warp||0)*25);}else S.cpa=0;const a=S.cpa||0,r=8.5-2.5*Math.sin(a*.8),y=1.6*Math.sin(a*1.3);S.cp=[r*Math.sin(a),y,-r*Math.cos(a)];gl.uniform3fv(U.CP,S.cp);}gl.uniform1f(U.M,S.melt);gl.uniform1f(U.Z,S.z);S.fo*=Math.pow(S.foTo/S.fo,.1);gl.uniform1f(U.FO,S.fo);
-    gl.uniform1f(U.K,S.cur.k);gl.uniform1f(U.NF,S.nf);gl.uniform1f(U.MT,S.mt||0);gl.uniform1f(U.TP,S.tp||0);roomUni();gl.uniform1f(U.TW,S.tw||0);gl.uniform1f(U.TR,S.tr||0);gl.uniform1f(U.TPA,S.tpa==null?99:S.tpa);gl.uniform1f(U.TPB,S.tpb==null?99:S.tpb);gl.uniform2fv(U.MC,S.mc||[0,0]);gl.uniform1f(U.DZ,S.dz);gl.uniform1f(U.LZ,S.mt===2?0:S.dz/Math.log(3));if(S.dz<.02||!S.anc)S.anc=ry(rx([0,0,1],S.pit),S.yaw);gl.uniform3fv(U.AD,S.anc);gl.uniform1f(U.MAXD,FX?(S.maxd||11):11);gl.uniform1f(U.RL,RLEN);gl.uniform1f(U.MI,Math.min(1950,500+S.dz*55));gl.uniform1i(U.RT,0);gl.uniform1f(U.MS,S.cur.ms);gl.uniform3fv(U.FN,S.fn);gl.uniform3fv(U.PAL,S.cur.pal);gl.uniform1f(U.YAW,S.yaw);gl.uniform1f(U.PIT,S.pit);gl.uniform1f(U.NP,S.dirs.length);gl.uniform1f(U.PR,S.pr);
+  if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,hrVisT(t));gl.uniform1f(U.B,1+0.08*(2*(S.br?S.br.v:.5)-1));gl.uniform1f(U.HB,HR.on?t-HR.last:9);gl.uniform1f(U.HC,HR.coh);gl.uniform1f(U.GS,G.fl||0);gl.uniform1f(U.CRY,S.cur.cry||0);gl.uniform1f(U.GZ,G.gz||0);gl.uniform1f(U.AU,S.au||0);gl.uniform1f(U.ROLL,S.roll||0);gl.uniform1f(U.WARP,G.warp||0);{const L=livingM(t);gl.uniform1f(U.KN,L[0]);gl.uniform1f(U.KF,L[1]);gl.uniform1f(U.IO,L[2]);}{const L2=livingR(t);S.liv=L2;gl.uniform1f(U.LV,L2[0]);gl.uniform1f(U.FL,L2[1]);gl.uniform1f(U.IO2,L2[2]);}gl.uniform1f(U.BRA,G.on?1:.35);gl.uniform1f(U.SIL,MY.sil);{const dtc=Math.min(.1,Math.max(0,t-(S.cpt||t)));S.cpt=t;if(S.cur&&S.cur.mt===3){S.cpa=(S.cpa||0)+dtc*.035*(1+S.dz*.35+(G.warp||0)*25);}else S.cpa=0;const a=S.cpa||0,r=8.5-2.5*Math.sin(a*.8),y=1.6*Math.sin(a*1.3);S.cp=[r*Math.sin(a),y,-r*Math.cos(a)];gl.uniform3fv(U.CP,S.cp);}gl.uniform1f(U.M,S.melt);gl.uniform1f(U.Z,S.z);S.fo*=Math.pow(S.foTo/S.fo,.1);gl.uniform1f(U.FO,S.fo);
+    gl.uniform1f(U.K,S.cur.k);gl.uniform1f(U.NF,S.nf);gl.uniform1f(U.MT,S.mt||0);gl.uniform1f(U.TP,S.tp||0);roomUni();gl.uniform1f(U.HCB,HR.bloom!=null?t-HR.bloom:9);gl.uniform1f(U.HV,HR.on?HR.hv:0);gl.uniform1f(U.TW,S.tw||0);gl.uniform1f(U.TR,S.tr||0);gl.uniform1f(U.TPA,S.tpa==null?99:S.tpa);gl.uniform1f(U.TPB,S.tpb==null?99:S.tpb);gl.uniform2fv(U.MC,S.mc||[0,0]);gl.uniform1f(U.DZ,S.dz);gl.uniform1f(U.LZ,S.mt===2?0:S.dz/Math.log(3));if(S.dz<.02||!S.anc)S.anc=ry(rx([0,0,1],S.pit),S.yaw);gl.uniform3fv(U.AD,S.anc);gl.uniform1f(U.MAXD,FX?(S.maxd||11):11);gl.uniform1f(U.RL,RLEN);gl.uniform1f(U.MI,Math.min(1950,500+S.dz*55));gl.uniform1i(U.RT,0);gl.uniform1f(U.MS,S.cur.ms);gl.uniform3fv(U.FN,S.fn);gl.uniform3fv(U.PAL,S.cur.pal);gl.uniform1f(U.YAW,S.yaw);gl.uniform1f(U.PIT,S.pit);gl.uniform1f(U.NP,S.dirs.length);gl.uniform1f(U.PR,S.pr);
     const pd=new Float32Array(33),pc=new Float32Array(33);S.dirs.forEach((w,i)=>{pd.set(w,i*3);pc.set(S.cols[i],i*3);});gl.uniform3fv(U.PD,pd);gl.uniform3fv(U.PC,pc);gl.drawArrays(gl.TRIANGLES,0,3);}
   S.labels.forEach((el,i)=>{const p=proj(S.dirs[i]);if(!p||S.z>0.02||S.dz>.5||G.gs>.3||livBusy()){el.style.opacity=0;return;}const off=Math.min(innerWidth,innerHeight)*S.pr*1.1*S.fo/p[2];el.style.opacity=1;el.style.transform="translate("+(p[0]-0)+"px,"+(p[1]+off)+"px) translate(-50%,0)";});}
 /* ---------- SOUND: a meditation journey that follows the visuals ---------- */
@@ -631,7 +632,9 @@ function sndTick(t){if(!SND.on||!SND.ctx)return;const c=SND.ctx,now=c.currentTim
  if(!M.bowl&&t>SND.next.bowl)SND.next.bowl=t+5;}
 /* ---------- breath: shared by visuals and sound; golden sessions breathe in 1 : out 1.618 ---------- */
 
-function breathAt(t){const cyc=S.breath,fi=(G.on||HR.on)?1/(1+PHI):.5,p=((t%cyc)+cyc)%cyc/cyc;
+/* change the breathing pace while keeping the breath where it is (no jump) */
+function setBreath(c,t){t=t==null?(performance.now()-S.t0)/1000:t;const o=S.boff||0,ph=((((t-o)%S.breath)+S.breath)%S.breath)/S.breath;S.boff=t-ph*c;S.breath=c;}
+function breathAt(t){const cyc=S.breath,fi=(G.on||HR.on)?1/(1+PHI):.5,tt=t-(S.boff||0),p=((tt%cyc)+cyc)%cyc/cyc;
  return p<fi?{v:.5-.5*Math.cos(Math.PI*p/fi),inh:true}:{v:.5+.5*Math.cos(Math.PI*(p-fi)/(1-fi)),inh:false};}
 /* ---------- golden ratio session: tones step down by phi, phases sized by phi, a sunflower in front of you ---------- */
 const G={on:false,t0:0,total:600,gs:0,done:0};
@@ -663,7 +666,7 @@ function tunnelTick(){const n=performance.now(),dt=Math.min(.1,(n-(S.tlt||n))/10
 const TNOTE=[64,66,68,71,73,76,78,80],TINST=[["k",0,.16],["gk",12,.07],["gl",0,.11],["hc",0,.08]];
 const fr1=x=>x-Math.floor(x);
 function tSnd(set,m,lv,o){const c=SND.ctx;if(!c||!SND.on)return;o=o||{};const L=DSET[set].n,s0=L.reduce((a,b)=>Math.abs(b-m)<Math.abs(a-m)?b:a);
- getBuf(set+s0).then(b=>{if(!SND.on||S.mt<4)return;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=set==="ts"||set==="gg"||set==="mt"?1:Math.pow(2,(m-s0)/12);const g=c.createGain(),t=c.currentTime;
+ getBuf(set+s0).then(b=>{if(!SND.on||(S.mt<4&&!o.any))return;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=set==="ts"||set==="gg"||set==="mt"?1:Math.pow(2,(m-s0)/12);const g=c.createGain(),t=c.currentTime;
   g.gain.setValueAtTime(lv,t);g.gain.setTargetAtTime(0,t+(o.dur||2.5),.7);const p=sp3(c,o.az||0,o.el||0,1.8,o.spin||0,t,5);s.connect(g);g.connect(p);p.connect(dBus());s.start(t);s.stop(t+9);}).catch(()=>{});}
 function tunnelSound(dt){const inh=!!(S.br&&S.br.inh);S.tpa=(S.tpa==null?99:S.tpa+dt);S.tpb=(S.tpb==null?99:S.tpb+dt);
  if(inh&&!S.tInh){S.tpb=S.tpa;S.tpa=0;tSnd("tb",TNOTE[0]-12,.16,{dur:5});if(Math.random()<.35)tSnd("mt",0,.05,{dur:3,az:.3});}S.tInh=inh;
@@ -770,11 +773,11 @@ $("tunGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(TUNNEL);S
 document.querySelectorAll("[data-dj]").forEach(b=>b.onclick=()=>gStart(+b.dataset.dj,"deep"));
 $("sesX").onclick=()=>gStop();
 /* ---------- heart sync: Bluetooth heart sensor, the walls pulse with each beat and bloom as heart and breath fall into step ---------- */
-const HR={on:false,bpm:0,next:0,last:-9,ser:[],coh:0,sim:null,n:0,rx:-99,rrs:[],name:""};
+const HR={on:false,bpm:0,next:0,last:-9,ser:[],coh:0,sim:null,n:0,rx:-99,rrs:[],name:"",cs:0,st:0,inT:0,outT:0,hv:0,hvT:0,calm:0,bloom:null};window.__hr=HR;
 function hrNote(s){$("hrNote").textContent=s;}
 function hrData(dv){const f=dv.getUint8(0);let i=1;const bpm=(f&1)?dv.getUint16(i,true):dv.getUint8(i);i+=(f&1)?2:1;if(f&8)i+=2;const rr=[];if(f&16)for(;i+1<dv.byteLength;i+=2)rr.push(dv.getUint16(i,true)/1024);hrIn(bpm,rr);}
 function hrIn(bpm,rr){if(!bpm)return;HR.bpm=bpm;const t=(performance.now()-S.t0)/1000;HR.n++;HR.rx=t;(rr.length?rr:[60/bpm]).forEach(x=>HR.rrs.push([t,x*1000,!!rr.length]));while(HR.rrs.length&&HR.rrs[0][0]<t-64)HR.rrs.shift();const ib=rr.length?60/rr[rr.length-1]:bpm;HR.ser.push([t,ib]);while(HR.ser.length&&HR.ser[0][0]<t-64)HR.ser.shift();
- if(!HR.on){HR.on=true;HR.next=t+.2;S.breath=11;$("hrChip").hidden=false;$("hrv").hidden=false;$("hrBtn").textContent="Disconnect";hrNote("Connected — breathe with the walls");}}
+ if(!HR.on){HR.on=true;HR.next=t+.2;if(!S.paceManual)setBreath(11,t);$("hrChip").hidden=false;$("hrv").hidden=false;$("hrBtn").textContent="Disconnect";hrNote("Connected — breathe with the walls");}}
 async function hrConnect(){if(HR.on||HR.sim){hrOff();return;}
  if(!navigator.bluetooth){hrNote(/iPhone|iPad|iPod/.test(navigator.userAgent)?"iPhone only allows Bluetooth in the Bluefy app — open this page there":"This browser can't reach Bluetooth here — try Chrome on a computer or Android");return;}
  try{hrNote("Pick your heart sensor…");const dev=await navigator.bluetooth.requestDevice({filters:[{services:["heart_rate"]}].concat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".split("").map(c=>({namePrefix:c}))),optionalServices:["heart_rate","battery_service","device_information"]});
@@ -782,7 +785,7 @@ async function hrConnect(){if(HR.on||HR.sim){hrOff();return;}
   ch.addEventListener("characteristicvaluechanged",e=>hrData(e.target.value));await ch.startNotifications();HR.dev=dev;HR.name=dev.name||"Heart sensor";$("hrName").textContent=HR.name;$("hrv").hidden=false;$("hrStat").textContent="connected — waiting for beats";hrNote("Waiting for your heartbeat…");
   dev.addEventListener("gattserverdisconnected",()=>{if(HR.on){hrOff();hrNote("Sensor dropped — the room keeps going. Tap Connect to try again");}});}
  catch(e){hrNote(/cancel/i.test(e.message||"")?"No sensor picked":/heart_rate|service|not found/i.test(e.message||"")?"That device doesn't share heart data here — close other heart apps (HeartMath, Elite HRV) and try again":"Couldn't connect — is the sensor on, clipped on and close by?");}}
-function hrOff(){HR.on=false;$("hrv").hidden=true;HR.n=0;HR.rrs=[];HR.ser=[];if(HR.sim){clearInterval(HR.sim);HR.sim=null;}try{HR.dev&&HR.dev.gatt.disconnect();}catch(e){}$("hrChip").hidden=true;$("hrBtn").textContent="Connect";hrNote("Connect a Bluetooth heart sensor");HR.coh=0;}
+function hrOff(){HR.on=false;HR.st=0;HR.cs=0;HR.inT=HR.outT=0;HR.bloom=null;HR.inSec=0;$("hrv").hidden=true;HR.n=0;HR.rrs=[];HR.ser=[];if(HR.sim){clearInterval(HR.sim);HR.sim=null;}try{HR.dev&&HR.dev.gatt.disconnect();}catch(e){}$("hrChip").hidden=true;$("hrBtn").textContent="Connect";hrNote("Connect a Bluetooth heart sensor");HR.coh=0;}
 $("hrBtn").onclick=hrConnect;
 $("hrChip").onclick=()=>{$("hrv").hidden=!$("hrv").hidden;};$("hrvX").onclick=()=>{$("hrv").hidden=true;};
 /* the heart dashboard: is it really reading you? */
@@ -793,23 +796,56 @@ function hrDash(t){if($("hrv").hidden)return;const ago=t-HR.rx,ok=ago<2.5,stale=
  $("hrRR").textContent=rr.length?Math.round(rr[rr.length-1][1])+" ms":"--";
  if(rr.length>=10){const v=rr.map(r=>r[1]);let d=0;for(let i=1;i<v.length;i++)d+=(v[i]-v[i-1])**2;const m=v.reduce((a,b)=>a+b,0)/v.length;
   $("hrRm").textContent=Math.round(Math.sqrt(d/(v.length-1)))+" ms";$("hrSd").textContent=Math.round(Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length))+" ms";}else{$("hrRm").textContent="--";$("hrSd").textContent="--";}
- $("hrCo").textContent=HR.n?Math.round(HR.coh*100)+"%":"--";
+ $("hrCo").textContent=HR.n?(HR.ser.length&&HR.ser[HR.ser.length-1][0]-HR.ser[0][0]<30?"reading…":Math.round(HR.cs*100)+"% · "+HRST[HR.st]+(HR.inSec?" · "+Math.floor(HR.inSec/60)+":"+String(HR.inSec%60).padStart(2,"0")+" in":"")):"--";
  $("hrFoot").textContent=HR.n?HR.n+" readings received · last "+ago.toFixed(1)+" s ago"+(real.length?" · beat timing from the sensor":" · this sensor sends heart rate only, no beat timing"):"Waiting for the first heartbeat…";
  const c=$("hrvC"),W=c.clientWidth*devicePixelRatio,H=c.clientHeight*devicePixelRatio;if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;const g=c.getContext("2d");g.clearRect(0,0,W,H);
  /* breath pace behind */g.strokeStyle="rgba(255,216,154,.35)";g.lineWidth=2*devicePixelRatio;g.beginPath();for(let i=0;i<=120;i++){const tt=t-60+i/2,y=H-(.15+.7*breathAt(tt).v)*H;i?g.lineTo(i/120*W,y):g.moveTo(0,y);}g.stroke();
  /* heart rate line */const pts=HR.ser.filter(p=>p[0]>t-60);if(pts.length>1){let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));if(hi-lo<6){const mid=(hi+lo)/2;lo=mid-3;hi=mid+3;}
   g.strokeStyle="#ff6b8a";g.lineWidth=2.5*devicePixelRatio;g.beginPath();pts.forEach((p,i)=>{const x=(p[0]-(t-60))/60*W,y=H-(.1+.8*(p[1]-lo)/(hi-lo))*H;i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();
   g.fillStyle="rgba(255,255,255,.6)";g.font=(11*devicePixelRatio)+"px Inter,system-ui";g.fillText(Math.round(hi)+"",4*devicePixelRatio,13*devicePixelRatio);g.fillText(Math.round(lo)+"",4*devicePixelRatio,H-4*devicePixelRatio);}}
+/* ---------- coherence: how strong and steady the slow heart-rate wave is, at whatever slow pace you breathe
+   (peak power between 0.04 and 0.26 Hz against everything else, the way HeartMath scores it) ---------- */
+function hrSpec(){const s=HR.ser;if(s.length<8)return null;const t1=s[s.length-1][0],t0=Math.max(s[0][0],t1-64);if(t1-t0<30)return null;
+ const fs=2,N=Math.floor((t1-t0)*fs),x=new Float32Array(N);let j=0;
+ for(let i=0;i<N;i++){const tt=t0+i/fs;while(j<s.length-2&&s[j+1][0]<tt)j++;const a=s[j],b=s[j+1]||a,f=b[0]>a[0]?Math.min(1,Math.max(0,(tt-a[0])/(b[0]-a[0]))):0;x[i]=a[1]+(b[1]-a[1])*f;}
+ let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<N;i++){sx+=i;sy+=x[i];sxx+=i*i;sxy+=i*x[i];}const sl=(N*sxy-sx*sy)/((N*sxx-sx*sx)||1),ic=(sy-sl*sx)/N;
+ for(let i=0;i<N;i++)x[i]=(x[i]-(ic+sl*i))*(.5-.5*Math.cos(2*Math.PI*i/(N-1)));
+ let tot=0,pk=0,pf=0;const P=[];for(let f=.0033;f<=.4;f+=1/128){let re=0,im=0;const w=2*Math.PI*f/fs;for(let i=0;i<N;i++){re+=x[i]*Math.cos(w*i);im+=x[i]*Math.sin(w*i);}const pw=re*re+im*im;P.push([f,pw]);tot+=pw;if(f>=.04&&f<=.26&&pw>pk){pk=pw;pf=f;}}
+ let pp=0;P.forEach(([f,pw])=>{if(Math.abs(f-pf)<=.015)pp+=pw;});const r=pp/Math.max(1e-9,tot-pp);return {score:r/(r+1),f:pf};}
+/* HRV from real beat gaps (RMSSD over the last 30 s) */
+function hrHrv(t){const rr=HR.rrs.filter(r=>r[2]&&r[0]>t-30).map(r=>r[1]);if(rr.length<8)return null;let q=0;for(let i=1;i<rr.length;i++)q+=(rr[i]-rr[i-1])**2;return Math.sqrt(q/(rr.length-1));}
+const HRST=["Settling","Getting there","In coherence"];
+/* three states with clear cues: entering coherence rings a soft bell and opens a golden ring; drifting out eases back, no alarm */
+function hrState(t){if(!HR.on)return;const sp=hrSpec();if(sp){HR.cs+=(sp.score-HR.cs)*.35;HR.pf=sp.f;}const c=HR.cs;let st=HR.st;
+ const rm=hrHrv(t);if(rm!=null){HR.rm=rm;HR.hvT=Math.max(0,Math.min(1,(rm-15)/50));}
+ if(st<2){if(c>=.6){HR.inT++;if(HR.inT>=4){st=2;HR.outT=0;HR.bloom=t;HR.ins=(HR.ins||0)+1;if(SND.on&&SND.ctx)shot("bell",.22,{rate:1});hrNote("✨ You're in coherence — keep this breath");}}else{HR.inT=0;st=c>=.38?1:(c<.3?0:st);}}
+ else{if(c<.45){HR.outT++;if(HR.outT>=8){st=c>=.38?1:0;HR.inT=0;hrNote("Easing back — slow the breath and soften");}}else HR.outT=0;}
+ HR.st=st;if(st===2)HR.inSec=(HR.inSec||0)+1;
+ /* the pacer drifts to the slow pace your own heart likes (8–16 s), unless you picked a pace */
+ if(!S.paceManual&&HR.pf&&c>=.4&&(HR.pc=(HR.pc||0)+1)%10===0){const tg=Math.min(16,Math.max(8,1/HR.pf));if(Math.abs(tg-S.breath)>.8)setBreath(S.breath+Math.sign(tg-S.breath)*.25,t);}}
+/* calmer states slow every motion a little: the world settles with you */
+function hrVisT(t){const dt=Math.max(0,Math.min(.1,t-(S.vtl==null?t:S.vtl)));S.vtl=t;HR.calm=(HR.calm||0)+(((HR.on?[0,.4,1][HR.st]:0))-(HR.calm||0))*Math.min(1,dt*.25);S.vt=(S.vt==null?t:S.vt)+dt*(1-.32*HR.calm);return S.vt;}
+/* sound follows the heart: a warm drone fades in as you settle and swells with your heart-rate wave; in coherence a soft chime lands on each wave crest */
+const HRCH=[62,64,67,69,71,74,76];
+function hrSound(t){const c=SND.ctx;if(!c)return;const want=SND.on&&HR.on;
+ if(want&&!HR.dg&&!HR.dl){HR.dl=1;getBuf("drone").then(b=>{HR.dl=0;if(!b||HR.dg)return;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=b;s.loop=true;f.type="lowpass";f.frequency.value=900;g.gain.value=0;s.connect(f);f.connect(g);g.connect(SND.bus);s.start(0,Math.random()*b.duration);HR.dg={s,f,g};}).catch(()=>{HR.dl=0;});}
+ if(!HR.dg)return;const s=HR.ser,now=c.currentTime;let wave=0;if(s.length>8){const r=s.slice(-30).map(p=>p[1]),m=r.reduce((a,b)=>a+b,0)/r.length,hi=Math.max(...r),lo=Math.min(...r);wave=Math.max(-1,Math.min(1,(s[s.length-1][1]-m)/Math.max(3,(hi-lo)/2)));}
+ const lv=want?[0,.05,.11][HR.st]*(1+.3*wave):0;HR.dg.g.gain.setTargetAtTime(lv,now,want?.9:.4);HR.dg.f.frequency.setTargetAtTime(700+500*HR.calm+150*wave,now,.9);
+ if(!HR.on){const d=HR.dg;HR.dg=null;setTimeout(()=>{try{d.s.stop();}catch(e){}},2500);return;}
+ const dir=HR.lastW==null?0:Math.sign(wave-HR.lastW);if(want&&HR.st===2&&HR.wdir>0&&dir<0&&wave>.3&&t-(HR.lastCh||0)>7){HR.lastCh=t;HR.chi=((HR.chi||0)+1)%HRCH.length;tSnd("hc",HRCH[HR.chi],.045,{az:Math.random()*2-1,el:.15,dur:4,any:true});}
+ if(dir)HR.wdir=dir;HR.lastW=wave;}
 /* how much your heart rate rises and falls with the breath (0..1) */
 function hrCoh(){const s=HR.ser;if(s.length<12)return 0;const w=2*Math.PI/S.breath;let m=0;s.forEach(p=>m+=p[1]);m/=s.length;let re=0,im=0,v=0;s.forEach(([t,x])=>{const d=x-m;re+=d*Math.cos(w*t);im+=d*Math.sin(w*t);v+=d*d;});if(v<1e-6)return 0;return Math.min(1,2*(re*re+im*im)/(s.length*v));}
+window.__hrFeed=(kind)=>{const t=(performance.now()-S.t0)/1000;HR.ser=[];HR.rrs=[];for(let k=64;k>=0;k-=1){const tt=t-k,b=kind==="coh"?70+7*Math.sin(2*Math.PI*tt/10):70+(Math.random()*12-6);HR.ser.push([tt,b]);HR.rrs.push([tt,60000/b,true]);}HR.bpm=70;HR.n=65;HR.rx=t;if(!HR.on){HR.on=true;$("hrChip").hidden=false;}};
 window.__hrSim=(bpm)=>{HR.name="Simulated sensor";$("hrName").textContent=HR.name;if(HR.sim)clearInterval(HR.sim);HR.sim=setInterval(()=>{const t=(performance.now()-S.t0)/1000,b=bpm+6*Math.sin(2*Math.PI*t/S.breath);hrIn(Math.round(b),[60/b]);},1000);};
 function sesTick(t){const br=breathAt(t);S.br=br;
  const gdt0=Math.min(.2,Math.max(0,t-(G.lt0||t)));G.lt0=t;if(G.on){G.e=(t-G.t0)/G.total;gDirect(t,gdt0);}
  if(SND.an&&SND.on){SND.an.getFloatTimeDomainData(SND.abuf);let q=0;for(let i=0;i<512;i++)q+=SND.abuf[i]*SND.abuf[i];const rms=Math.sqrt(q/512);S.auA=(S.auA||rms)+(rms-(S.auA||rms))*.01;S.au=Math.max(0,Math.min(1,(rms/Math.max(S.auA,1e-4)-1)*2));}else S.au=0;
  if(G.on){const g=gAt(t);if(!g){gStop("✨ Session complete — take your time coming back");shot&&SND.on&&shot("bell",.3,{rate:1.3348});}else{$("sesT").innerHTML=(deepJ()?"🌌":"🌻")+" <b>"+g.name+"</b> · "+g.hz.toFixed(2)+" Hz · "+Math.floor(g.left/60)+":"+String(Math.floor(g.left%60)).padStart(2,"0")+" left";$("sesB").textContent=br.inh?"breathe in":"breathe out";G.hz=g.hz;}}
  const gdt=Math.min(.2,Math.max(0,t-(G.lt||t)));G.lt=t;G.gs+=((G.on?1:0)-G.gs)*Math.min(1,gdt*1.1);G.fl=(G.fl||0)+(((G.on||G.flower)&&G.flower?1:0)-(G.fl||0))*Math.min(1,gdt*.5);
- if(HR.on||HR.dev){if(HR.on&&t>=HR.next){HR.last=t;HR.next=t+60/Math.max(35,HR.bpm);const hh=$("hrHeart");hh.style.transform="scale(1.35)";setTimeout(()=>hh.style.transform="",130);}if(fq.n%12===0)hrDash(t);}
- if(HR.on){if(fq.n%30===0){HR.coh+=(hrCoh()-HR.coh)*.3;$("hrChip").textContent="🫀 "+HR.bpm+" · in sync "+Math.round(HR.coh*100)+"%";}}}
+ if(HR.on||HR.dev){if(HR.on&&t>=HR.next){HR.last=t;const lr=HR.rrs.length&&HR.rrs[HR.rrs.length-1][2]?HR.rrs[HR.rrs.length-1][1]/1000:0;HR.next=t+(lr>.3&&lr<2?lr:60/Math.max(35,HR.bpm));const hh=$("hrHeart");hh.style.transform="scale(1.35)";setTimeout(()=>hh.style.transform="",130);}if(fq.n%12===0)hrDash(t);}
+ if(HR.on){HR.hv+=(HR.hvT-HR.hv)*.01;if(t-(HR.lst||0)>=1){HR.lst=t;hrState(t);HR.coh=HR.cs;const ch=$("hrChip");ch.textContent="🫀 "+HR.bpm+" · "+(HR.st===2?"✨ ":"")+HRST[HR.st];ch.classList.toggle("coh",HR.st===2);}}
+ if((HR.on||HR.dg)&&t-(HR.lsd||0)>=.25){HR.lsd=t;hrSound(t);}}
 /* ---------- SONG QUEST · Chapter 1: The Silent Sphere ---------- */
 const NOTE_N=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];const nn=m=>NOTE_N[m%12];
 const SONG={bpm:96,
