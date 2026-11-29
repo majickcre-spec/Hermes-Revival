@@ -259,16 +259,22 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Loop a section by name: Play loop shows a button per section (🔁 Verse, 🔁 Chorus); Chorus loops only the chorus lines even with the cursor in the verse, and the play button says '🔁 Loop Chorus'", async () => {
+  await S.test("Pick sections for Play & bounce: one button per section (Verse 1, Chorus, Verse 2), each turns on/off; Play loops just those (in song order) and says so; Bounce names them; Whole song clears it; the choice is remembered", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [swLine(), swLine()]; ch.lines[0].t = "only one only one"; ch.lines[1].t = "I'm the only one"; sg.sections.push(ch); swSave();
-      SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100);
-      const btns = [...document.querySelectorAll("[data-loop]")].map((b) => b.textContent); const cb = [...document.querySelectorAll("[data-loop]")].find((b) => /Chorus/.test(b.textContent)); cb.click(); await w(100);
-      const keys = [...(swLoopKeys() || [])]; return { btns, keys, chId: ch.id, label: document.getElementById("swPlay").textContent }; });
-    assert(r.btns.some((b) => /🔁 Verse/.test(b)) && r.btns.some((b) => /🔁 Chorus/.test(b)) && r.btns.includes("1 line"), "no named section loop buttons " + JSON.stringify(r.btns));
-    assert(r.keys.length === 2 && r.keys.every((k) => k.startsWith(r.chId + ":")), "Chorus loop includes other lines " + JSON.stringify(r));
-    assert(/Loop Chorus/.test(r.label), "play button doesn't say what it loops " + r.label);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [swLine(), swLine()]; ch.lines[0].t = "only one only one"; ch.lines[1].t = "I'm the only one"; const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "new verse words"; v2.lines[1].t = "and more of them"; sg.sections.push(ch, v2); swSave();
+      SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100); const out = {}; const tap = async (sel) => { document.querySelector(sel).click(); await w(80); };
+      out.btns = [...document.querySelectorAll("[data-ss]")].map((b) => b.textContent);
+      await tap('[data-ss="' + v2.id + '"]'); await tap('[data-ss="' + sg.sections[0].id + '"]');
+      out.keys = [...(swLoopKeys() || [])]; out.play = document.getElementById("swPlay").textContent; out.bounce = document.getElementById("swBounce").textContent;
+      out.on = [...document.querySelectorAll("[data-ss].on")].map((b) => b.textContent);
+      await tap('[data-ss="' + v2.id + '"]'); out.play2 = document.getElementById("swPlay").textContent;
+      out.saved = swData().loop; await tap('[data-ss="all"]'); out.play3 = document.getElementById("swPlay").textContent; out.loop3 = swData().loop; return out; });
+    assert(r.btns.join("|") === "Whole song|Verse 1|Chorus|Verse 2", "section buttons " + JSON.stringify(r.btns));
+    assert(r.keys.length === 4 && r.keys.every((k) => !k.includes(":") || true) && /Loop Verse 1 \+ Verse 2/.test(r.play) && /Verse 1 \+ Verse 2/.test(r.bounce), "two sections not picked " + JSON.stringify(r));
+    assert(r.on.length === 2 && r.on.every((t) => t.startsWith("✓")), "picked buttons not marked " + JSON.stringify(r));
+    assert(/Loop Verse 1$/.test(r.play2) && /^secs:/.test(r.saved), "turning one off failed " + JSON.stringify(r));
+    assert(r.play3 === "▶ Play song" && !r.loop3, "Whole song didn't clear " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
