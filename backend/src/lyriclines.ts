@@ -69,7 +69,20 @@ export async function lyricLines(acc: string, b: LineReq): Promise<{ lines: stri
     body: JSON.stringify({ model: MODEL, max_tokens: 700, messages: [{ role: 'user', content: prompt }] }),
     signal: AbortSignal.timeout(25000),
   }).catch(() => null);
-  if (!r || !r.ok) { if (r) console.error('lyric-lines', r.status, (await r.text().catch(() => '')).slice(0, 300)); throw { status: 502, msg: 'Couldn’t get ideas right now — try again.' }; }
+  if (!r || !r.ok) {
+    const body = r ? (await r.text().catch(() => '')).slice(0, 400) : 'no response';
+    console.error('lyric-lines', r ? r.status : 0, body);
+    /* say plainly which thing is wrong, so it can be fixed in a minute */
+    const why = !r ? 'The AI didn’t answer in time — try again.'
+      : r.status === 401 ? 'The AI key on the server isn’t valid. Check ANTHROPIC_API_KEY in Railway (backend → Variables): no spaces or quotes.'
+      : r.status === 403 ? 'The AI key isn’t allowed to do this. Check the key in the Anthropic console.'
+      : /credit|billing|balance/i.test(body) ? 'The AI account has no credits yet. Add credits at console.anthropic.com → Billing.'
+      : r.status === 404 || (r.status === 400 && /model/i.test(body)) ? 'The AI model (' + MODEL + ') isn’t available on this key.'
+      : r.status === 429 ? 'Too many requests to the AI — wait a minute and try again.'
+      : r.status >= 500 ? 'The AI service is busy — try again in a moment.'
+      : 'Couldn’t get ideas (AI said ' + r.status + ') — try again.';
+    throw { status: 502, msg: why };
+  }
   const j: any = await r.json().catch(() => ({}));
   const txt = String((j.content || []).map((c: any) => c.text || '').join(''));
   let out: string[] = [];
