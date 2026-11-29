@@ -272,6 +272,31 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Practice Coach: 🎯 Coach shows on a section with a melody and words; tapping it opens the note lane; singing a line in tune scores it high and saves your best; singing it off scores it low with a tip and offers 'Next weak line'; ← closes it and the melody guide setting is back as it was", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const out = {}; const sg = swSong(); out.before = !!document.querySelector('[data-m="coach"]'); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
+      const btn = document.querySelector('[data-m="coach"]'); out.btn = !!btn; unlockAudio(); const a = ac(); await a.resume();
+      const o = a.createOscillator(), an = a.createAnalyser(); an.fftSize = 2048; o.connect(an); o.frequency.value = 220; o.start(); let shift = 0;
+      window.ensureMic = () => { toneAnalyser = an; return Promise.resolve(true); };
+      const melKeep = swHeard().mel; btn.click(); await w(150); const ov = document.getElementById("coOv"); out.open = !!ov && !ov.hidden && !!document.getElementById("coLane");
+      /* the "singer": follow the melody exactly (shift 0) or 3 semitones off */
+      const sing = () => { const c = CO.cur; if (!c) return; o.frequency.cancelScheduledValues(0); c.lines.forEach((x) => x.notes.forEach((n) => o.frequency.setValueAtTime(440 * Math.pow(2, (n.midi + shift - 69) / 12), Math.max(a.currentTime, SW.t0 + n.t)))); };
+      const run = async (li, sh) => { shift = sh; document.querySelector('#coOv [data-col="' + li + '"]').click(); await w(80); if (CO.loop) document.getElementById("coLoop").click(); document.getElementById("coGo").click(); for (let k = 0; k < 20 && !(CO.cur && CO.cur.lines.length); k++) await w(50); sing(); for (let k = 0; k < 80 && !CO.res[li]; k++) await w(150); swCoachStop(); await w(100); return CO.res[li]; };
+      out.bad = await run(1, 3); out.fb2 = document.getElementById("coFb").textContent;
+      out.good = await run(0, 0); out.best = (swSong().coach || {})[CO.sec]; out.fb1 = document.getElementById("coFb").textContent; out.next = !document.getElementById("coNext").hidden;
+      document.getElementById("coNext").click(); await w(100); out.nextGoes = CO.li;
+      out.chip0 = document.querySelector('#coOv [data-col="0"]').className;
+      document.getElementById("coX").click(); await w(150); out.closed = document.getElementById("coOv").hidden; out.melSame = swHeard().mel === melKeep; out.playing = !!SW.stopT; try { o.stop(); } catch (e) {} return out; });
+    assert(!r.before && r.btn, "Coach button visibility wrong " + JSON.stringify(r));
+    assert(r.open, "Coach screen didn't open " + JSON.stringify(r));
+    assert(r.good && r.good.score >= 80 && r.best && r.best[0] === r.good.score && /pitch/.test(r.fb1), "in-tune line not scored high / not saved " + JSON.stringify(r));
+    assert(r.bad && r.bad.score < 60 && /sharp|under|miss/.test(r.fb2) && r.next && r.nextGoes === 1, "off line not scored low / no Next weak line " + JSON.stringify(r));
+    assert(/good/.test(r.chip0), "line chip not marked good " + JSON.stringify(r));
+    assert(r.closed && r.melSame && !r.playing, "closing didn't restore " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Record cleanup: ● Record says exactly which lines it records (selected lines, else the section), Play loop never changes it, those line numbers go red while recording, the take lands only on them with a plain 'Take N saved on …' message, ◀ 1 bar shifts it, lyrics untouched; Write by singing only fills empty lines and never adds lines", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
