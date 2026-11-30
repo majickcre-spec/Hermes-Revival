@@ -121,11 +121,11 @@ export async function run() {
   await S.test("Loop plays just the bars you pick, from the line you're on", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["a one", "b two", "c three", "d four"], { bpm: 160, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg); const r = await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw();
-      document.querySelectorAll(".sw-t")[1].focus(); document.querySelector('[data-loop="2"]').click(); const lp = [...document.querySelectorAll(".sw-line.lp")].map((e) => e.dataset.l);
+      document.querySelectorAll(".sw-t")[1].focus(); document.querySelector('[data-lpopen="1"]').click(); document.querySelector('[data-lpb="b+"]').click(); document.querySelector('[data-lpopen="0"]').click(); const lp = [...document.querySelectorAll(".sw-line.lp")].map((e) => e.dataset.l);
       document.getElementById("swPlay").click(); await new Promise((z) => setTimeout(z, 4200)); const still = !!SW.stopT; document.getElementById("swPlay").click();
       return { lp, still, stopped: !SW.stopT, saved: swData().loop }; });
     assert(JSON.stringify(r.lp) === '["1","2"]', "wrong loop range " + JSON.stringify(r.lp)); assert(r.still, "loop did not keep going"); assert(r.stopped, "Stop did not stop the loop");
-    assert(r.saved === 2, "loop length not remembered"); assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+    assert(/^r:/.test(r.saved), "loop not remembered " + r.saved); assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
   await S.test("Bounce records melody, chords and groove into a WAV", async () => {
@@ -259,24 +259,22 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Pick sections for Play & bounce: one button per section (Verse 1, Chorus, Verse 2), each turns on/off; Play loops just those (in song order) and says so; Bounce names them; Whole song clears it; the choice is remembered", async () => {
+  await S.test("One Loop for Play, Record and Bounce: Loop ▾ opens Off + a preset per section (Verse 1, Chorus, Verse 2) and From/To bar steppers; a preset loops that section; the bars can be stretched past it; Play, Record and Bounce all say the same bars; Off goes back to the whole song; remembered", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [swLine(), swLine()]; ch.lines[0].t = "only one only one"; ch.lines[1].t = "I'm the only one"; const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "new verse words"; v2.lines[1].t = "and more of them"; sg.sections.push(ch, v2); swSave();
-      SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100); const out = {}; const tap = async (sel) => { document.querySelector(sel).click(); await w(80); };
-      out.closed = document.querySelector('[data-ssopen="1"]').textContent; out.closedChips = document.querySelectorAll("[data-ss]").length; await tap('[data-ssopen="1"]');
-      out.btns = [...document.querySelectorAll("[data-ss]")].map((b) => b.textContent);
-      await tap('[data-ss="' + v2.id + '"]'); await tap('[data-ss="' + sg.sections[0].id + '"]');
-      out.keys = [...(swLoopKeys() || [])]; out.play = document.getElementById("swPlay").textContent; out.bounce = document.getElementById("swBounce").textContent;
-      out.on = [...document.querySelectorAll("[data-ss].on")].map((b) => b.textContent);
-      await tap('[data-ss="' + v2.id + '"]'); out.play2 = document.getElementById("swPlay").textContent;
-      out.saved = swData().loop; await tap('[data-ssopen="0"]'); out.closed2 = document.querySelector('[data-ssopen="1"]').textContent; await tap('[data-ssopen="1"]'); await tap('[data-ss="all"]'); out.play3 = document.getElementById("swPlay").textContent; out.loop3 = swData().loop; return out; });
-    assert(r.btns.join("|") === "Whole song|Verse 1|Chorus|Verse 2", "section buttons " + JSON.stringify(r.btns));
-    assert(r.keys.length === 4 && r.keys.every((k) => !k.includes(":") || true) && /Loop Verse 1 \+ Verse 2/.test(r.play) && /Verse 1 \+ Verse 2/.test(r.bounce), "two sections not picked " + JSON.stringify(r));
-    assert(r.on.length === 2 && r.on.every((t) => t.startsWith("✓")), "picked buttons not marked " + JSON.stringify(r));
-    assert(/Loop Verse 1$/.test(r.play2) && /^secs:/.test(r.saved), "turning one off failed " + JSON.stringify(r));
-    assert(/Whole song ▾/.test(r.closed) && r.closedChips === 0 && /Verse 1 ▾/.test(r.closed2), "closed picker wrong " + JSON.stringify(r));
-    assert(r.play3 === "▶ Play song" && !r.loop3, "Whole song didn't clear " + JSON.stringify(r));
+      SW.active = { s: sg.sections[0].id, l: 0 }; swDraw(); await w(100); const out = {}; const tap = async (sel) => { document.querySelector(sel).click(); await w(80); }; const txt = (id) => document.getElementById(id).textContent;
+      out.closed = document.querySelector('[data-lpopen="1"]').textContent; await tap('[data-lpopen="1"]');
+      out.btns = [...document.querySelectorAll("[data-lp]")].map((b) => b.textContent); out.steppers = document.querySelectorAll("[data-lpb]").length;
+      await tap('[data-lp="' + ch.id + '"]'); out.keys1 = [...swLoopKeys()]; out.play1 = txt("swPlay"); out.rec1 = txt("swRecB"); out.bnc1 = txt("swBounce");
+      await tap('[data-lpb="b+"]'); out.keys2 = [...swLoopKeys()]; out.play2 = txt("swPlay"); out.rec2 = txt("swRecB"); out.bnc2 = txt("swBounce");
+      out.saved = swData().loop; await tap('[data-lpopen="0"]'); out.closed2 = document.querySelector('[data-lpopen="1"]').textContent;
+      await tap('[data-lpopen="1"]'); await tap('[data-lp="off"]'); out.play3 = txt("swPlay"); out.loop3 = swData().loop; out.rec3 = txt("swRecB"); return out; });
+    assert(/Off · whole song ▾/.test(r.closed), "closed loop label " + r.closed);
+    assert(r.btns.join("|") === "Off|Verse 1|Chorus|Verse 2" && r.steppers === 4, "loop presets " + JSON.stringify(r));
+    assert(r.keys1.length === 2 && /Loop Chorus · bars 3–4/.test(r.play1) && /Record Chorus · bars 3–4/.test(r.rec1) && /Bounce Chorus · bars 3–4/.test(r.bnc1), "section preset " + JSON.stringify(r));
+    assert(r.keys2.length === 3 && /Bars 3–5/.test(r.play2) && /Bars 3–5/.test(r.rec2) && /Bars 3–5/.test(r.bnc2) && /^r:/.test(r.saved) && /Bars 3–5 ▾/.test(r.closed2), "stretching the bars " + JSON.stringify(r));
+    assert(r.play3 === "▶ Play song" && !r.loop3 && /Record Verse 1 lines 1–2/.test(r.rec3), "Off didn't go back " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
@@ -316,17 +314,12 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Record part + All melodies: Record row offers Whole Verse / Bars 1–2 / Bars 3–4; Bars 3–4 makes ● Record say lines 3–4; 📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
+  await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
-      out.parts = [...document.querySelectorAll("[data-part]")].map((b) => b.textContent);
-      document.querySelector('[data-part="b"]').click(); await w(80); out.rec = document.getElementById("swRecB").textContent;
-      document.querySelector('[data-part="all"]').click(); await w(80); out.recAll = document.getElementById("swRecB").textContent;
       out.rollsBefore = document.querySelectorAll(".sw-rollbox").length; document.querySelector("[data-open]").click(); await w(100); out.rolls = document.querySelectorAll(".sw-rollbox").length;
       document.querySelector('.sw-line[data-l="1"] .sw-t').focus(); await w(80); out.rollsAfterTap = document.querySelectorAll(".sw-rollbox").length; out.fitShown = [...document.querySelectorAll(".sw-fit")].filter((e) => e.offsetParent).length; return out; });
-    assert(r.parts.join("|") === "Whole Verse|Bars 1–2|Bars 3–4", "part buttons " + JSON.stringify(r));
-    assert(/lines 3–4/.test(r.rec) && /lines 1–4/.test(r.recAll), "record label " + JSON.stringify(r));
     assert(r.rollsBefore <= 1 && r.rolls === 4 && r.rollsAfterTap === 4 && r.fitShown === 4, "all melodies not open " + JSON.stringify(r));
     await pg.reload(); await pg.waitForTimeout(400); await open(pg);
     const n = await pg.evaluate(async () => { SW.lib = false; swDraw(); await new Promise((z) => setTimeout(z, 100)); return document.querySelectorAll(".sw-rollbox").length; });
@@ -359,13 +352,14 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Record cleanup: ● Record says exactly which lines it records (selected lines, else the section), Play loop never changes it, those line numbers go red while recording, the take lands only on them with a plain 'Take N saved on …' message, ◀ 1 bar shifts it, lyrics untouched; Write by singing only fills empty lines and never adds lines", async () => {
+  await S.test("Record cleanup: ● Record says exactly which lines it records (selected lines, else the Loop, else the section), those line numbers go red while recording, the take lands only on them with a plain 'Take N saved on …' message, ◀ 1 bar shifts it, lyrics untouched; Write by singing only fills empty lines and never adds lines", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 170, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); SW.active = { s: sg.sections[0].id, l: 1 }; swDraw(); await w(100);
       const lbl = () => document.getElementById("swRecB").textContent, out = { l0: lbl() };
       document.querySelector('.sw-line[data-l="1"] [data-pick]').click(); await w(80); document.querySelector('.sw-line[data-l="2"] [data-pick]').click(); await w(80); out.l1 = lbl();
-      document.querySelector('[data-loop="8"]').click(); await w(80); out.l2 = lbl(); document.querySelector('[data-loop="0"]').click(); await w(80);
+      document.querySelector('[data-lpopen="1"]').click(); await w(80); document.querySelector('[data-lpb="b+"]').click(); await w(80); out.l2 = lbl(); document.querySelector('[data-lp="off"]').click(); await w(80); document.querySelector('[data-lpopen="0"]').click(); await w(80); out.l3 = lbl();
+      document.querySelector('.sw-line[data-l="1"] [data-pick]').click(); await w(80); document.querySelector('.sw-line[data-l="2"] [data-pick]').click(); await w(80);
       unlockAudio(); const a = ac(); await a.resume(); const o = a.createOscillator(), g = a.createGain(), dd = a.createMediaStreamDestination(); g.gain.value = 0.2; o.connect(g); g.connect(dd); o.start(); micStream = dd.stream; window.ensureMic = () => { micStream = dd.stream; return Promise.resolve(true); };
       const lyr0 = swSong().sections[0].lines.map((l) => l.t).join("|"); document.getElementById("swRecB").click(); await w(900);
       out.red = [...document.querySelectorAll(".sw-line.recOn")].map((e) => e.dataset.l).join(",");
@@ -378,7 +372,7 @@ export async function run() {
       const nLines = sec.lines.length; window.swGridNotes = () => [{ midi: 60, step: 0, len: 2 }, { midi: 62, step: 4, len: 2 }, { midi: 64, step: 16, len: 2 }, { midi: 65, step: 20, len: 2 }];
       swSingFill(s2, sec, { frames: [{ t: 0 }, { t: 3 }], words: "hello there new words" }, 16, swS16()); await w(200);
       out.after = swSong().sections[0].lines.map((l) => l.t); out.nSame = swSong().sections[0].lines.length === nLines; try { o.stop(); } catch (e) {} return out; });
-    assert(/Record Verse lines 1–4/.test(r.l0) && /Record Verse lines 2–3/.test(r.l1) && r.l2 === r.l1, "Record label doesn't say what it records " + JSON.stringify(r));
+    assert(/Record Verse lines 1–4/.test(r.l0) && /Record Verse lines 2–3/.test(r.l1) && /Record Bars/.test(r.l2) && /Record Verse lines 1–4/.test(r.l3), "Record label doesn't say what it records " + JSON.stringify(r));
     assert(r.red === "1,2", "selected lines not red while recording " + JSON.stringify(r));
     assert(r.at === "1,2" && /Take 1 saved on Verse lines 2–3/.test(r.msg) && r.lyrSame, "take not on exactly those lines " + JSON.stringify(r));
     assert(Math.abs(r.barShift - 240 / 170) < 0.01, "1-bar shift wrong " + JSON.stringify(r));
