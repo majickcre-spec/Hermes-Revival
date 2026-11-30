@@ -334,6 +334,20 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Silent spots in old takes: when a line's take has nothing sung at that spot (old whole-song takes point Verse 1 at Verse 2's part), Play uses another take of that line that has the voice; lines with voice keep their take", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0);
+      /* take 1: sung on every line; take 2: only lines 1 and 3 sung (lines 2 and 4 silent) */
+      const wav = (on) => { const sr = 8000, n = sr * 10, b = new ArrayBuffer(44 + n * 2), d = new DataView(b), ws = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))); ws(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); ws(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); ws(36, "data"); d.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) { const t = i / sr, li = Math.floor((t - 0.5) / 2); d.setInt16(44 + i * 2, t >= 0.5 && on.includes(li) ? Math.sin(i * 0.2) * 6000 : 0, true); } return new Blob([b], { type: "audio/wav" }); };
+      const at = { 0: 0.5, 1: 2.5, 2: 4.5, 3: 6.5 }; sg.takes = { Verse: 2 }; sg.takeSel = { Verse: 2 }; sg.takeMeta = {}; sg.takeMeta[swTakeKey(sg, "Verse", 1)] = { bpm: 120, at: Object.assign({}, at) }; sg.takeMeta[swTakeKey(sg, "Verse", 2)] = { bpm: 120, at: Object.assign({}, at) }; sg.lineTake = { Verse: { 0: 2, 1: 2, 2: 2, 3: 2 } };
+      await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), wav([0, 1, 2, 3])); await idbPut("swtake:" + swTakeKey(sg, "Verse", 2), wav([0, 2])); SW.takeBlob = {}; SW.voxBuf = {}; SW.voxBad = {}; swSave(); swDraw(); unlockAudio(); await ac().resume();
+      const used = []; const oRun = swRun; window.swRun = (ev, cb) => { swVoxPick(ev).filter((e) => e.k === "v").forEach((e) => used.push(e.key.endsWith(":2") ? 2 : 1)); return oRun(ev, cb); };
+      document.getElementById("swPlay").click(); for (let k = 0; k < 30 && !used.length; k++) await w(200); await w(300); swStopPlay(); window.swRun = oRun; return { used }; });
+    assert(r.used.join(",") === "2,1,2,1", "silent lines not covered by the other take " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
