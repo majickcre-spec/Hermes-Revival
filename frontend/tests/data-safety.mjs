@@ -442,6 +442,22 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); sg.genre = "R&B / Soul"; swSave(); swDraw(); await w(100); const out = {}; const H = (i) => JSON.stringify(swSong().sections[0].lines[i].hold || {});
+      const ln = () => document.querySelector('.sw-line[data-l="0"]'); ln().querySelector(".sw-t").focus(); await w(80); ln().querySelector('[data-a="sugh"]').click(); await w(200);
+      out.l0 = H(0); out.msg = ln().querySelector(".sw-msg").textContent; ln().querySelector("[data-undoh]").click(); await w(150); out.undo = H(0);
+      document.querySelector('[data-m="holds"]').click(); await w(200); out.all = [H(0), H(1), H(2)]; out.secMsg = (document.querySelector(".sw-hmsg") || {}).textContent || "";
+      document.querySelector('.sw-hmsg [data-hundo="1"]').click(); await w(150); out.allUndo = [H(0), H(1), H(2)];
+      const hs = document.querySelector(".sw-how"); hs.value = "rap"; hs.dispatchEvent(new Event("change")); await w(150); out.rap = JSON.stringify(swSuggestHolds(swSong(), swSong().sections[0], 0)); return out; });
+    assert(r.l0 === '{"3":2,"4":3}' && /For R&B \/ Soul: “fly” long, “high” into next line/.test(r.msg) && r.undo === "{}", "line suggestion " + JSON.stringify(r));
+    assert(r.all[2] === '{"4":3}' || r.all[2] === '{"4":2}', "small word held / section " + JSON.stringify(r.all));
+    assert(/Holds suggested on 3 lines for R&B \/ Soul/.test(r.secMsg) && r.allUndo.every((x) => x === "{}"), "section holds / undo " + JSON.stringify(r));
+    assert(r.rap === '{"4":1}', "rap should hold only the last word " + r.rap);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Word holds + delivery + genre: tap a word under a line → Hold Normal/Held/Long (last word also 'Into next line'); held words get longer and plain words give way, a carried last word rings past the bar and the next line starts later; 🗣 Rapped puts the line on a tight grid near one pitch; Verse 2's same line is untouched; Genre + delivery go with line ideas", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null;
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); sent = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["a b c d", "e f g h"] }) }); });
