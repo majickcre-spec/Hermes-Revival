@@ -442,20 +442,30 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("🎵 Sing it out: the button on a line makes its notes long and held (8th notes or longer, the last word rings to the end of the bar), other lines and Verse 2's same line stay spoken, it's remembered, and tapping again goes back", async () => {
-    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Hearing your Voice", ["I keep hearing your voice in the night", "who feels it all"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+  await S.test("Word holds + delivery + genre: tap a word under a line → Hold Normal/Held/Long (last word also 'Into next line'); held words get longer and plain words give way, a carried last word rings past the bar and the next line starts later; 🗣 Rapped puts the line on a tight grid near one pitch; Verse 2's same line is untouched; Genre + delivery go with line ideas", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null;
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); sent = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["a b c d", "e f g h"] }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "I keep hearing your voice in the night"; v2.lines[1].t = "x"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
-      const nt = () => swLineNotes(swSong(), "Verse", 0, "I keep hearing your voice in the night"); const before = nt();
-      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(100); const b = document.querySelector('.sw-line[data-l="0"] [data-a="sing"]'); const lbl0 = b.textContent; b.click(); await w(150);
-      const s1 = swSong(), after = nt(), steps = swSteps(), last = after[after.length - 1];
-      const out = { lbl0, lbl1: document.querySelector('.sw-line[data-l="0"] [data-a="sing"]').textContent, n0: before.length, n1: after.length, minLen: Math.min(...after.map((n) => n.len)), endsAtBar: last.step + last.len === steps, lastLen: last.len, beforeLast: before[before.length - 1].len,
-        wordEnds: true, lens: after.map((n) => n.len).join(","), was: before.map((n) => n.len).join(","), pitches: JSON.stringify(after.map((n) => n.midi)) === JSON.stringify(before.map((n) => n.midi)), other: JSON.stringify(swLineNotes(s1, "Verse", 1, "who feels it all")) === JSON.stringify(swLineNotes0(s1, "Verse", 1, "who feels it all")), v2: !s1.sections[1].lines[0].sing,
-        saved: JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")).songs[0].sections[0].lines[0].sing === true };
-      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(100); document.querySelector('.sw-line[data-l="0"] [data-a="sing"]').click(); await w(150); out.back = JSON.stringify(nt()) === JSON.stringify(before); return out; });
-    assert(/Sing it out/.test(r.lbl0) && /Sung out ✓/.test(r.lbl1), "button " + JSON.stringify(r));
-    assert(r.n1 === r.n0 && r.minLen >= 1 && r.endsAtBar && r.lastLen > r.beforeLast && r.wordEnds && r.pitches, "notes not sung out " + JSON.stringify(r));
-    assert(r.other && r.saved && r.back, "other line / saving / undo " + JSON.stringify(r));
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine(), swLine()]; v2.lines[1].t = "Oh they fly by"; v2.lines[0].t = "x y"; v2.lines[2].t = "z"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
+      const steps = swSteps(), L2 = "Oh they fly by", N = () => swLineNotes(swSong(), "Verse", 1, L2), N3 = () => swLineNotes(swSong(), "Verse", 2, "and we watch them go"), base = N(), base3 = N3(), out = { steps };
+      const line = () => document.querySelector('.sw-sec[data-sec="' + swSong().sections[0].id + '"] .sw-line[data-l="1"]');
+      line().querySelector(".sw-t").focus(); await w(100); line().querySelector('[data-nk="2"]').click(); await w(100);
+      out.holdBtns = [...document.querySelectorAll(".sw-hold [data-ne]")].map((b) => b.textContent).join("|"); document.querySelector('[data-ne="h1"]').click(); await w(150);
+      const a1 = N(); out.fly = [base[2].len, a1[2].len]; out.mark = (line().querySelector('[data-nk="2"] .hm') || {}).textContent || "";
+      line().querySelector(".sw-t").focus(); await w(80); line().querySelector('[data-nk="3"]').click(); await w(100); out.lastBtns = [...document.querySelectorAll(".sw-hold [data-ne]")].map((b) => b.textContent).join("|"); document.querySelector('[data-ne="h3"]').click(); await w(150);
+      const a2 = N(), l = a2[a2.length - 1]; out.carry = { end: l.step + l.len, carry: !!l.carry }; out.next = [base3[0].step, N3()[0].step];
+      out.v2 = JSON.stringify(swLineNotes(swSong(), "Verse", 1, L2)) !== JSON.stringify(swLineNotes0(swSong(), "Verse", 1, L2)) && !swSong().sections[1].lines[1].hold;
+      const hs = document.querySelector(".sw-how"); hs.value = "rap"; hs.dispatchEvent(new Event("change")); await w(150); const rp = swLineNotes(swSong(), "Verse", 0, "The Merlins fly high"); out.rap = { maxLen: Math.max(...rp.slice(0, -1).map((n) => n.len)), pitches: new Set(rp.slice(0, -1).map((n) => n.midi)).size, how: swSong().sections[0].how };
+      const ln0 = document.querySelector('.sw-line[data-l="0"] .sw-t'); ln0.focus(); await w(80); document.querySelector('.sw-line[data-l="0"] [data-a="ideas"]').click(); await w(300);
+      const gs = document.querySelector(".sw-genre"); gs.value = "Hip-hop"; gs.dispatchEvent(new Event("change")); await w(50); const ai = document.querySelector('[data-ai="1"]'); if (ai) ai.click(); for (let k = 0; k < 20 && !document.querySelector(".sw-ideas [data-use], .sw-ideas .sw-ail"); k++) await w(150);
+      out.saved = JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")).songs[0]; out.sing = !!document.querySelector('[data-a="sing"]'); return out; });
+    assert(r.holdBtns === "♪ Normal|━ Held|━━━ Long" && /Into next line/.test(r.lastBtns), "hold buttons " + JSON.stringify(r));
+    assert(r.fly[1] >= Math.max(4, r.fly[0] * 2) - 2 && r.mark === "━", "held word not longer / no mark " + JSON.stringify(r));
+    assert(r.carry.carry && r.carry.end === r.steps + 4 && r.next[1] >= 4 && r.next[1] > r.next[0], "carry into next line " + JSON.stringify(r));
+    assert(r.v2 && r.rap.maxLen <= 2 && r.rap.pitches <= 3 && r.rap.how === "rap", "verse 2 / rap " + JSON.stringify(r));
+    assert(r.saved.genre === "Hip-hop" && r.saved.sections[0].lines[1].hold && !r.sing, "saved / old button " + JSON.stringify(r.saved).slice(0, 300));
+    assert(sent && sent.genre === "Hip-hop" && sent.delivery === "rap", "ideas request missing genre/delivery " + JSON.stringify(sent));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 

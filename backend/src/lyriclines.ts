@@ -27,6 +27,8 @@ export type LineReq = {
   current?: string;                        // what's on the line now (may be empty)
   sectionAbout?: string;                   // the story of this part, in the writer's words
   style?: 'talk' | 'poetic' | 'hook';      // how this part should sound
+  genre?: string;                          // e.g. Pop, R&B / Soul, Hip-hop
+  delivery?: 'sing' | 'rap' | 'speak';     // how this part is performed
   avoid?: string[];                        // ideas already shown
   mode?: 'next' | 'fit';                   // 'fit' = rewrite the current line to sit on the beat
   pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
@@ -50,7 +52,13 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
     poetic: `- Style: POETIC. Fresh, specific images and metaphor are welcome (never clich\u00e9s); keep natural word order so it still sings easily.`,
     hook: `- Style: PUNCHY HOOK. Short, simple, memorable \u2014 the line people sing back. Strong rhythm, plain words, a phrase that sticks; repeating a word or phrase is fine.`,
   };
-  const styleLine = STYLE[String(b.style || '')] || STYLE.talk;
+  const genre = clip(b.genre, 30).replace(/[^\w &\/'-]/g, '').trim();
+  const DELIV: Record<string, string> = {
+    sing: `- Delivery: SUNG. Favor open vowels on held and end words (oh, ay, ee, i-sounds); avoid tongue-twisting clusters; leave room to stretch the key word.`,
+    rap: `- Delivery: RAPPED. Rhythmic and dense: internal rhymes and multisyllable rhymes are welcome, punchy consonants, confident flow; it can run a few syllables longer than a sung line.`,
+    speak: `- Delivery: SPOKEN WORD. Natural speech rhythm, vivid and direct, pauses allowed; rhyme is optional.`,
+  };
+  const styleLine = (STYLE[String(b.style || '')] || STYLE.talk) + (genre ? `\n- Genre: ${genre}. Use the word choice and phrasing that fits ${genre}.` : '') + (DELIV[String(b.delivery || '')] ? '\n' + DELIV[String(b.delivery)] : '');
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map((x) => clip(x, 140));
   const fit = b.mode === 'fit' && clip(b.current, 140).trim();
   const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
