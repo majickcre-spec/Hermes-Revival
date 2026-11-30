@@ -401,7 +401,7 @@ export async function run() {
     assert(/Only on this phone/.test(warn) && /Sign in to back them up/.test(warn), "no signed-out warning " + warn);
     assert(onServer && r1.q === 0 && /backed up to travis/.test(r1.ok), "take not uploaded " + JSON.stringify({ onServer, q: r1.q, err: r1.err, ok: r1.ok }));
     assert(!r2.before && r2.after > 1000 && r2.plays === 1, "take not restored after wipe " + JSON.stringify(r2));
-    assert(!p2.__errors.length, p2.__errors.join(" | ")); await c2.close();
+    assert(!p2.__errors.length, p2.__errors.join(" | ")); await c2.close(); FAKE_TAKES.clear();
   });
 
   await S.test("Guide track: 🎧 Add a guide track loads an audio file (real file picker), bar 1 lines up with the first sound in it, ▶ Play plays it line by line in time (loops jump to the right spot), ◀ ▶ nudge it, it survives a reload, and it's left out of recordings and bounces", async () => {
@@ -425,6 +425,20 @@ export async function run() {
     assert(r.loop.length >= 1 && Math.abs(r.loop[0][1] - (r.off + 2 * lineDur)) < 0.05, "loop didn't jump the guide to line 3 " + JSON.stringify(r.loop));
     assert(Math.abs(r.off2 - (r.off - 0.02)) < 0.005 && r.bounce === 0, "nudge / bounce " + JSON.stringify(r));
     assert(r2.kept === "my bounce.wav" && r2.blob > 100000, "guide lost after reload " + JSON.stringify(r2));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Guide track on a song with no words yet (rebuilding): the first ▶ Play right after a reload plays the guide from bar 1 through every bar, empty lines keep their time", async () => {
+    const ctx = await fresh(); const empty = song("a1", "Hearing your Voice", ["", "", "", ""], { bpm: 90, prog: { Verse: 1 } }); empty.setup = true;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [empty], cur: "a1" } }); await open(pg); await pg.evaluate(() => { SW.lib = false; swDraw(); });
+    const sr = 22050, n = sr * 14, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(i > sr * 1 ? Math.round(Math.sin(i * 0.1) * 12000) : 0, 44 + i * 2);
+    await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
+    await pg.reload(); await pg.waitForTimeout(500); await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; swDraw(); unlockAudio(); await ac().resume(); SW.gBuf = {};
+      const log = []; const os = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off, dur) { if (this.buffer && Math.abs(this.buffer.duration - 14) < 0.1) log.push([+(off || 0).toFixed(2), +(dur || 0).toFixed(2)]); return os.apply(this, arguments); };
+      document.getElementById("swPlay").click(); for (let k = 0; k < 20 && !log.length; k++) await w(100); swStopPlay(); return { log, label: document.getElementById("swPlay").textContent }; });
+    assert(r.log.length === 1 && Math.abs(r.log[0][0] - 1) < 0.1 && Math.abs(r.log[0][1] - 4 * 60 / 90 * 4) < 0.1, "guide didn't play from bar 1 through all 4 bars " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
