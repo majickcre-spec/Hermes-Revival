@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Express, Request, Response } from 'express';
 import { storage } from './storage.js';
-import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, canHeads, canMeditate, medGranted, setMedAccess, accountCount } from './accounts.js';
+import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
 import { putSession, putEeg, listSessions, getSession, getEeg, claudeKey, accountForKey, mdIndex, mdReport, csvTimeline, csvRR, putHeartlog, setResearch, deleteMine, adminSummary, adminCsv, adminFull } from './sessions.js';
@@ -143,6 +143,11 @@ export function registerRoutes(app: Express) {
     const acc = requireAuth(req, res); if (!acc) return;
     if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
     try { res.json(await usageStats(await accountCount())); } catch (e: any) { res.status(500).json({ error: 'Could not load usage.' }); }
+  });
+  app.get('/api/admin/find-song', async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
+    try { res.json({ hits: await findSongs(String(req.query.q || '')) }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
   });
   app.get('/api/admin/me', async (req: Request, res: Response) => {
     const acc = requireAuth(req, res); if (!acc) return; res.json({ admin: await isAdmin(acc) });

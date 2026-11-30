@@ -156,3 +156,23 @@ export async function isAdmin(id: string): Promise<boolean> {
     return !!u && adminNames().includes(String(u.username).toLowerCase());
   } catch { return false; }
 }
+
+/* admin rescue: find a song anywhere in the saved progress of every account (by title or any lyric line) */
+export async function findSongs(q: string) {
+  const needle = String(q || '').trim().toLowerCase(); if (needle.length < 3) return [];
+  const rows: any[] = [];
+  if (sql) { const r = await sql`SELECT a.username, p.updated_at, p.data FROM progress p JOIN accounts a ON a.id = p.account_id WHERE lower(p.data::text) LIKE ${'%' + needle.replace(/[%_\\]/g, '') + '%'}`; rows.push(...r); }
+  else for (const [id, v] of mem.progress.entries()) { const acc = [...mem.accounts.values()].find((x: any) => x.id === id); rows.push({ username: acc ? acc.username : id, updated_at: v.updated_at, data: v.data }); }
+  const out: any[] = [];
+  for (const row of rows) {
+    const data = row.data || {};
+    for (const key of Object.keys(data)) {
+      if (!/mjk-sw$/.test(key) && !/llsong|lyric/i.test(key)) continue;
+      let v: any = data[key]; try { if (typeof v === 'string') v = JSON.parse(v); } catch { continue; }
+      const songs: any[] = v && Array.isArray(v.songs) ? v.songs : v && Array.isArray(v.sections) ? [v] : [];
+      for (const sg of songs) { const txt = JSON.stringify(sg).toLowerCase(); if (txt.includes(needle)) out.push({ username: row.username, key, updated_at: row.updated_at, title: sg.title || '', at: sg.at || 0, song: sg }); }
+    }
+  }
+  out.sort((a, b) => (b.at || 0) - (a.at || 0));
+  return out.slice(0, 20);
+}
