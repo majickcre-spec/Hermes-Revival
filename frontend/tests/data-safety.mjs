@@ -404,6 +404,30 @@ export async function run() {
     assert(!p2.__errors.length, p2.__errors.join(" | ")); await c2.close();
   });
 
+  await S.test("Guide track: 🎧 Add a guide track loads an audio file (real file picker), bar 1 lines up with the first sound in it, ▶ Play plays it line by line in time (loops jump to the right spot), ◀ ▶ nudge it, it survives a reload, and it's left out of recordings and bounces", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Hearing your Voice", ["l1", "l2", "l3", "l4"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg); await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
+    /* a 12 s file: 2 s of silence, then a tone */
+    const sr = 22050, n = sr * 12, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(i > sr * 2 ? Math.round(Math.sin(i * 0.1) * 12000) : 0, 44 + i * 2);
+    await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "my bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const out = {}; const g = swSong().guide; out.name = g && g.name; out.off = g && g.off; out.row = document.querySelector(".sw-guide").textContent;
+      unlockAudio(); await ac().resume(); const log = []; const os = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off, dur) { if (this.buffer && Math.abs(this.buffer.duration - 12) < 0.1) log.push([+(when - SW.t0).toFixed(2), +(off || 0).toFixed(2), +(dur || 0).toFixed(2)]); return os.apply(this, arguments); };
+      document.getElementById("swPlay").click(); await w(600); swStopPlay(); out.play = log.splice(0);
+      swSetLoop(swSong(), 2, 2); swSave(); swDraw(); document.getElementById("swPlay").click(); await w(600); swStopPlay(); out.loop = log.splice(0); swData().loop = 0; swSave(); swDraw();
+      document.querySelector('[data-gd="+"]').click(); await w(100); out.off2 = swSong().guide.off;
+      window.swShareFile = () => {}; document.getElementById("swBounce").click(); await w(800); out.bounce = log.length; swBounceCancel(); return out; });
+    await pg.reload(); await pg.waitForTimeout(500); await open(pg);
+    const r2 = await pg.evaluate(async () => { SW.lib = false; swDraw(); const g = swSong().guide; const bl = await idbGet("swguide:a1"); return { kept: !!g && g.name, blob: bl ? bl.size : 0 }; });
+    assert(r.name === "my bounce.wav" && Math.abs(r.off - 2) < 0.1 && /my bounce · on/.test(r.row), "guide not loaded / lined up " + JSON.stringify(r));
+    const lineDur = 60 / 90 * 4;
+    assert(r.play.length === 1 && Math.abs(r.play[0][1] - r.off) < 0.05 && Math.abs(r.play[0][2] - 4 * lineDur) < 0.1, "guide not played from bar 1 for the whole song " + JSON.stringify(r.play));
+    assert(r.loop.length >= 1 && Math.abs(r.loop[0][1] - (r.off + 2 * lineDur)) < 0.05, "loop didn't jump the guide to line 3 " + JSON.stringify(r.loop));
+    assert(Math.abs(r.off2 - (r.off - 0.02)) < 0.005 && r.bounce === 0, "nudge / bounce " + JSON.stringify(r));
+    assert(r2.kept === "my bounce.wav" && r2.blob > 100000, "guide lost after reload " + JSON.stringify(r2));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
