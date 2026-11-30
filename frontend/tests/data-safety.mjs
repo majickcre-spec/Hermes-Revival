@@ -442,6 +442,23 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("🎵 Sing it out: the button on a line makes its notes long and held (8th notes or longer, the last word rings to the end of the bar), other lines and Verse 2's same line stay spoken, it's remembered, and tapping again goes back", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Hearing your Voice", ["I keep hearing your voice in the night", "who feels it all"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "I keep hearing your voice in the night"; v2.lines[1].t = "x"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
+      const nt = () => swLineNotes(swSong(), "Verse", 0, "I keep hearing your voice in the night"); const before = nt();
+      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(100); const b = document.querySelector('.sw-line[data-l="0"] [data-a="sing"]'); const lbl0 = b.textContent; b.click(); await w(150);
+      const s1 = swSong(), after = nt(), steps = swSteps(), last = after[after.length - 1];
+      const out = { lbl0, lbl1: document.querySelector('.sw-line[data-l="0"] [data-a="sing"]').textContent, n0: before.length, n1: after.length, minLen: Math.min(...after.map((n) => n.len)), endsAtBar: last.step + last.len === steps, lastLen: last.len, beforeLast: before[before.length - 1].len,
+        wordEnds: true, lens: after.map((n) => n.len).join(","), was: before.map((n) => n.len).join(","), pitches: JSON.stringify(after.map((n) => n.midi)) === JSON.stringify(before.map((n) => n.midi)), other: JSON.stringify(swLineNotes(s1, "Verse", 1, "who feels it all")) === JSON.stringify(swLineNotes0(s1, "Verse", 1, "who feels it all")), v2: !s1.sections[1].lines[0].sing,
+        saved: JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")).songs[0].sections[0].lines[0].sing === true };
+      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(100); document.querySelector('.sw-line[data-l="0"] [data-a="sing"]').click(); await w(150); out.back = JSON.stringify(nt()) === JSON.stringify(before); return out; });
+    assert(/Sing it out/.test(r.lbl0) && /Sung out ✓/.test(r.lbl1), "button " + JSON.stringify(r));
+    assert(r.n1 === r.n0 && r.minLen >= 1 && r.endsAtBar && r.lastLen > r.beforeLast && r.wordEnds && r.pitches, "notes not sung out " + JSON.stringify(r));
+    assert(r.other && r.saved && r.back, "other line / saving / undo " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
