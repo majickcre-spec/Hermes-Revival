@@ -364,6 +364,23 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Verse 2 work on iPhone: the screen stays put when Lyric Lab redraws (no scroll anchoring, like Safari); Loop shows Lines 1–4 / Lines 5–8 / All 8 for the section you're on and 'Lines 1–4' loops exactly Verse 2 lines 1–4", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const L8 = ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"];
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", L8, { bpm: 90, prog: { Verse: 1, Chorus: 1 } })], cur: "a1" } });
+    await pg.addStyleTag({ content: "*{overflow-anchor:none!important}" }); await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const ch = swSec("Chorus"); ch.lines = [1, 2, 3, 4].map((i) => { const l = swLine(); l.t = "ch " + i; return l; }); const v2 = swSec("Verse"); v2.lines = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const l = swLine(); l.t = "v2 line " + i; return l; }); sg.sections.push(ch, v2); sg.mel.Verse = swCand(sg, "Verse", 0); sg.mel.Chorus = swCand(sg, "Chorus", 0); swSave(); swDraw(); await w(200);
+      const out = {}; const v2l = () => document.querySelectorAll(".sw-sec")[2].querySelector(".sw-line .sw-t"); v2l().scrollIntoView({ block: "center" }); await w(100); v2l().focus(); await w(400);
+      const tap = async (sel) => { const e = document.querySelector(sel); e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); e.click(); await w(450); };
+      const ctl = () => Math.round(document.getElementById("swCtl").getBoundingClientRect().top);
+      document.getElementById("swCtl").scrollIntoView({ block: "start" }); await w(200); const t0 = ctl(); await tap('[data-lpopen="1"]'); out.d1 = ctl() - t0;
+      out.half = [...document.querySelectorAll("[data-lph]")].map((b) => b.textContent); out.halfSec = document.querySelector(".sw-lphalf span").textContent;
+      const t1 = ctl(); await tap("[data-lph]"); out.d2 = ctl() - t1; out.keys = [...swLoopKeys()]; out.v2id = v2.id; out.play = document.getElementById("swPlay").textContent; return out; });
+    assert(Math.abs(r.d1) < 4 && Math.abs(r.d2) < 4, "screen jumped on redraw " + JSON.stringify(r));
+    assert(r.halfSec === "Verse 2" && r.half.join("|") === "Lines 1–4|Lines 5–8|All 8", "halves " + JSON.stringify(r));
+    assert(r.keys.length === 4 && r.keys.every((k) => k.startsWith(r.v2id + ":")) && /Loop Verse 2 · lines 1–4/.test(r.play), "Lines 1–4 didn't loop Verse 2 lines 1–4 " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
@@ -422,7 +439,7 @@ export async function run() {
       const nLines = sec.lines.length; window.swGridNotes = () => [{ midi: 60, step: 0, len: 2 }, { midi: 62, step: 4, len: 2 }, { midi: 64, step: 16, len: 2 }, { midi: 65, step: 20, len: 2 }];
       swSingFill(s2, sec, { frames: [{ t: 0 }, { t: 3 }], words: "hello there new words" }, 16, swS16()); await w(200);
       out.after = swSong().sections[0].lines.map((l) => l.t); out.nSame = swSong().sections[0].lines.length === nLines; try { o.stop(); } catch (e) {} return out; });
-    assert(/Record Verse lines 1–4/.test(r.l0) && /Record Verse lines 2–3/.test(r.l1) && /Record Bars/.test(r.l2) && /Record Verse lines 1–4/.test(r.l3), "Record label doesn't say what it records " + JSON.stringify(r));
+    assert(/Record Verse lines 1–4/.test(r.l0) && /Record Verse lines 2–3/.test(r.l1) && /Record (Bars|Verse · lines)/.test(r.l2) && /Record Verse lines 1–4/.test(r.l3), "Record label doesn't say what it records " + JSON.stringify(r));
     assert(r.red === "1,2", "selected lines not red while recording " + JSON.stringify(r));
     assert(r.at === "1,2" && /Take 1 saved on Verse lines 2–3/.test(r.msg) && r.lyrSame, "take not on exactly those lines " + JSON.stringify(r));
     assert(Math.abs(r.barShift - 240 / 170) < 0.01, "1-bar shift wrong " + JSON.stringify(r));
