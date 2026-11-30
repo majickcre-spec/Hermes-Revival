@@ -290,7 +290,7 @@ export async function run() {
       out.join = swVoxJoin([{ k: "v", key: "t1", at: 0, off: 1, dur: 2 }, { k: "v", key: "t1", at: 2, off: 3, dur: 2 }, { k: "v", key: "t2", at: 4, off: 0, dur: 2 }]).filter((e) => e.k === "v").map((e) => e.key + ":" + e.dur).join(",");
       return out; });
     assert(/Bouncing/.test(r.prog) && /\d:\d\d \/ \d:\d\d/.test(r.prog) && !r.inSheet, "no visible bounce progress " + JSON.stringify(r));
-    assert(r.made === "Only One - Full song - 4 bars.wav" && r.card && r.shared === 0 && !r.stillPlaying, "bounce result wrong " + JSON.stringify(r));
+    assert(r.made === "Only One - Full song - 4 bars (mastered).wav" && r.card && r.shared === 0 && !r.stillPlaying, "bounce result wrong " + JSON.stringify(r));
     assert(/stopped/i.test(r.cancel) && /Bounce the whole song \(4 bars\)/.test(r.btn) && !r.bncRec, "stopping a bounce didn't clean up " + JSON.stringify(r));
     assert(r.join === "t1:4,t2:2", "take pieces not joined " + r.join);
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
@@ -314,26 +314,6 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Fix a mixed-up take: a Verse 2 take saved before sections had their own takes plays on Verse 1; '↪ It's Verse 2' on Verse 1's line moves it to Verse 2 (copied, nothing deleted), Verse 1 goes back to its own take, Play uses each verse's own voice", async () => {
-    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
-    await open(pg);
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "verse two words"; v2.lines[1].t = "more of verse two"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0);
-      const wav = (f) => { const sr = 8000, n = sr * 6, b = new ArrayBuffer(44 + n * 2), d = new DataView(b), ws = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))); ws(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); ws(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); ws(36, "data"); d.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.sin(i * f) * 8000, true); return new Blob([b], { type: "audio/wav" }); };
-      /* the old mix-up: both takes under "Verse"; take 2 was sung for Verse 2 and is what Verse 1 plays */
-      sg.takes = { Verse: 2 }; sg.takeSel = { Verse: 2 }; sg.takeMeta = {}; sg.takeMeta[swTakeKey(sg, "Verse", 1)] = { bpm: 120, at: { 0: 0.5, 1: 2.5 } }; sg.takeMeta[swTakeKey(sg, "Verse", 2)] = { bpm: 120, at: { 0: 0.5, 1: 2.5 } }; sg.lineTake = { Verse: { 0: 2, 1: 2 } };
-      await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), wav(0.1)); await idbPut("swtake:" + swTakeKey(sg, "Verse", 2), wav(0.2)); swSave(); swDraw(); await w(100);
-      const out = {}; const s0 = swSong(), v1 = s0.sections[0]; out.before = swTakeFor(s0, swTT(s0, v1), 0);
-      document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] .sw-t').focus(); await w(100);
-      const mv = document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] [data-a^="tkmv:"]'); out.btn = mv && mv.textContent; mv.click(); for (let k = 0; k < 20 && !(swSong().tkMoved); k++) await w(100); await w(200);
-      const s1 = swSong(), t2 = swTT(s1, s1.sections[1]); out.v1now = swTakeFor(s1, "Verse", 0); out.v2now = swTakeFor(s1, t2, 0); out.v2key = swTakeKey(s1, t2, 1);
-      out.newBlob = !!(await idbGet("swtake:" + out.v2key)); out.oldKept = !!(await idbGet("swtake:" + swTakeKey(s1, "Verse", 2))); out.msg = document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] .sw-msg').textContent;
-      const keys = []; const oRun = swRun; window.swRun = (ev) => { ev.filter((e) => e.k === "v").forEach((e) => keys.push(e.key)); }; swPlaySecs(s1.sections, {}); await w(1500); window.swRun = oRun; swStopPlay(); out.keys = [...new Set(keys)]; return out; });
-    assert(r.before === 2 && /It's Verse 2/.test(r.btn), "setup / button " + JSON.stringify(r));
-    assert(r.v1now === 1 && r.v2now === 1 && r.newBlob && r.oldKept && /Moved to Verse 2/.test(r.msg), "move didn't work " + JSON.stringify(r));
-    assert(r.keys.length === 2 && r.keys.some((k) => /:Verse$/.test(k)) && r.keys.some((k) => /:Verse#/.test(k)), "playback still mixed " + JSON.stringify(r));
-    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
-  });
-
   await S.test("Silent spots in old takes: when a line's take has nothing sung at that spot (old whole-song takes point Verse 1 at Verse 2's part), Play uses another take of that line that has the voice; lines with voice keep their take", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
@@ -345,6 +325,42 @@ export async function run() {
       const used = []; const oRun = swRun; window.swRun = (ev, cb) => { swVoxPick(ev).filter((e) => e.k === "v").forEach((e) => used.push(e.key.endsWith(":2") ? 2 : 1)); return oRun(ev, cb); };
       document.getElementById("swPlay").click(); for (let k = 0; k < 30 && !used.length; k++) await w(200); await w(300); swStopPlay(); window.swRun = oRun; return { used }; });
     assert(r.used.join(",") === "2,1,2,1", "silent lines not covered by the other take " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Mastered bounce + Studio voice: the bounce comes out trimmed (no silent start), at streaming loudness (about -14 LUFS) and never over -1 dB; ✨ Mastered / Original switch; lines with words but no voice are listed; your voice plays through 🎚 Studio by default", async () => {
+    const ctx = await b.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 844 } });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 150, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swData().acc = "band"; swSave(); swDraw(); unlockAudio(); await ac().resume();
+      window.swShareFile = () => {}; const out = {}; swVoxIn(); out.fx = SW.voxCh.fx; out.vfxBtn = (document.querySelector('[data-vfx="studio"]') || {}).className || "";
+      document.getElementById("swBounce").click(); for (let k = 0; k < 60 && !(SW.lastBounce && SW.lastBounce.mastered !== undefined); k++) await w(400);
+      const B = SW.lastBounce; out.mastered = B && B.mastered; out.name = B && B.name; out.nv = B && B.noVoice.length;
+      const dec = async (bl) => { const x = await ac().decodeAudioData(await bl.arrayBuffer()); const L = x.getChannelData(0), R = x.getChannelData(1); let pk = 0, first = -1; for (let i = 0; i < L.length; i++) { const v = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (v > pk) pk = v; if (first < 0 && v > 0.003) first = i / x.sampleRate; } return { lufs: swLufs(L, R, x.sampleRate), pk: 20 * Math.log10(pk), first }; };
+      out.m = await dec(B.blob); out.raw = await dec(B.raw);
+      out.card = document.getElementById("swBncTop").textContent; document.querySelector('[data-bv="r"]').click(); await w(100); out.rawSrc = document.querySelector("#swBncTop audio").src === B.rawUrl; return out; });
+    assert(r.fx === "studio" && /sel/.test(r.vfxBtn), "Studio voice not the default " + JSON.stringify(r));
+    assert(r.mastered && /\(mastered\)\.wav$/.test(r.name), "bounce not mastered " + JSON.stringify(r));
+    assert(Math.abs(r.m.lufs + 14) < 1.5 && r.m.pk <= -0.9 && r.m.first < 0.1 && r.raw.first > r.m.first, "mastering levels wrong " + JSON.stringify(r));
+    assert(r.nv === 2 && /No voice on Verse lines 1–2/.test(r.card) && r.rawSrc, "card / no-voice list wrong " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Takes hidden by the old '↪ It's Verse 2' button come back: every Verse 1 line shows and plays its take again, the copy on Verse 2 is hidden, no audio is deleted, and the button is gone", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "v2 a"; v2.lines[1].t = "v2 b"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0);
+      const at = {}; for (let i = 0; i < 8; i++) at[i] = 0.5 + i * 2; sg.takes = { Verse: 2 }; sg.takeMeta = {}; sg.takeMeta[swTakeKey(sg, "Verse", 1)] = { bpm: 120, at: { 0: 0.5, 1: 2.5 } }; sg.takeMeta[swTakeKey(sg, "Verse", 2)] = { bpm: 120, at: at }; sg.lineTake = { Verse: { 0: 1, 1: 1 } };
+      const bl = new Blob([new Uint8Array(5000)], { type: "audio/wav" }); await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), bl); await idbPut("swtake:" + swTakeKey(sg, "Verse", 2), bl); swSave();
+      await swTakeMove(sg, sg.sections[0], 2, v2.id); const s0 = swSong(); const lost = [0, 1, 2, 3, 4, 5, 6, 7].filter((li) => !swLineTakes(s0, "Verse", li).length).length;
+      swDraw(); await w(100); const s1 = swSong(), out = { lost };
+      out.back = [0, 1, 2, 3, 4, 5, 6, 7].filter((li) => swLineTakes(s1, "Verse", li).length).length; out.mics = document.querySelectorAll('.sw-line[data-s="' + s1.sections[0].id + '"] .sw-ltk').length;
+      out.v2 = swTakeFor(s1, swTT(s1, s1.sections[1]), 0); out.moved = !!s1.tkMoved; out.blob1 = !!(await idbGet("swtake:" + swTakeKey(s1, "Verse", 1))); out.blob2 = !!(await idbGet("swtake:" + swTakeKey(s1, "Verse", 2)));
+      document.querySelector('.sw-line .sw-t').focus(); await w(80); out.btn = document.querySelectorAll('[data-a^="tkmv:"]').length;
+      const s2 = JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")); out.saved = !s2.songs.find((x) => x.id === "a1").tkMoved; return out; });
+    assert(r.lost === 6, "setup: the move should have hidden 6 lines " + JSON.stringify(r));
+    assert(r.back === 8 && r.mics >= 7 && !r.moved && r.saved, "takes not restored " + JSON.stringify(r));
+    assert(r.v2 === 0 && r.blob1 && r.blob2 && r.btn === 0, "copy not hidden / audio lost / button still there " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
