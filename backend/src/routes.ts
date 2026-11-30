@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Express, Request, Response } from 'express';
 import { storage } from './storage.js';
+import { initTakes, listTakes, getTake, putTake, vaultSongs, vaultFind, TAKE_MAX } from './takes.js';
 import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
@@ -43,10 +44,24 @@ export function registerRoutes(app: Express) {
   });
   app.put('/api/state', async (req: Request, res: Response) => {
     const id = requireAuth(req, res); if (!id) return;
-    try { const { data } = req.body || {}; res.json(await saveState(id, data || {})); }
+    try { const { data } = req.body || {}; vaultSongs(id, data || {}); res.json(await saveState(id, data || {})); }
     catch (e: any) { res.status(500).json({ error: 'Could not save your progress.' }); }
   });
 
+
+  // ===== Voice-take backup (each Lyric Lab take, per account) =====
+  app.get('/api/takes', async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    try { res.json({ takes: await listTakes(acc) }); } catch (e: any) { res.status(500).json({ error: 'Could not list takes.' }); }
+  });
+  app.get('/api/takes/:key', async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    try { const t = await getTake(acc, req.params.key); if (!t) { res.status(404).json({ error: 'No such take.' }); return; } res.setHeader('Content-Type', t.mime); res.send(t.data); } catch (e: any) { res.status(500).json({ error: 'Could not load the take.' }); }
+  });
+  app.put('/api/takes/:key', express.raw({ type: () => true, limit: TAKE_MAX }), async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    try { res.json(await putTake(acc, req.params.key, String(req.headers['content-type'] || ''), req.body as Buffer)); } catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Could not save the take.' }); }
+  });
 
   // ===== Biofeedback sessions (meditation / Perception Lab reports, timelines, raw EEG) =====
   const fail = (res: Response, e: any, msg: string) => res.status(e?.status || 500).json({ error: e?.msg || msg });
@@ -147,7 +162,7 @@ export function registerRoutes(app: Express) {
   app.get('/api/admin/find-song', async (req: Request, res: Response) => {
     const acc = requireAuth(req, res); if (!acc) return;
     if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
-    try { res.json({ hits: await findSongs(String(req.query.q || '')) }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
+    try { const q = String(req.query.q || ''), a = await findSongs(q), b = await vaultFind(q), seen = new Set(a.map((x: any) => x.username + '|' + (x.song && x.song.id))); res.json({ hits: a.concat(b.filter((x: any) => !seen.has(x.username + '|' + (x.song && x.song.id)))) }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
   });
   app.get('/api/admin/me', async (req: Request, res: Response) => {
     const acc = requireAuth(req, res); if (!acc) return; res.json({ admin: await isAdmin(acc) });

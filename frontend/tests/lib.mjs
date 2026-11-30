@@ -20,6 +20,7 @@ export const MED_GRANTS = new Set();   // who the pretend server lets meditate (
 // A pretend account server for one browser context: the app is pointed at it, `account` is signed in (null = signed out),
 // and /api/heads hands out the private Heads page only to the travis and star accounts — like the real server.
 export const USAGE_LOG = [];
+export const FAKE_TAKES = new Map();   // the pretend server's take backup: "account|key" -> audio bytes
 export async function fakeApi(ctx, account) {
   await ctx.route((u) => u.pathname.endsWith("/app.html"), async (r) => { const res = await r.fetch(); const t = (await res.text()).replace('window.__MJK_API__=""', "window.__MJK_API__=" + JSON.stringify(FAKE_API)); await r.fulfill({ response: res, body: t }); });
   await ctx.route(FAKE_API + "/**", async (r) => {
@@ -41,6 +42,10 @@ export async function fakeApi(ctx, account) {
         minutes: { total: 120, week: 45, perActiveWeek: 15 }, month: { levels: top("level").length, meditations: top("med").length, exercises: top("done").length },
         top: { open: top("open"), level: top("level"), med: top("med"), done: top("done") }, platforms: [["phone", 3], ["chromebook", 1]], browsers: [["safari", 2], ["chrome", 2]] }); }
     if (u.pathname === "/api/state") return json(200, r.request().method() === "GET" ? { data: {} } : { ok: true });
+    if (u.pathname === "/api/takes") { if (!who) return json(401, { error: "Not signed in." }); return json(200, { takes: [...FAKE_TAKES.keys()].filter((k) => k.startsWith(who + "|")).map((k) => ({ key: k.slice(who.length + 1), size: FAKE_TAKES.get(k).length })) }); }
+    if (u.pathname.startsWith("/api/takes/")) { if (!who) return json(401, { error: "Not signed in." }); const key = decodeURIComponent(u.pathname.slice(11));
+      if (r.request().method() === "PUT") { const buf = r.request().postDataBuffer(); FAKE_TAKES.set(who + "|" + key, buf); return json(200, { ok: true, size: buf.length }); }
+      const t = FAKE_TAKES.get(who + "|" + key); if (!t) return json(404, { error: "No such take." }); return r.fulfill({ status: 200, contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: t }); }
     if (u.pathname === "/api/access") { if (!who) return json(401, { error: "Not signed in." }); return json(200, { meditation: ["travis", "star"].includes(who) || MED_GRANTS.has(who), heads: ["travis", "star"].includes(who), admin: who === "travis" }); }
     if (u.pathname === "/api/admin/access") {
       if (who !== "travis") return json(403, { error: "Admin only." });

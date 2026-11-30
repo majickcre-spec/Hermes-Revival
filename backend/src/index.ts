@@ -5,6 +5,7 @@ import { registerRoutes } from './routes.js';
 import { initAccounts } from './accounts.js';
 import { initSessions } from './sessions.js';
 import { initUsage } from './usage.js';
+import { initTakes } from './takes.js';
 
 dotenv.config();
 
@@ -46,6 +47,7 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 initAccounts().catch((e) => console.error('initAccounts failed:', e));
 initSessions().catch((e) => console.error('initSessions failed:', e));
 initUsage().catch((e) => console.error('initUsage failed:', e));
+initTakes().catch((e) => console.error('initTakes failed:', e));
 
 // Start server
 app.listen(PORT, () => {

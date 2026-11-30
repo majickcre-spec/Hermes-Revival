@@ -1,5 +1,5 @@
 // REGRESSION: the user's work must never be lost. Every scenario here is a way songs have been or could be wiped.
-import { serve, browser, profilePage, song, SWKEY, suite, assert, fakeApi, FAKE_API, MED_GRANTS, USAGE_LOG } from "./lib.mjs";
+import { serve, browser, profilePage, song, SWKEY, suite, assert, fakeApi, FAKE_API, MED_GRANTS, USAGE_LOG, FAKE_TAKES } from "./lib.mjs";
 
 export async function run() {
   const { srv, url } = await serve();
@@ -379,6 +379,29 @@ export async function run() {
     assert(r.halfSec === "Verse 2" && r.half.join("|") === "Lines 1–4|Lines 5–8|All 8", "halves " + JSON.stringify(r));
     assert(r.keys.length === 4 && r.keys.every((k) => k.startsWith(r.v2id + ":")) && /Loop Verse 2 · lines 1–4/.test(r.play), "Lines 1–4 didn't loop Verse 2 lines 1–4 " + JSON.stringify(r));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Take backup: signed out, Lyric Lab warns 'Only on this phone'; signed in, a new take uploads to the account by itself; after the phone's data is wiped, signing in brings the take back and it plays", async () => {
+    FAKE_TAKES.clear();
+    const lines = ["am I the only one", "who feels it all"], seed = { [SWKEY]: { v: 2, songs: [song("a1", "Hearing your Voice", lines, { bpm: 150, prog: { Verse: 1 } })], cur: "a1" } };
+    /* 1) signed out: the warning */
+    const c0 = await fresh(); await fakeApi(c0, null); const p0 = await profilePage(c0, url, seed); await open(p0);
+    const warn = await p0.evaluate(async () => { SW.lib = false; swDraw(); await new Promise((z) => setTimeout(z, 100)); const b = document.querySelector(".tkb.warn"); return b ? b.textContent : ""; }); await c0.close();
+    /* 2) signed in: record a take -> it lands on the account */
+    const c1 = await fresh(); await fakeApi(c1, "travis"); const p1 = await profilePage(c1, url, seed); await open(p1);
+    const r1 = await p1.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); unlockAudio(); const a = ac(); await a.resume();
+      const o = a.createOscillator(), g = a.createGain(), dd = a.createMediaStreamDestination(); g.gain.value = 0.2; o.connect(g); g.connect(dd); o.start(); micStream = dd.stream; window.ensureMic = () => { micStream = dd.stream; return Promise.resolve(true); };
+      document.getElementById("swRecB").click(); for (let k = 0; k < 50 && !(swSong().takes && swSong().takes.Verse); k++) await w(400); await w(600); swStopPlay(); for (let k = 0; k < 30 && TKB.q.length; k++) await w(300); await w(300); swDraw(); await w(100);
+      return { key: swTakeKey(swSong(), "Verse", 1), song: localStorage.getItem("music-t1-set:mjk-sw"), ok: (document.querySelector(".tkb.ok") || {}).textContent || "", q: TKB.q.length, err: TKB.err }; });
+    const onServer = FAKE_TAKES.has("travis|" + r1.key); await c1.close();
+    /* 3) phone wiped: same song comes back from the account (seeded here), no audio on the phone; sign-in sync pulls the take */
+    const c2 = await fresh(); await fakeApi(c2, "travis"); const p2 = await profilePage(c2, url, { "music-t1-set:mjk-sw": r1.song }); await open(p2);
+    const r2 = await p2.evaluate(async (key) => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const before = !!(await idbGet("swtake:" + key)); TKB.checked = false; await tkbSync(); const after = await idbGet("swtake:" + key);
+      SW.lib = false; swDraw(); await w(100); return { before, after: after ? after.size : 0, plays: swTakeFor(swSong(), "Verse", 0), mic: document.querySelectorAll(".sw-ltk").length }; }, r1.key);
+    assert(/Only on this phone/.test(warn) && /Sign in to back them up/.test(warn), "no signed-out warning " + warn);
+    assert(onServer && r1.q === 0 && /backed up to travis/.test(r1.ok), "take not uploaded " + JSON.stringify({ onServer, q: r1.q, err: r1.err, ok: r1.ok }));
+    assert(!r2.before && r2.after > 1000 && r2.plays === 1, "take not restored after wipe " + JSON.stringify(r2));
+    assert(!p2.__errors.length, p2.__errors.join(" | ")); await c2.close();
   });
 
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
