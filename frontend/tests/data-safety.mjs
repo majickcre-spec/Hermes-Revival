@@ -314,6 +314,26 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Fix a mixed-up take: a Verse 2 take saved before sections had their own takes plays on Verse 1; '↪ It's Verse 2' on Verse 1's line moves it to Verse 2 (copied, nothing deleted), Verse 1 goes back to its own take, Play uses each verse's own voice", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); const v2 = swSec("Verse"); v2.lines = [swLine(), swLine()]; v2.lines[0].t = "verse two words"; v2.lines[1].t = "more of verse two"; sg.sections.push(v2); sg.mel.Verse = swCand(sg, "Verse", 0);
+      const wav = (f) => { const sr = 8000, n = sr * 6, b = new ArrayBuffer(44 + n * 2), d = new DataView(b), ws = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))); ws(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); ws(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); ws(36, "data"); d.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.sin(i * f) * 8000, true); return new Blob([b], { type: "audio/wav" }); };
+      /* the old mix-up: both takes under "Verse"; take 2 was sung for Verse 2 and is what Verse 1 plays */
+      sg.takes = { Verse: 2 }; sg.takeSel = { Verse: 2 }; sg.takeMeta = {}; sg.takeMeta[swTakeKey(sg, "Verse", 1)] = { bpm: 120, at: { 0: 0.5, 1: 2.5 } }; sg.takeMeta[swTakeKey(sg, "Verse", 2)] = { bpm: 120, at: { 0: 0.5, 1: 2.5 } }; sg.lineTake = { Verse: { 0: 2, 1: 2 } };
+      await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), wav(0.1)); await idbPut("swtake:" + swTakeKey(sg, "Verse", 2), wav(0.2)); swSave(); swDraw(); await w(100);
+      const out = {}; const s0 = swSong(), v1 = s0.sections[0]; out.before = swTakeFor(s0, swTT(s0, v1), 0);
+      document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] .sw-t').focus(); await w(100);
+      const mv = document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] [data-a^="tkmv:"]'); out.btn = mv && mv.textContent; mv.click(); for (let k = 0; k < 20 && !(swSong().tkMoved); k++) await w(100); await w(200);
+      const s1 = swSong(), t2 = swTT(s1, s1.sections[1]); out.v1now = swTakeFor(s1, "Verse", 0); out.v2now = swTakeFor(s1, t2, 0); out.v2key = swTakeKey(s1, t2, 1);
+      out.newBlob = !!(await idbGet("swtake:" + out.v2key)); out.oldKept = !!(await idbGet("swtake:" + swTakeKey(s1, "Verse", 2))); out.msg = document.querySelector('.sw-line[data-s="' + v1.id + '"][data-l="0"] .sw-msg').textContent;
+      const keys = []; const oRun = swRun; window.swRun = (ev) => { ev.filter((e) => e.k === "v").forEach((e) => keys.push(e.key)); }; swPlaySecs(s1.sections, {}); await w(1500); window.swRun = oRun; swStopPlay(); out.keys = [...new Set(keys)]; return out; });
+    assert(r.before === 2 && /It's Verse 2/.test(r.btn), "setup / button " + JSON.stringify(r));
+    assert(r.v1now === 1 && r.v2now === 1 && r.newBlob && r.oldKept && /Moved to Verse 2/.test(r.msg), "move didn't work " + JSON.stringify(r));
+    assert(r.keys.length === 2 && r.keys.some((k) => /:Verse$/.test(k)) && r.keys.some((k) => /:Verse#/.test(k)), "playback still mixed " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
