@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MMU Realm">
 <title>MMU Realm</title><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -101,7 +104,7 @@ body.cyOn .host{bottom:156px}
 <div class="top">
   <button class="pill" id="back" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span id="backT">Home</span></button>
   <div class="place" id="place" style="color:#ffd89a">THE SPHERE</div>
-  <div style="display:flex;gap:6px;pointer-events:auto"><button class="pill" id="snd" type="button" aria-label="Sound" aria-pressed="false" style="padding:0;width:44px;justify-content:center;font-size:18px">🔇</button><button class="pill" id="trk" type="button" aria-label="Sessions and tricks" style="padding:0;width:44px;justify-content:center;font-size:20px">✦</button></div>
+  <div style="display:flex;gap:6px;pointer-events:auto"><button class="pill" id="fsB" type="button" aria-label="Full screen" style="padding:0;width:44px;justify-content:center;font-size:18px">⛶</button><button class="pill" id="snd" type="button" aria-label="Sound" aria-pressed="false" style="padding:0;width:44px;justify-content:center;font-size:18px">🔇</button><button class="pill" id="trk" type="button" aria-label="Sessions and tricks" style="padding:0;width:44px;justify-content:center;font-size:20px">✦</button></div>
 </div>
 <div class="ses" id="ses" hidden><div><span id="sesT"></span><small id="sesB"></small></div><button class="pill" id="sesX" type="button">Stop</button></div>
 <button class="chip" id="hrChip" type="button" hidden aria-label="Heart dashboard"></button>
@@ -135,6 +138,7 @@ body.cyOn .host{bottom:156px}
 </div>
 <div class="tray" id="myTray" hidden></div>
 <div class="hint" id="hint">Drag to look around · pinch to zoom · tap a glowing window<br>Tap 🔇 for sound — headphones bring out the deep tones</div>
+<div id="fsTip" hidden role="dialog" aria-label="Full screen" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;width:min(340px,calc(100% - 32px));background:rgba(6,4,16,.92);border:1px solid rgba(255,216,154,.55);border-radius:18px;padding:16px;font-size:15px;line-height:1.45;text-align:center"><b style="display:block;font:700 16px Cinzel,serif;color:#ffd89a;margin-bottom:6px">Full screen on iPhone</b>Safari keeps its bars on screen for web pages. For the whole screen, add the Realm to your Home Screen once:<br><br>1 · Tap <b>Share</b> (the square with the arrow)<br>2 · Tap <b>Add to Home Screen</b><br>3 · Open the Realm from its new icon<br><br><button class="pill" id="fsTipX" type="button" style="margin:0 auto">OK</button></div>
 <div class="host" id="host" style="--glow:#ffd89a">
   <svg id="hostSvg" width="66" height="100" viewBox="0 0 74 110" role="img" aria-label="Host"></svg>
   <div class="bubble"><b id="hName"></b><span id="hSay"></span></div>
@@ -175,7 +179,8 @@ const FS=`precision highp float;
 uniform vec2 R;uniform float T,B,M,Z,F,K,NP,PR;uniform vec3 PAL,PAL2;uniform vec3 PD[11];uniform vec3 PC[11];uniform float MT;uniform vec2 MC;uniform sampler2D RT;uniform float RL,MI,DZ,MAXD;
 vec3 ry(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
 vec3 rx(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
-uniform float YAW,PIT,FO,NF,MS,LZ,HB,HC,GS,CRY,GZ,AU,ROLL,WARP,KN,KF,IO,LV,FL,IO2,BRA,SIL,TP,TW,TR,TPA,TPB,CYW,CYS,CYA,CYV,CYC,FB,FR,FK,FL2,FA,FO2;uniform vec4 CY0,CY1;uniform float HCB,HV;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];
+uniform float YAW,PIT,FO,NF,MS,LZ,HB,HC,GS,CRY,GZ,AU,ROLL,WARP,KN,KF,IO,LV,FL,IO2,BRA,SIL,TP,TW,TR,TPA,TPB,CYW,CYS,CYA,CYV,CYC,FB,FR,FK,FL2,FA,FO2;
+uniform vec4 TM;uniform vec4 TF[6];uniform vec4 CY0,CY1;uniform float HCB,HV;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];
 vec3 pal(float t,vec3 d){return .5+.5*cos(6.2831*(t+d));}
 /* the inner wall: a kaleidoscopic 3D fractal evaluated on the direction you look, so it surrounds you with no seams */
 vec3 wall(vec3 d,vec3 ph,float k,float sc){vec3 p=d*sc;p.xz=mat2(cos(T*.01),-sin(T*.01),sin(T*.01),cos(T*.01))*p.xz;
@@ -363,13 +368,18 @@ vec3 tunnel(vec3 d,float px){
  else if(st<3.){float rr2=length(p);sd=abs(rr2-(.18+.12*bl))-.07;float pe=abs(sin(atan(p.y,p.x)*3.+T*.8*dir))*.08;inner=rr2-.05-pe;}
  else {float k=abs(p.x)+abs(p.y)*(.6+.4*bl);sd=abs(k-.34)-.065;inner=k-(.06+.08*bl);}
  float m=smoothstep(w,-w,sd),mi=smoothstep(w,-w,inner);
- float hue=T*.006+band*.03+h*.13+.08*sin(a*2.+T*.15);
+ float hue=T*.006+band*.03+h*.13+.08*sin(a*2.+T*.15)+TM.x;
  vec3 shine=mix(tpal(hue),vec3(1.),.5+.45*sin(p.y*6.+band+T*.5));
  vec3 col=shine*m+tpal(hue+.38)*mi*.95;
  col*=.5+.5*smoothstep(.0,.6,1.-abs(f-.5)*2.);
  float ign=exp(-pow((lr+1.61)/.2,2.));col*=1.+1.5*ign;
  float wv=0.;if(TPA<20.)wv+=exp(-pow((lr-(-1.61+1.9*TPA))*2.4,2.))*exp(-TPA*.3);if(TPB<20.)wv+=exp(-pow((lr-(-1.61+1.9*TPB))*2.4,2.))*exp(-TPB*.3);
  col*=1.+1.4*wv;col+=tpal(hue+.2)*wv*.12;
+ /* the music lights the tunnel: each note flares where it is heard, on its own ring, in its own colour, and the ring glows with it */
+ for(int i=0;i<6;i++){vec4 q=TF[i];if(q.w>6.)continue;float db=band-q.x;if(abs(db)>1.5)continue;float da=mod(a-q.y+3.14159,6.28318)-3.14159;
+  float near=exp(-db*db*2.2),fall=exp(-q.w*1.1),gl=exp(-da*da*(5.+q.w*2.))*near*fall;
+  col+=tpal(q.z)*gl*2.2+vec3(1.)*gl*gl*.8;col*=1.+.45*near*fall*step(abs(db),.5);}
+ col=mix(vec3(dot(col,vec3(.333))),col,TM.y)*TM.z*(1.+.55*TM.w);
  col=mix(col,tpal(hue)*.26,smoothstep(.18,.6,w));
  float cr=length(P);col+=vec3(1.,.94,.98)*(exp(-cr*cr*2600.)*1.4+exp(-cr*20.)*.2);
  col*=smoothstep(.02,.25,d.z);
@@ -496,7 +506,7 @@ if(!gl)$("nogl").classList.remove("hide");
 else{const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;};
   const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1","HCB","HV"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));}
+  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","TM","TF","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1","HCB","HV"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));}
 
 /* reference orbit for the deep zoom, in double precision */
 const FX=gl&&gl.getExtension("OES_texture_float");let RTEX=null,RLEN=2;
@@ -566,7 +576,7 @@ let fq={n:0,t:performance.now()};function frame(){requestAnimationFrame(frame);c
   else if(S.dive&&!S.fly){const P=26,ph=((performance.now()-S.diveT)/1000%P)/P;S.fo=S.foTo=1.1*Math.pow(27,ph);const edge=ph>.95?(ph-.95)/.05:ph<.05?1-ph/.05:0;$("fade").style.transition="none";$("fade").style.background="#000";$("fade").style.opacity=edge*.9;S.dfade=1;}else if(S.dfade){S.dfade=0;$("fade").style.opacity=0;$("fade").style.transition="";$("fade").style.background="#fff";}
   sesTick(t);myFrame(t);tunnelTick();{const n2=performance.now(),d2=Math.min(.1,(n2-(S.rlt||n2))/1000);S.rlt=n2;cyTick(d2);flTick(d2);}S.melt+=(S.meltTo-S.melt)*0.04;if(fq.n%6===0)sndTick(t);
   if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,hrVisT(t));gl.uniform1f(U.B,1+0.08*(2*(S.br?S.br.v:.5)-1));gl.uniform1f(U.HB,HR.on?t-HR.last:9);gl.uniform1f(U.HC,HR.coh);gl.uniform1f(U.GS,G.fl||0);gl.uniform1f(U.CRY,S.cur.cry||0);gl.uniform1f(U.GZ,G.gz||0);gl.uniform1f(U.AU,S.au||0);gl.uniform1f(U.ROLL,S.roll||0);gl.uniform1f(U.WARP,G.warp||0);{const L=livingM(t);gl.uniform1f(U.KN,L[0]);gl.uniform1f(U.KF,L[1]);gl.uniform1f(U.IO,L[2]);}{const L2=livingR(t);S.liv=L2;gl.uniform1f(U.LV,L2[0]);gl.uniform1f(U.FL,L2[1]);gl.uniform1f(U.IO2,L2[2]);}gl.uniform1f(U.BRA,G.on?1:.35);gl.uniform1f(U.SIL,MY.sil);{const dtc=Math.min(.1,Math.max(0,t-(S.cpt||t)));S.cpt=t;if(S.cur&&S.cur.mt===3){S.cpa=(S.cpa||0)+dtc*.035*(1+S.dz*.35+(G.warp||0)*25);}else S.cpa=0;const a=S.cpa||0,r=8.5-2.5*Math.sin(a*.8),y=1.6*Math.sin(a*1.3);S.cp=[r*Math.sin(a),y,-r*Math.cos(a)];gl.uniform3fv(U.CP,S.cp);}gl.uniform1f(U.M,S.melt);gl.uniform1f(U.Z,S.z);S.fo*=Math.pow(S.foTo/S.fo,.1);gl.uniform1f(U.FO,S.fo);
-    gl.uniform1f(U.K,S.cur.k);gl.uniform1f(U.NF,S.nf);gl.uniform1f(U.MT,S.mt||0);gl.uniform1f(U.TP,S.tp||0);roomUni();gl.uniform1f(U.HCB,HR.bloom!=null?t-HR.bloom:9);gl.uniform1f(U.HV,HR.on?HR.hv:0);gl.uniform1f(U.TW,S.tw||0);gl.uniform1f(U.TR,S.tr||0);gl.uniform1f(U.TPA,S.tpa==null?99:S.tpa);gl.uniform1f(U.TPB,S.tpb==null?99:S.tpb);gl.uniform2fv(U.MC,S.mc||[0,0]);gl.uniform1f(U.DZ,S.dz);gl.uniform1f(U.LZ,S.mt===2?0:S.dz/Math.log(3));if(S.dz<.02||!S.anc)S.anc=ry(rx([0,0,1],S.pit),S.yaw);gl.uniform3fv(U.AD,S.anc);gl.uniform1f(U.MAXD,FX?(S.maxd||11):11);gl.uniform1f(U.RL,RLEN);gl.uniform1f(U.MI,Math.min(1950,500+S.dz*55));gl.uniform1i(U.RT,0);gl.uniform1f(U.MS,S.cur.ms);gl.uniform3fv(U.FN,S.fn);gl.uniform3fv(U.PAL,S.cur.pal);gl.uniform1f(U.YAW,S.yaw);gl.uniform1f(U.PIT,S.pit);gl.uniform1f(U.NP,S.dirs.length);gl.uniform1f(U.PR,S.pr);
+    gl.uniform1f(U.K,S.cur.k);gl.uniform1f(U.NF,S.nf);gl.uniform1f(U.MT,S.mt||0);gl.uniform1f(U.TP,S.tp||0);roomUni();gl.uniform1f(U.HCB,HR.bloom!=null?t-HR.bloom:9);gl.uniform1f(U.HV,HR.on?HR.hv:0);gl.uniform1f(U.TW,S.tw||0);gl.uniform1f(U.TR,S.tr||0);gl.uniform1f(U.TPA,S.tpa==null?99:S.tpa);gl.uniform1f(U.TPB,S.tpb==null?99:S.tpb);{const q=tmUni();gl.uniform4fv(U.TM,q.tm);gl.uniform4fv(U.TF,q.tf);}gl.uniform2fv(U.MC,S.mc||[0,0]);gl.uniform1f(U.DZ,S.dz);gl.uniform1f(U.LZ,S.mt===2?0:S.dz/Math.log(3));if(S.dz<.02||!S.anc)S.anc=ry(rx([0,0,1],S.pit),S.yaw);gl.uniform3fv(U.AD,S.anc);gl.uniform1f(U.MAXD,FX?(S.maxd||11):11);gl.uniform1f(U.RL,RLEN);gl.uniform1f(U.MI,Math.min(1950,500+S.dz*55));gl.uniform1i(U.RT,0);gl.uniform1f(U.MS,S.cur.ms);gl.uniform3fv(U.FN,S.fn);gl.uniform3fv(U.PAL,S.cur.pal);gl.uniform1f(U.YAW,S.yaw);gl.uniform1f(U.PIT,S.pit);gl.uniform1f(U.NP,S.dirs.length);gl.uniform1f(U.PR,S.pr);
     const pd=new Float32Array(33),pc=new Float32Array(33);S.dirs.forEach((w,i)=>{pd.set(w,i*3);pc.set(S.cols[i],i*3);});gl.uniform3fv(U.PD,pd);gl.uniform3fv(U.PC,pc);gl.drawArrays(gl.TRIANGLES,0,3);}
   S.labels.forEach((el,i)=>{const p=proj(S.dirs[i]);if(!p||S.z>0.02||S.dz>.5||G.gs>.3||livBusy()){el.style.opacity=0;return;}const off=Math.min(innerWidth,innerHeight)*S.pr*1.1*S.fo/p[2];el.style.opacity=1;el.style.transform="translate("+(p[0]-0)+"px,"+(p[1]+off)+"px) translate(-50%,0)";});}
 /* ---------- SOUND: a meditation journey that follows the visuals ---------- */
@@ -575,7 +585,7 @@ const SF={drone:"/sounds/user/maj-drone-e.mp3",pad:"/sounds/user/maj-pad-e.mp3",
 /* looping beds: file, base level, options */
 const BED={drone:["drone",.5,{}],pad:["pad",.8,{lp:4000}],sparkle:["pad",.3,{rate:2,hp:1100}],air:["air",.35,{}],fire:["fire",.5,{}],wind:["wind",.28,{lp:5000}],perc:["perc",.4,{lp:9000}],pluck:["pluck",.3,{}]};
 /* each room's sound: bed mix, bell sparkles, how often your melody floats by, singing bowls, brainwave beat (Hz) */
-const MIX={
+const MIX={  "Hypnotic Tunnel":{drone:.55,air:.45,wind:.15,beat:6},
  "The Sphere":{drone:.8,pad:1,sparkle:.8,air:.7,wind:.3,bells:.7,mel:[45,100],beat:10},
  "Theory":{drone:.6,pad:1,sparkle:.9,air:.5,bells:.9,mel:[25,60],beat:9},
  "Ear Training":{drone:.7,pad:.9,sparkle:.6,air:.6,bells:.6,bowl:[14,30],mel:[60,120],beat:8},
@@ -658,7 +668,42 @@ const MILKY={n:"Milky Way",tag:"GALAXY",sh:"sphere",ms:.15,mt:3,c:"#c9d8ff",pal:
 const CRYSTAL={n:"Crystal",tag:"CRYSTAL CHAMBER",sh:"icosa",ms:0,cry:1,c:"#f1e6ff",pal:[0,.33,.67],k:.74,h:"PRISM",say:"Light splits into every colour here. Breathe, and watch it move.",tapSay:" — rest your eyes here and let it carry you.",st:["Prism","Rainbow","Facets","White Light","Spectrum"]};
 const TUNNEL={n:"Hypnotic Tunnel",tag:"TRANCE",sh:"sphere",ms:0,mt:4,c:"#ffd6f5",pal:[.9,.6,.8],k:.7,h:"TRANCE",say:"Rest your eyes on the centre and let it draw you in. Breathe slowly — it moves with your breath.",st:[]};
 const TSPD=[.5,1,2];S.tsi=1;S.tp=0;S.tw=0;
-function tunnelTick(){const n=performance.now(),dt=Math.min(.1,(n-(S.tlt||n))/1000);S.tlt=n;if(S.mt!==4)return;const br=S.br?S.br.v:.5,k=TSPD[S.tsi]*(S.still?.15:1);S.tt=(S.tt||0)+dt*k;const tt=S.tt;
+/* the tunnel moves through moods like a slow piece of music: each has its own key, instruments, colour, pace and amount of light.
+   Mostly slow and deep, it builds now and then (Rise → Bloom) and sinks back down (Descend → Deep). Blends take ~16 s. */
+const TMOODS=[
+ {n:"Drift",dur:110,spd:.55,spd2:.6,hue:.55,sat:.75,lum:.85,dens:.45,root:52,sc:[0,2,4,7,9],inst:["gl","tb","k","hc"],pulse:0,beat:6,pad:[40,47,52,56]},
+ {n:"Glow",dur:100,spd:.8,spd2:.9,hue:.08,sat:.95,lum:1,dens:.7,root:57,sc:[0,2,4,7,9],inst:["k","hc","gl","k"],pulse:0,beat:7,pad:[45,52,57,61]},
+ {n:"Rise",dur:80,spd:.95,spd2:1.4,hue:.86,sat:1,lum:1.05,dens:.9,root:54,sc:[0,3,5,7,10],inst:["gk","k","hc","gk"],pulse:1,beat:9,pad:[42,49,54,57]},
+ {n:"Bloom",dur:65,spd:1.45,spd2:1.2,hue:.14,sat:.65,lum:1.25,dens:1,root:52,sc:[0,2,4,7,9,11],inst:["gk","hc","gl","k"],pulse:1,beat:10,pad:[40,47,52,56,59],ting:1},
+ {n:"Descend",dur:90,spd:.8,spd2:.55,hue:.72,sat:.85,lum:.9,dens:.55,root:49,sc:[0,3,5,7,10],inst:["tb","gl","hc","k"],pulse:0,beat:6,pad:[37,44,49,52]},
+ {n:"Deep",dur:120,spd:.38,spd2:.3,hue:.66,sat:.55,lum:.62,dens:.25,root:40,sc:[0,7,12,5],inst:["tb","gl","tb","gl"],pulse:0,beat:4.5,pad:[28,35,40,47],gong:1}];
+const TOCT={k:12,hc:12,gl:12,gk:24,tb:0};
+S.tm={i:0,t:0,w:1,prev:0,fl:[],pu:0,pad:null,gong:0};
+const lrp=(a,b,w)=>a+(b-a)*w;
+function tmP(){const M=S.tm,A=TMOODS[M.prev],B=TMOODS[M.i],w=M.w*M.w*(3-2*M.w),e=Math.min(1,M.t/B.dur),dh=((B.hue-A.hue+1.5)%1)-.5;
+ return {spd:lrp(A.spd2,lrp(B.spd,B.spd2,e),w),hue:A.hue+dh*w,sat:lrp(A.sat,B.sat,w),lum:lrp(A.lum,B.lum,w),beat:lrp(A.beat,B.beat,w),B:B};}
+function tmStep(dt){const M=S.tm;M.t+=dt;M.w=Math.min(1,M.w+dt/16);if(M.t>TMOODS[M.i].dur){M.prev=M.i;M.i=(M.i+1)%TMOODS.length;M.t=0;M.w=0;tmPad();}
+ M.pu=Math.max(0,M.pu-dt*2.2);M.fl.forEach(f=>f.age+=dt);M.fl=M.fl.filter(f=>f.age<6);const P=tmP();(MIX["Hypnotic Tunnel"]||{}).beat=P.beat;S.tmP=P;
+ const c=SND.ctx;if(M.pad&&c){const cut=300+1500*P.lum*(1+.6*M.pu)+600*(S.br?S.br.v:.5);M.pad.f.frequency.setTargetAtTime(cut,c.currentTime,.25);}
+ if(TMOODS[M.i].gong&&SND.on&&(M.gong-=dt)<0){M.gong=35+Math.random()*25;tSnd("gg",0,.07,{dur:8,az:(Math.random()-.5)*1.2});}}
+/* a slow, warm chord bed in the mood's key: detuned saws through a soft filter that opens with the light */
+function tmPad(){const c=SND.ctx;if(!c||!SND.on||S.mt!==4)return;const t=c.currentTime,M=S.tm;
+ if(M.pad){const o=M.pad;o.g.gain.cancelScheduledValues(t);o.g.gain.setTargetAtTime(0,t,4);setTimeout(()=>{o.os.forEach(x=>{try{x.stop();}catch(e){}});try{o.g.disconnect();}catch(e){}},20000);M.pad=null;}
+ const g=c.createGain(),f=c.createBiquadFilter();f.type="lowpass";f.Q.value=.6;f.frequency.value=600;g.gain.setValueAtTime(0,t);g.gain.setTargetAtTime(.022,t+.5,5);f.connect(g);g.connect(dBus());
+ const os=[];TMOODS[M.i].pad.forEach((m,k)=>[-7,7].forEach(d=>{const o=c.createOscillator();o.type=k?"sawtooth":"triangle";o.frequency.value=440*Math.pow(2,(m-69)/12);o.detune.value=d+(Math.random()-.5)*4;
+  const og=c.createGain();og.gain.value=k?.5/(1+k*.4):1;o.connect(og);og.connect(f);o.start(t);os.push(o);}));M.pad={g,f,os};}
+function tmPadStop(){const M=S.tm,c=SND.ctx;if(!M.pad||!c)return;const o=M.pad,t=c.currentTime;M.pad=null;o.g.gain.cancelScheduledValues(t);o.g.gain.setTargetAtTime(0,t,.6);setTimeout(()=>{o.os.forEach(x=>{try{x.stop();}catch(e){}});try{o.g.disconnect();}catch(e){}},4000);}
+/* ⛶ full screen: real full screen where the browser allows it (Android, iPad, computers); on iPhone, how to get it from the Home Screen */
+{const fsB=$("fsB"),standalone=()=>matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: fullscreen)").matches||navigator.standalone===true,
+  fsOn=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),paint=()=>{fsB.hidden=standalone();fsB.textContent=fsOn()?"✕":"⛶";fsB.setAttribute("aria-label",fsOn()?"Leave full screen":"Full screen");};
+ fsB.onclick=()=>{const d=document.documentElement;if(fsOn()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  const rq=d.requestFullscreen||d.webkitRequestFullscreen;const tip=()=>{$("fsTip").hidden=false;};
+  if(rq){try{const p=rq.call(d,{navigationUI:"hide"});if(p&&p.catch)p.catch(tip);}catch(e){tip();}}else tip();};
+ $("fsTipX").onclick=()=>{$("fsTip").hidden=true;};["fullscreenchange","webkitfullscreenchange"].forEach(e=>document.addEventListener(e,()=>{paint();setTimeout(()=>dispatchEvent(new Event("resize")),120);}));paint();}
+window.__tun={get S(){return S;},TMOODS:TMOODS,tmPad:()=>tmPad()}; /* for the automated checks */
+function tmUni(){const P=S.tmP||{hue:0,sat:1,lum:1},M=S.tm,a=new Float32Array(24);for(let i=0;i<6;i++){const f=M.fl[i];if(f){a[i*4]=f.band;a[i*4+1]=f.th;a[i*4+2]=f.hue;a[i*4+3]=f.age;}else a[i*4+3]=99;}
+ return {tm:[P.hue-.55,P.sat,P.lum,M.pu],tf:a};}
+function tunnelTick(){const n=performance.now(),dt=Math.min(.1,(n-(S.tlt||n))/1000);S.tlt=n;if(S.mt!==4){if(S.tm&&S.tm.pad)tmPadStop();return;}tmStep(dt);const br=S.br?S.br.v:.5,k=TSPD[S.tsi]*(S.still?.15:1)*(S.tmP?S.tmP.spd:1);S.tt=(S.tt||0)+dt*k;const tt=S.tt;
  /* always forward, surging and easing; slow roll plus a full barrel roll about every 28 s */
  const surge=.7+.45*Math.sin(tt*.19)+.25*Math.sin(tt*.53);S.tp+=dt*.42*k*surge*(.6+.8*br);S.tw+=dt*.16*k;S.tr0=(S.tr0||0)+dt*.07*k;
  const cyc=tt/28,ph=cyc-Math.floor(cyc),e=ph<.6?0:ph>.84?1:((ph-.6)/.24);S.tr=S.tr0+6.2832*(Math.floor(cyc)+e*e*(3-2*e));
@@ -668,12 +713,19 @@ const fr1=x=>x-Math.floor(x);
 function tSnd(set,m,lv,o){const c=SND.ctx;if(!c||!SND.on)return;o=o||{};const L=DSET[set].n,s0=L.reduce((a,b)=>Math.abs(b-m)<Math.abs(a-m)?b:a);
  getBuf(set+s0).then(b=>{if(!SND.on||(S.mt<4&&!o.any))return;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=set==="ts"||set==="gg"||set==="mt"?1:Math.pow(2,(m-s0)/12);const g=c.createGain(),t=c.currentTime;
   g.gain.setValueAtTime(lv,t);g.gain.setTargetAtTime(0,t+(o.dur||2.5),.7);const p=sp3(c,o.az||0,o.el||0,1.8,o.spin||0,t,5);s.connect(g);g.connect(p);p.connect(dBus());s.start(t);s.stop(t+9);}).catch(()=>{});}
-function tunnelSound(dt){const inh=!!(S.br&&S.br.inh);S.tpa=(S.tpa==null?99:S.tpa+dt);S.tpb=(S.tpb==null?99:S.tpb+dt);
- if(inh&&!S.tInh){S.tpb=S.tpa;S.tpa=0;tSnd("tb",TNOTE[0]-12,.16,{dur:5});if(Math.random()<.35)tSnd("mt",0,.05,{dur:3,az:.3});}S.tInh=inh;
+function tunnelSound(dt){const inh=!!(S.br&&S.br.inh),M=S.tm,B=TMOODS[M.i];if(SND.on&&!M.pad&&SND.ctx)tmPad();if(!SND.on&&M.pad)tmPadStop();S.tpa=(S.tpa==null?99:S.tpa+dt);S.tpb=(S.tpb==null?99:S.tpb+dt);
+ if(inh&&!S.tInh){S.tpb=S.tpa;S.tpa=0;tSnd("tb",B.root-12+(B.root<46?12:0),.16,{dur:5});if(Math.random()<.35)tSnd("mt",0,.05,{dur:3,az:.3});}S.tInh=inh;
  const ring=(lr0,key,echo)=>{const b=Math.floor(lr0*18/6.2831-S.tp);if(S[key]==null||b>S[key]+1||b<S[key]-4){S[key]=b;return;}
-  while(S[key]>b){S[key]--;const n=S[key],st=Math.floor(fr1(n*.381966+.13)*4),I=TINST[st],m=TNOTE[Math.floor(fr1(n*.6180339887)*8)]+I[1];
-   if(!echo)tSnd(I[0],m,I[2]*(.8+.4*Math.random()),{az:(Math.random()-.5)*.6,el:(Math.random()-.5)*.3,dur:I[0]==="k"?1.6:3});
-   else tSnd(I[0],m-12,I[2]*.45,{az:(S.tr||0)%6.2832,el:.15,spin:1.2,dur:2.5});}};
+  while(S[key]>b){S[key]--;const n=S[key],st=Math.floor(fr1(n*.381966+.13)*4);
+   if(!echo){if(B.pulse&&SND.on){M.pu=1;tSnd("tb",B.root-12+(B.root<46?12:0),.07,{dur:1.2});}
+    if(fr1(n*.7548776)>lrp(TMOODS[M.prev].dens,B.dens,M.w))continue;
+    const ins=B.inst[st],dg=Math.floor(fr1(n*.6180339887)*B.sc.length),m=B.root+B.sc[dg]+TOCT[ins],th=fr1(n*.5698)*6.2832,hue=(S.tmP?S.tmP.hue:.5)+dg/B.sc.length*.3;
+    M.fl.unshift({band:n,th:th,hue:hue,age:0,m:m,ins:ins});M.fl.length=Math.min(M.fl.length,6);
+    /* heard where it's seen: the flare's place on screen sets left/right and up/down */
+    const sa=th+(S.tr||0),lv={k:.15,hc:.08,gl:.11,gk:.06,tb:.12}[ins];
+    tSnd(ins,m,lv*(.8+.4*Math.random()),{az:.95*Math.cos(sa),el:.55*Math.sin(sa),dur:ins==="k"?1.6:3});
+    if(B.ting&&fr1(n*.31)<.12)tSnd("ts",0,.05,{dur:4,az:-.9*Math.cos(sa)});}
+   else{const f=M.fl.find(x=>x.band===n);if(f){f.age=Math.min(f.age,.4);const sa=f.th+(S.tr||0);tSnd(f.ins,f.m-12,.05,{az:1.4*Math.cos(sa),el:.8*Math.sin(sa),dur:2.5});}}}};
  /* a ring plays its instrument as it lights up near the centre, and echoes softer and lower as it passes the middle of the view */
  ring(-1.61,"tb0",0);ring(-.45,"tb1",1);}
 
