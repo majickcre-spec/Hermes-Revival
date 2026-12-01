@@ -72,6 +72,40 @@ export function rescueRoutes(app: Express) {
     try { if (!sql) { res.json({}); return; } res.json({ tables: await sql`SELECT relname, n_live_tup, n_dead_tup, last_vacuum, last_autovacuum, n_tup_upd FROM pg_stat_user_tables ORDER BY relname` }); }
     catch (e: any) { res.status(500).send(String(e && e.message || e)); }
   });
+  /* HOLD: stop Postgres from cleaning out old row versions of these tables (they may still hold lost songs) */
+  app.get('/api/rescue/hold', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    const out: any = {};
+    for (const t of ['progress', 'song_vault', 'takes']) {
+      try { await sql!.unsafe(`ALTER TABLE ${t} SET (autovacuum_enabled = false, toast.autovacuum_enabled = false)`); out[t] = 'held'; } catch (e: any) { out[t] = String(e && e.message); }
+    }
+    res.json(out);
+  });
+  /* read old (replaced) row versions still on disk: progress / song_vault, matching q; returns the readable text around each match */
+  app.get('/api/rescue/dead', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    const t = String(req.query.t || 'song_vault'), q = String(req.query.q || 'erlin').toLowerCase(), col = t === 'progress' ? 'data' : 'song';
+    if (!['progress', 'song_vault'].includes(t)) { res.status(400).send('t must be progress or song_vault'); return; }
+    const out: any = { table: t, q, hits: [], errors: [] };
+    try {
+      try { await sql!.unsafe('CREATE EXTENSION IF NOT EXISTS pageinspect'); } catch (e: any) { out.errors.push('pageinspect: ' + e.message); }
+      const n = Number((await sql!.unsafe(`SELECT (pg_relation_size('${t}') / 8192)::int AS n`))[0].n);
+      const attno = Number((await sql!.unsafe(`SELECT attnum FROM pg_attribute WHERE attrelid = '${t}'::regclass AND attname = '${col}'`))[0].attnum);
+      out.pages = n; const seen = new Set<string>();
+      for (let b = 0; b < n; b++) {
+        let rows: any[] = [];
+        try { rows = await sql!.unsafe(`SELECT lp, t_xmin::text AS xmin, t_xmax::text AS xmax, t_attrs[${attno}] AS v FROM heap_page_item_attrs(get_raw_page('${t}', ${b}), '${t}'::regclass, true)`); }
+        catch (e: any) { out.errors.push('page ' + b + ': ' + e.message); try { rows = await sql!.unsafe(`SELECT lp, t_xmin::text AS xmin, t_xmax::text AS xmax, t_attrs[${attno}] AS v FROM heap_page_item_attrs(get_raw_page('${t}', ${b}), '${t}'::regclass, false)`); } catch (e2: any) { out.errors.push('page ' + b + ' raw: ' + e2.message); continue; } }
+        for (const r of rows) {
+          if (!r.v) continue; const txt = Buffer.from(r.v).toString('latin1'), low = txt.toLowerCase(); let i = low.indexOf(q); if (i < 0) continue;
+          const wins: string[] = []; while (i >= 0 && wins.length < 6) { const w = Buffer.from(txt.slice(Math.max(0, i - 1500), i + 12000), 'latin1').toString('utf8').replace(/[\x00-\x08\x0e-\x1f]+/g, ' '); wins.push(w); i = low.indexOf(q, i + 12000); }
+          const key = wins.join('|').slice(0, 4000); if (seen.has(key)) continue; seen.add(key);
+          out.hits.push({ page: b, lp: r.lp, xmin: r.xmin, xmax: r.xmax, live: r.xmax === '0', text: wins });
+        }
+      }
+    } catch (e: any) { out.errors.push(String(e && e.message || e)); }
+    res.json(out);
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
