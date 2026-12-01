@@ -54,6 +54,24 @@ export function rescueRoutes(app: Express) {
       res.type('text/plain; charset=utf-8').send(out || 'No song matches "' + q + '".');
     } catch (e: any) { res.status(500).send(String(e && e.message || e)); }
   });
+  /* voice takes the server holds for any account: list (?q= part of the key) and play one (?k=) */
+  app.get('/api/rescue/takes', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try {
+      if (!sql) { res.json({ takes: [] }); return; }
+      const k = String(req.query.k || ''), u = String(req.query.u || '');
+      if (k && u) { const r = await sql`SELECT t.mime, t.data FROM takes t JOIN accounts a ON a.id = t.account_id WHERE a.username = ${u} AND t.key = ${k} LIMIT 1`; if (!r[0]) { res.status(404).send('No such take'); return; } res.type(r[0].mime || 'audio/wav').send(Buffer.from(r[0].data)); return; }
+      const q = '%' + String(req.query.q || '').replace(/[%_\\]/g, '') + '%';
+      const rows = await sql`SELECT a.username, t.key, t.size, t.updated_at FROM takes t JOIN accounts a ON a.id = t.account_id WHERE t.key LIKE ${q} ORDER BY t.updated_at DESC LIMIT 200`;
+      res.json({ takes: rows });
+    } catch (e: any) { res.status(500).send(String(e && e.message || e)); }
+  });
+  /* does Postgres still hold the old row versions (not yet cleaned up)? */
+  app.get('/api/rescue/vacuum', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try { if (!sql) { res.json({}); return; } res.json({ tables: await sql`SELECT relname, n_live_tup, n_dead_tup, last_vacuum, last_autovacuum, n_tup_upd FROM pg_stat_user_tables ORDER BY relname` }); }
+    catch (e: any) { res.status(500).send(String(e && e.message || e)); }
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
