@@ -461,6 +461,24 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("iPhone: after the mic was left open anywhere, ▶ Play closes it, goes back to music playback and rebuilds the sound engine (not stuck at call volume); playing again without the mic doesn't rebuild", async () => {
+    const ctx = await b.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => { try { Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true }); } catch (e) {} });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(600);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800);
+    if (await pg.evaluate(() => SW.lib)) { await pg.getByText("Merlins").first().click(); await pg.waitForTimeout(700); }
+    const before = await pg.evaluate(() => { const a = ac(), d = a.createMediaStreamDestination(); window.__tr = d.stream.getAudioTracks()[0]; MIC_LIVE.push(d.stream); window._micDirty = true; navigator.audioSession.type = "play-and-record"; window.__oldAC = a; return micLive(); });
+    const play = pg.locator("#swPlay:visible, #bkGo:visible").first(); const which = await play.getAttribute("id");
+    await play.click(); await pg.waitForTimeout(600);
+    const after = await pg.evaluate(() => ({ type: navigator.audioSession.type, live: micLive(), ended: window.__tr.readyState, dirty: !!window._micDirty, rebuilt: AC !== window.__oldAC, playing: !!SW.stopT || !!BK.on }));
+    await play.click(); await pg.waitForTimeout(200); await pg.evaluate(() => { window.__ac2 = AC; });
+    await play.click(); await pg.waitForTimeout(400); const same = await pg.evaluate(() => AC === window.__ac2); await play.click();
+    assert(before && after.type === "playback" && !after.live && after.ended === "ended" && !after.dirty && after.rebuilt && after.playing, which + ": Play after the mic " + JSON.stringify(after));
+    assert(same, "Play without the mic rebuilt the engine again");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
@@ -469,7 +487,7 @@ export async function run() {
       out.l0 = H(0); out.msg = ln().querySelector(".sw-msg").textContent; ln().querySelector("[data-undoh]").click(); await w(150); out.undo = H(0);
       document.querySelector('[data-m="holds"]').click(); await w(200); out.all = [H(0), H(1), H(2)]; out.secMsg = (document.querySelector(".sw-hmsg") || {}).textContent || "";
       document.querySelector('.sw-hmsg [data-hundo="1"]').click(); await w(150); out.allUndo = [H(0), H(1), H(2)];
-      const hs = document.querySelector(".sw-how"); hs.value = "rap"; hs.dispatchEvent(new Event("change")); await w(150); out.rap = JSON.stringify(swSuggestHolds(swSong(), swSong().sections[0], 0)); return out; });
+      ln().querySelector(".sw-t").focus(); await w(80); ln().querySelector('[data-a="ideas"]').click(); await w(250); ln().querySelector('.sw-ideas [data-how="rap"]').click(); await w(150); out.rap = JSON.stringify(swSuggestHolds(swSong(), swSong().sections[0], 0)); return out; });
     assert(r.l0 === '{"3":2,"4":3}' && /For R&B \/ Soul: “fly” long, “high” into next line/.test(r.msg) && r.undo === "{}", "line suggestion " + JSON.stringify(r));
     assert(r.all[2] === '{"4":3}' || r.all[2] === '{"4":2}', "small word held / section " + JSON.stringify(r.all));
     assert(/Holds suggested on 3 lines for R&B \/ Soul/.test(r.secMsg) && r.allUndo.every((x) => x === "{}"), "section holds / undo " + JSON.stringify(r));
@@ -491,14 +509,16 @@ export async function run() {
       line().querySelector(".sw-t").focus(); await w(80); line().querySelector('[data-nk="3"]').click(); await w(100); out.lastBtns = [...document.querySelectorAll(".sw-hold [data-ne]")].map((b) => b.textContent).join("|"); document.querySelector('[data-ne="h3"]').click(); await w(150);
       const a2 = N(), l = a2[a2.length - 1]; out.carry = { end: l.step + l.len, carry: !!l.carry }; out.next = [base3[0].step, N3()[0].step];
       out.v2 = JSON.stringify(swLineNotes(swSong(), "Verse", 1, L2)) !== JSON.stringify(swLineNotes0(swSong(), "Verse", 1, L2)) && !swSong().sections[1].lines[1].hold;
-      const hs = document.querySelector(".sw-how"); hs.value = "rap"; hs.dispatchEvent(new Event("change")); await w(150); const rp = swLineNotes(swSong(), "Verse", 0, "The Merlins fly high"); out.rap = { maxLen: Math.max(...rp.slice(0, -1).map((n) => n.len)), pitches: new Set(rp.slice(0, -1).map((n) => n.midi)).size, how: swSong().sections[0].how };
+      out.noSecSel = !document.querySelector(".sw-how"); document.querySelector("#bkSet summary").click(); await w(120); document.querySelector('[data-bkgen="Hip-hop"]').click(); await w(200); out.sum = document.querySelector("#bkSet summary").textContent;
       const ln0 = document.querySelector('.sw-line[data-l="0"] .sw-t'); ln0.focus(); await w(80); document.querySelector('.sw-line[data-l="0"] [data-a="ideas"]').click(); await w(300);
-      const gs = document.querySelector(".sw-genre"); gs.value = "Hip-hop"; gs.dispatchEvent(new Event("change")); await w(50); const ai = document.querySelector('[data-ai="1"]'); if (ai) ai.click(); for (let k = 0; k < 20 && !document.querySelector(".sw-ideas [data-use], .sw-ideas .sw-ail"); k++) await w(150);
+      out.genreInIdeas = !!document.querySelector(".sw-ideas .sw-genre"); document.querySelector('.sw-line[data-l="0"] .sw-ideas [data-how="rap"]').click(); await w(150);
+      const rp = swLineNotes(swSong(), "Verse", 0, "The Merlins fly high"); const s0 = swSong().sections[0]; out.rap = { maxLen: Math.max(...rp.slice(0, -1).map((n) => n.len)), pitches: new Set(rp.slice(0, -1).map((n) => n.midi)).size, how: s0.lines[0].how, other: swHowL(s0, s0.lines[2]), sel: !!document.querySelector('.sw-ideas [data-how="rap"].sel') };
+      const ai = document.querySelector('[data-ai="1"]'); if (ai) ai.click(); for (let k = 0; k < 20 && !document.querySelector(".sw-ideas [data-use], .sw-ideas .sw-ail"); k++) await w(150);
       out.saved = JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")).songs[0]; out.sing = !!document.querySelector('[data-a="sing"]'); return out; });
     assert(r.holdBtns === "♪ Normal|━ Held|━━━ Long" && /Into next line/.test(r.lastBtns), "hold buttons " + JSON.stringify(r));
     assert(r.fly[1] >= Math.max(4, r.fly[0] * 2) - 2 && r.mark === "━", "held word not longer / no mark " + JSON.stringify(r));
     assert(r.carry.carry && r.carry.end === r.steps + 4 && r.next[1] >= 4 && r.next[1] > r.next[0], "carry into next line " + JSON.stringify(r));
-    assert(r.v2 && r.rap.maxLen <= 2 && r.rap.pitches <= 3 && r.rap.how === "rap", "verse 2 / rap " + JSON.stringify(r));
+    assert(r.v2 && r.rap.maxLen <= 2 && r.rap.pitches <= 3 && r.rap.how === "rap" && r.rap.other === "sing" && r.rap.sel && r.noSecSel && !r.genreInIdeas && /^Hip-hop · /.test(r.sum), "verse 2 / rap per line / genre in song settings " + JSON.stringify(r));
     assert(r.saved.genre === "Hip-hop" && r.saved.sections[0].lines[1].hold && !r.sing, "saved / old button " + JSON.stringify(r.saved).slice(0, 300));
     assert(sent && sent.genre === "Hip-hop" && sent.delivery === "rap", "ideas request missing genre/delivery " + JSON.stringify(sent));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
@@ -701,7 +721,7 @@ export async function run() {
     await pg.waitForTimeout(400);
     await pg.locator('[data-about="song"]').click(); await pg.keyboard.type("missing someone in a crowded city"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
     await pg.locator('[data-about="sec"]').click(); await pg.keyboard.type("looking for her at the party"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(500);
-    const defSel = await pg.locator(".sw-style .sel").innerText();
+    const defSel = await pg.locator(".sw-style [data-sty].sel").innerText();
     await pg.locator(".sw-ai [data-ai]").click(); await pg.waitForTimeout(1200); const style1 = sent && sent.style;
     await pg.locator('[data-sty="poetic"]').click(); await pg.waitForTimeout(150); await pg.locator(".sw-ai [data-ai]").click(); await pg.waitForTimeout(1200);
     const r = await pg.evaluate(() => { const sg = swSong(); return { style: sg.sections[0].style, chorusDefault: swStyleOf({ tag: "Chorus" }), preDefault: swStyleOf({ tag: "Pre-Chorus" }), topic: sg.topic, about: sg.sections[0].about, set: (document.getElementById("swTopic") || {}).value, dm: window.__dm.filter((q) => /ml=/.test(q)).slice(-1)[0] || "", shown: document.querySelectorAll(".sw-ai .sw-pfv").length, saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /mjk-sw$/.test(k)) || "x") || "null") }; });
