@@ -34,6 +34,8 @@ export async function initAccounts(): Promise<void> {
     username text PRIMARY KEY,
     granted_at timestamptz DEFAULT now()
   )`;
+  /* every player (card) belongs to exactly one account: no device can save one person's songs into someone else's account */
+  await sql`CREATE TABLE IF NOT EXISTS player_owner (pid text PRIMARY KEY, account_id text NOT NULL, at timestamptz DEFAULT now())`;
   console.log('✓ Accounts tables ready');
 }
 
@@ -98,19 +100,58 @@ export async function register(username: string, code: string) {
   await insertAccount(acc);
   return { token: sign(acc.id), username: display };
 }
+/* rescue only: make a reserved-name account (e.g. star) that normal sign-up refuses */
+export async function makeAccount(username: string, code: string): Promise<string> {
+  const uname = username.trim().toLowerCase(); const ex = await findByUsername(uname); if (ex) return ex.id;
+  if (!code || code.length < 4) throw err(400, 'Code must be at least 4 characters.');
+  const acc = { id: randomUUID(), username: uname, display: username.trim(), code_hash: hashCode(code) }; await insertAccount(acc); return acc.id;
+}
 export async function login(username: string, code: string) {
   const uname = (username || '').trim().toLowerCase();
   const acc = await findByUsername(uname);
   if (!acc || !verifyCode(String(code), acc.code_hash)) throw err(401, 'Wrong name or code.');
   return { token: sign(acc.id), username: acc.display };
 }
-export async function loadState(id: string) {
-  const p = await getProgress(id);
-  return { data: p?.data || {}, updated_at: p?.updated_at || null };
+/* ===== one player = one account ===== */
+const PKEY = /^(?:music-|majick-p-)([^-]+)-/;
+const jparse = (v: any) => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } };
+export function pidsOf(data: any): string[] {
+  const s = new Set<string>();
+  for (const k of Object.keys(data || {})) { const m = PKEY.exec(k); if (m && m[1] !== 'guest') s.add(m[1]); }
+  const pl = jparse(data && data['majick-profiles']); if (Array.isArray(pl)) pl.forEach((p: any) => { if (p && p.id) s.add(String(p.id)); });
+  return [...s];
+}
+/* who owns these players; claim = give unowned ones to this account */
+export async function owners(id: string, pids: string[], claim: boolean): Promise<{ own: string[]; foreign: string[] } | null> {
+  if (!sql) return null;
+  const ps = [...new Set(pids.filter((x) => x && x.length <= 40))];
+  if (claim && ps.length) await sql`INSERT INTO player_owner (pid, account_id) SELECT unnest(${ps}::text[]), ${id} ON CONFLICT (pid) DO NOTHING`;
+  const foreign = ps.length ? (await sql`SELECT pid FROM player_owner WHERE pid = ANY(${ps}::text[]) AND account_id <> ${id}`).map((r: any) => String(r.pid)) : [];
+  const own = (await sql`SELECT pid FROM player_owner WHERE account_id = ${id}`).map((r: any) => String(r.pid));
+  return { own, foreign };
+}
+/* drop another account's players from a state blob (their keys, their card, their timestamps) */
+export function stripPlayers(data: any, drop: string[]): any {
+  if (!drop.length || !data) return data; const D = new Set(drop), out: any = {};
+  for (const k of Object.keys(data)) { const m = PKEY.exec(k); if (m && D.has(m[1])) continue; out[k] = data[k]; }
+  const wrap = (v: any, orig: any) => (typeof orig === 'string' ? JSON.stringify(v) : v);
+  const pl = jparse(out['majick-profiles']); if (Array.isArray(pl)) out['majick-profiles'] = wrap(pl.filter((p: any) => !(p && D.has(String(p.id)))), out['majick-profiles']);
+  const kt = jparse(out['majick-kts']); if (kt && typeof kt === 'object') { for (const k of Object.keys(kt)) { const m = PKEY.exec(k); if (m && D.has(m[1])) delete kt[k]; } out['majick-kts'] = wrap(kt, out['majick-kts']); }
+  const a = jparse(out['majick-active']); if (a && D.has(String(a))) delete out['majick-active'];
+  return out;
+}
+export async function loadState(id: string, ask: string[] = []) {
+  const p = await getProgress(id); let data = p?.data || {};
+  const o = await owners(id, ask.concat(pidsOf(data)), false);
+  if (o && o.foreign.length) data = stripPlayers(data, o.foreign);
+  return { data, updated_at: p?.updated_at || null, own: o ? o.own : null, foreign: o ? o.foreign.filter((x) => ask.includes(x)) : [] };
 }
 export async function saveState(id: string, data: any) {
-  await setProgress(id, data || {});
-  return { ok: true, updated_at: new Date().toISOString() };
+  data = data || {}; let dropped: string[] = [];
+  const o = await owners(id, pidsOf(data), true);
+  if (o && o.foreign.length) { dropped = o.foreign; data = stripPlayers(data, o.foreign); }
+  await setProgress(id, data);
+  return { ok: true, updated_at: new Date().toISOString(), own: o ? o.own : null, dropped, saved: data };
 }
 
 /* research admin: accounts named in ADMIN_USERS (default "travis") */

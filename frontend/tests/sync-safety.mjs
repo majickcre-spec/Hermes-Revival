@@ -11,8 +11,8 @@ export async function run() {
     const ctx = await b.newContext(); const pg = await ctx.newPage(); const errors = []; pg.on("pageerror", (e) => errors.push(String(e.message || e)));
     await pg.route(API + "/**", async (r) => {
       const req = r.request();
-      if (req.url().endsWith("/api/state") && req.method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: cloud.data }) });
-      if (req.url().endsWith("/api/state") && req.method() === "PUT") { cloud.data = JSON.parse(req.postData()).data; cloud.puts++; return r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); }
+      if (new URL(req.url()).pathname === "/api/state" && req.method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: cloud.data }) });
+      if (new URL(req.url()).pathname === "/api/state" && req.method() === "PUT") { cloud.data = JSON.parse(req.postData()).data; cloud.puts++; return r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); }
       return r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     });
     await pg.addInitScript(([API, seed, active]) => { Object.defineProperty(window, "__MJK_API__", { get: () => API, set: () => {}, configurable: false }); if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1");

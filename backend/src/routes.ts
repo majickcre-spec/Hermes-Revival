@@ -40,12 +40,12 @@ export function registerRoutes(app: Express) {
   });
   app.get('/api/state', async (req: Request, res: Response) => {
     const id = requireAuth(req, res); if (!id) return;
-    try { res.json(await loadState(id)); }
+    try { res.json(await loadState(id, String(req.query.pids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 50))); }
     catch (e: any) { res.status(500).json({ error: 'Could not load your progress.' }); }
   });
   app.put('/api/state', async (req: Request, res: Response) => {
     const id = requireAuth(req, res); if (!id) return;
-    try { const { data } = req.body || {}; vaultSongs(id, data || {}); res.json(await saveState(id, data || {})); }
+    try { const { data } = req.body || {}; const out: any = await saveState(id, data || {}); vaultSongs(id, out.saved || {}); delete out.saved; res.json(out); }
     catch (e: any) { res.status(500).json({ error: 'Could not save your progress.' }); }
   });
 

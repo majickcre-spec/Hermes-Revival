@@ -572,6 +572,40 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("One person = one account: on Travis's phone, Star's card belongs to Star's account — signed in as travis only Trav shows and syncs; 'Switch account' → star shows only Star and only her songs reach her account; switching back brings Trav back; nothing is deleted from the phone", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis");
+    /* pretend server with the real rules: each player belongs to one account; unowned ones are claimed on save; others' players are dropped */
+    const cloud = { travis: {}, star: {} }, owner = { s1: "star" };
+    const pidsOf = (d) => { const o = new Set(); for (const k of Object.keys(d)) { const m = /^(?:music-|majick-p-)([^-]+)-/.exec(k); if (m && m[1] !== "guest") o.add(m[1]); } try { (JSON.parse(d["majick-profiles"] || "[]") || []).forEach((p) => o.add(p.id)); } catch (e) {} return [...o]; };
+    const strip = (d, drop) => { const D = new Set(drop), o = {}; for (const k of Object.keys(d)) { const m = /^(?:music-|majick-p-)([^-]+)-/.exec(k); if (m && D.has(m[1])) continue; o[k] = d[k]; } if (o["majick-profiles"]) o["majick-profiles"] = JSON.stringify(JSON.parse(o["majick-profiles"]).filter((p) => !D.has(p.id))); return o; };
+    await ctx.route(FAKE_API + "/api/state**", async (r) => { const u = new URL(r.request().url()), auth = r.request().headers()["authorization"] || "", who = auth.startsWith("Bearer tok-") ? auth.slice(11) : null;
+      const json = (o) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(o) });
+      if (!who) return r.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+      if (r.request().method() === "GET") { const ask = (u.searchParams.get("pids") || "").split(",").filter(Boolean); return json({ data: cloud[who] || {}, own: Object.keys(owner).filter((p) => owner[p] === who), foreign: ask.filter((p) => owner[p] && owner[p] !== who) }); }
+      let d = JSON.parse(r.request().postData()).data; pidsOf(d).forEach((p) => { if (!owner[p]) owner[p] = who; }); const fr = pidsOf(d).filter((p) => owner[p] !== who); d = strip(d, fr); cloud[who] = d; return json({ ok: true, own: Object.keys(owner).filter((p) => owner[p] === who), dropped: fr }); });
+    const trav = song("a1", "Hearing your Voice", ["I keep on hearing your voice"]), star = song("m1", "Merlin’s", ["The Merlins fly high", "Oh they fly by"]);
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(([t, st]) => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }, { id: "s1", name: "Star" }])); localStorage.setItem("majick-active", JSON.stringify("t1"));
+      localStorage.setItem("music-t1-set:mjk-sw", JSON.stringify({ v: 2, songs: [t], cur: t.id })); localStorage.setItem("music-s1-set:mjk-sw", JSON.stringify({ v: 2, songs: [st], cur: st.id })); }, [trav, star]);
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(500); await pg.evaluate(() => acctSync()); await pg.evaluate(() => renderGate()); await pg.waitForTimeout(300);
+    const cards = () => pg.evaluate(() => [...document.querySelectorAll("#profiles .pcard .pnm")].map((e) => e.textContent));
+    const c1 = await cards(), travCloud1 = Object.keys(cloud.travis).sort();
+    await pg.locator("#gateSwitch").click(); await pg.waitForTimeout(600);
+    await pg.locator("#caName").fill("star"); await pg.locator("#caCode").fill("abcd"); await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
+    const c2 = await cards(); await pg.locator(".pcard", { hasText: "Star" }).click(); await pg.waitForTimeout(400);
+    const starCloud = Object.keys(cloud.star).sort(), starSongs = JSON.parse(cloud.star["music-s1-set:mjk-sw"] || "{\"songs\":[]}").songs.map((x) => x.title);
+    await pg.locator("#switchProfile").click(); await pg.waitForTimeout(400); await pg.locator("#gateSwitch").click(); await pg.waitForTimeout(600);
+    await pg.locator("#caName").fill("travis"); await pg.locator("#caCode").fill("abcd"); await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
+    const c3 = await cards(), left = await pg.evaluate(() => ({ t: !!localStorage.getItem("music-t1-set:mjk-sw"), s: JSON.parse(localStorage.getItem("music-s1-set:mjk-sw") || "{\"songs\":[]}").songs.map((x) => x.title) }));
+    assert(JSON.stringify(c1) === '["Trav","Someone else? Switch account"]', "signed in as travis, gate shows " + JSON.stringify(c1));
+    assert(!travCloud1.some((k) => k.includes("-s1-")) && travCloud1.includes("music-t1-set:mjk-sw"), "Star's card reached travis's account " + JSON.stringify(travCloud1));
+    assert(JSON.stringify(c2) === '["Star","Someone else? Switch account"]', "signed in as star, gate shows " + JSON.stringify(c2));
+    assert(JSON.stringify(starSongs) === '["Merlin’s"]' && !starCloud.some((k) => k.includes("-t1-")), "star's account got " + JSON.stringify({ starCloud, starSongs }));
+    assert(JSON.stringify(c3) === '["Trav","Someone else? Switch account"]', "back to travis, gate shows " + JSON.stringify(c3));
+    assert(left.t && JSON.stringify(left.s) === '["Merlin’s"]', "something was deleted from the phone " + JSON.stringify(left));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("Opening or re-saving a song doesn't stamp it newest (an old or empty copy can't beat the good one in a sync); typing does; a failed sync shows 'Songs are NOT backing up' with Try again", async () => {
     const ctx = await fresh(); const old = song("a1", "Merlin", ["", ""]); old.at = 1000; const good = song("b1", "Other", ["Some words here"]); good.at = 2000;
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old, good], cur: "b1" } }); await open(pg);
@@ -2183,8 +2217,8 @@ export async function run() {
     const flush = (pg) => pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); });
     /* 1. a stranger: new player "Dana Q", signed in as "ginaq", opens two screens */
     { const ctx = await b.newContext({ locked: true, viewport: { width: 390, height: 844 }, hasTouch: true }); await fakeApi(ctx, "ginaq"); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
-      await pg.goto(url + "/app.html"); await pg.waitForTimeout(900); await pg.locator(".pcard.add").first().click(); await pg.waitForTimeout(400);
-      await pg.locator("#gateForm input").first().fill("Dana Q"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(1000);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(900); /* signed in with nobody on the account yet: the new-player form opens by itself, named after the account */
+      assert((await pg.locator("#newName").inputValue()) === "ginaq", "new account didn't open its own player form"); await pg.locator("#gateForm input").first().fill("Dana Q"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(1000);
       for (const t of ["Interval Trainer", "Scales"]) { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type(t); await pg.waitForTimeout(400);
         await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(900); await pg.locator("#eBack, #view .play-top .back").first().click(); await pg.waitForTimeout(500); }
       await pg.waitForTimeout(4200); await flush(pg); await pg.waitForTimeout(600);
@@ -2624,7 +2658,7 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(700);
       await pg.locator("#cloudBtn").click(); await pg.waitForTimeout(300);
       await pg.locator("#caName").fill("Star"); await pg.locator("#caCode").fill("1234"); await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
-      assert(/Synced as/i.test(await pg.locator("#cloudBar").innerText()), "Star's sign-in didn't finish (" + vp.width + ")");
+      assert(/Signed in as/i.test(await pg.locator("#cloudBar").innerText()), "Star's sign-in didn't finish (" + vp.width + ")");
       const hit = await search(pg, "Star"); assert((await hit.count()) === 1, "Star can't find Heads after signing in (" + vp.width + ")");
       await hit.first().click(); await pg.waitForTimeout(1500);
       const head = await pg.frameLocator("#hhFrame").locator("body").innerText(); assert(/Heads|Head 1/i.test(head), "Heads didn't open for Star (" + vp.width + "): " + head.slice(0, 80));

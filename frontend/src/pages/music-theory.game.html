@@ -17602,7 +17602,7 @@ function acctTok(){try{return localStorage.getItem("majick-token")||localStorage
 function acctName(){try{return localStorage.getItem("majick-acct")||localStorage.getItem("mjk-auth-user")||null;}catch(e){return null;}}
 function setAcct(tok,name){try{localStorage.setItem("majick-token",tok);localStorage.setItem("majick-acct",name||"");}catch(e){}}
 function clearAcct(){try{var _ma=medAcc();delete _ma.acct;delete _ma.ok;delete _ma.admin;medAccSet(_ma);}catch(e){}try{localStorage.removeItem("hhpage-cache");localStorage.removeItem("majick-token");localStorage.removeItem("majick-acct");localStorage.removeItem("mjk-auth-token");localStorage.removeItem("mjk-auth-user");}catch(e){}}
-function _syncable(k){return !!k&&(k.indexOf("music-")===0||k.indexOf("majick-")===0||k.indexOf("mjk-")===0)&&k!=="majick-token"&&k!=="majick-acct"&&k!=="majick-lastacct"&&k!=="mjk-auth-token"&&k!=="mjk-auth-user";}
+function _syncable(k){return !!k&&(k.indexOf("music-")===0||k.indexOf("majick-")===0||k.indexOf("mjk-")===0)&&k!=="majick-token"&&k!=="majick-acct"&&k!=="majick-own"&&k!=="majick-pstash"&&k!=="majick-lastacct"&&k!=="mjk-auth-token"&&k!=="mjk-auth-user";}
 function _syncKeys(){var a=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(_syncable(k))a.push(k);}return a;}
 function _snapshot(){var o={};_syncKeys().forEach(function(k){try{o[k]=localStorage.getItem(k);}catch(e){}});return o;}
 function _restore(d){if(!d)return;_AID=undefined;Object.keys(d).forEach(function(k){if(_syncable(k)&&typeof d[k]==="string"){try{localStorage.setItem(k,d[k]);}catch(e){}}});}
@@ -17659,7 +17659,13 @@ function renderUsage(){gate.hidden=true;home.hidden=true;view.hidden=false;windo
 (function(){try{var st=document.createElement("style");st.textContent=".usG{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}.usT{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px}.usT b{display:block;font:800 1.5rem system-ui;color:#ffd27a}.usT span{font:700 .78rem system-ui;color:var(--muted)}.usT i{display:block;font-style:normal;font-size:.7rem;color:var(--muted);margin-top:2px}.usBars{display:flex;gap:4px;align-items:flex-end;height:90px;margin-top:8px}.usBars div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}.usBars i{display:block;width:100%;min-height:2px;background:#34e0c6;border-radius:4px 4px 0 0}.usBars span{font:700 .62rem system-ui;color:var(--muted);height:12px}.usL div{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line)}.usL b{color:#ffd27a}";document.head.appendChild(st);}catch(e){}})();
 function acctRegister(u,c){return _api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,code:c})});}
 function acctLogin(u,c){return _api("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,code:c})});}
-function acctLoad(){return _api("/api/state",{});}
+/* one person = one account: the server says which of this device's players belong to another account; those stay on the device but never sync here */
+function _localPids(){var s={};try{(_jp(localStorage.getItem("majick-profiles"))||[]).forEach(function(p){if(p&&p.id)s[p.id]=1;});_syncKeys().forEach(function(k){var m=/^(?:music-|majick-p-)([^-]+)-/.exec(k);if(m&&m[1]!=="guest")s[m[1]]=1;});}catch(e){}return Object.keys(s);}
+function acctLoad(){return _api("/api/state?pids="+encodeURIComponent(_localPids().slice(0,50).join(",")),{});}
+function _stripPlayers(S,drop){if(!drop||!drop.length)return S;var D={},o={};drop.forEach(function(x){D[x]=1;});Object.keys(S).forEach(function(k){var m=/^(?:music-|majick-p-)([^-]+)-/.exec(k);if(m&&D[m[1]])return;o[k]=S[k];});
+  var pl=_jp(o["majick-profiles"]);if(Array.isArray(pl))o["majick-profiles"]=JSON.stringify(pl.filter(function(p){return !(p&&D[p.id]);}));
+  var kt=_jp(o["majick-kts"]);if(kt&&typeof kt==="object"){Object.keys(kt).forEach(function(k){var m=/^(?:music-|majick-p-)([^-]+)-/.exec(k);if(m&&D[m[1]])delete kt[k];});o["majick-kts"]=JSON.stringify(kt);}
+  var a=_jp(o["majick-active"]);if(a&&D[a])delete o["majick-active"];return o;}
 /* Sync never overwrites: each device pulls the cloud copy, merges it with what it has, and pushes the merged copy.
    Songs merge song by song (newest edit wins, deletions stick); other settings: newest save wins; missing keys are added, never dropped. */
 function _jp(x){try{return JSON.parse(x);}catch(e){return null;}}
@@ -17701,7 +17707,14 @@ var _syncing=null,_syncAgain=false;
 /* the last time this device's songs reached the server, and why not if they didn't (shown at the top of Lyric Lab) */
 var SYNCST={ok:0,err:null};
 function acctSync(){if(!syncOn()||!acctTok())return Promise.resolve();if(_syncing){_syncAgain=true;return _syncing;}
-  _syncing=acctLoad().then(function(st){var M=_mergeState(_snapshot(),(st&&st.data)||{});_applyMerged(M);setTimeout(function(){try{if(!TKB.checked)tkbSync();}catch(e){}},300);
+  _syncing=acctLoad().then(function(st){var fr=(st&&st.foreign)||[];try{localStorage.setItem("majick-own",JSON.stringify({acct:acctName(),ids:(st&&st.own)||null,foreign:fr}));}catch(e){}
+    var snap=_snapshot();try{/* other accounts' cards are set aside on this device (never deleted) and come back when that person signs in here */
+      var stash=_jp(localStorage.getItem("majick-pstash"))||{},pl=_jp(snap["majick-profiles"])||[],have={},own=(st&&st.own)||[];
+      pl.forEach(function(p){if(p&&p.id){have[p.id]=1;if(fr.indexOf(p.id)>=0)stash[p.id]=p;}});
+      own.forEach(function(id){if(!have[id]&&stash[id]){pl.push(stash[id]);have[id]=1;}});own.forEach(function(id){delete stash[id];});
+      snap["majick-profiles"]=JSON.stringify(pl);localStorage.setItem("majick-pstash",JSON.stringify(stash));}catch(e){}
+    var M=_mergeState(_stripPlayers(snap,fr),(st&&st.data)||{});_applyMerged(M);
+    if(fr.length){var aid=activeId();if(aid&&fr.indexOf(aid)>=0){try{localStorage.removeItem("majick-active");}catch(e){}_AID=undefined;if(!document.body.classList.contains("gated"))renderGate();}}setTimeout(function(){try{if(!TKB.checked)tkbSync();}catch(e){}},300);
     return _api("/api/state",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:M})});}).then(function(){SYNCST.ok=Date.now();SYNCST.err=null;},function(e){SYNCST.err=!navigator.onLine?"offline":((e&&e.message)||"the server didn't answer");if(!acctTok())SYNCST.err="signed out";}).then(function(){try{tkbPaint();}catch(e){}_syncing=null;if(_syncAgain){_syncAgain=false;return acctSync();}});
   return _syncing;}
 function acctSaveNow(){return acctSync();}
@@ -17714,7 +17727,7 @@ function acctSignIn(mode,u,c){var p=(mode==="register")?acctRegister(u,c):acctLo
 (function(){try{var s=document.createElement("style");s.textContent="#cloudBar{margin:20px auto 0;max-width:420px}.cloudnote{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.55}.cloudnote a{color:var(--muted)}.cloudtabs{display:flex;gap:6px;margin-bottom:10px}.ctab{flex:1;padding:.5rem;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--muted);cursor:pointer;font-size:.86rem}.ctab.sel{background:rgba(52,224,198,.18);color:#fff;border-color:rgba(52,224,198,.5)}";document.head.appendChild(s);}catch(e){}})();
 function renderCloudBar(){var el=$("#cloudBar");if(!el)return;
   if(!syncOn()){el.innerHTML='<div class="cloudnote">On the full site you can create an account to sync your players across devices.</div>';return;}
-  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Synced as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};
+  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};
     var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};
     if(!medAcc().admin)medRefresh().then(function(){if(medAcc().admin&&!$("#cloudUsage")&&!gate.hidden)renderCloudBar();});return;}
   el.innerHTML='<button class="btn ghost" id="cloudBtn" style="width:100%">☁ Sign In / Sign Up — sync your progress across devices</button><div id="cloudForm"></div>';
@@ -17746,7 +17759,7 @@ function showCloudForm(){var f=$("#cloudForm");if(!f)return;var mode="login";
     '<div class="feedback try" id="caFb"></div>'+
     '<div class="actions"><button type="button" class="btn ghost" id="caCancel">Cancel</button><button type="submit" class="btn" id="caGo">'+(mode==="register"?"Sign Up &amp; sync":"Sign In &amp; sync")+'</button></div></form>';
     f.querySelectorAll(".ctab").forEach(function(t){t.onclick=function(){mode=t.getAttribute("data-m");paint();};});
-    $("#caCancel").onclick=function(){f.innerHTML="";};
+    $("#caCancel").onclick=function(){if(GATE_SW){GATE_SW=false;renderGate();return;}f.innerHTML="";};
     $("#caForm").addEventListener("submit",function(e){e.preventDefault();go();});
     setTimeout(function(){var n=$("#caName"),k=$("#caCode");if(n&&n.value&&k)k.focus();else if(n)n.focus();},60);}
   paint();}
@@ -17754,9 +17767,14 @@ function showCloudForm(){var f=$("#cloudForm");if(!f)return;var mode="login";
 const gate=$("#gate");
 /* leaving a screen by ANY route (← back, the player chip, picking a player) does the same clean-up: stop its sound, drop full-screen modes */
 function leaveScreen(){try{if(teardown){var td=teardown;teardown=null;td();}}catch(e){}try{GRP=null;}catch(e){}document.body.classList.remove("pkWide","djOn");}
+var GATE_SW=false;
 function renderGate(){
   leaveScreen();document.body.classList.add("gated");
   home.hidden=true;view.hidden=true;gate.hidden=false;
+  if(acctTok&&acctTok())GATE_SW=false;
+  /* "Switch account": just the sign-in, nobody else's cards on screen */
+  if(GATE_SW&&syncOn()){gate.innerHTML=`<div class="hero"><div class="eyebrow">Majick Music University</div><h2>Switch account</h2><p>Sign in as the next person. Everything on this device stays put.</p></div><div id="cloudBar"><div id="cloudForm"></div></div>`;
+    showCloudForm();var n0=$("#caName");if(n0)n0.value="";return;}
   const ps=getProfiles(),lp=linkParams();
   if(lp.name){
     gate.innerHTML=`<div class="hero"><div class="eyebrow">Majick Music University · set up for you by Travis</div>
@@ -17766,7 +17784,7 @@ function renderGate(){
   } else {
     gate.innerHTML=`<div class="hero"><div class="eyebrow">Majick Music University</div>
       <h2>Who's playing?</h2>
-      <p>Each player keeps their own progress and Beans. Pick yours, or start a new one.</p></div>
+      <p>${acctTok&&acctTok()&&syncOn()?"Tap your name to start.":"Each player keeps their own progress and Beans. Pick yours, or start a new one."}</p></div>
       <div class="profiles" id="profiles"></div><div id="gateForm"></div><div id="cloudBar"></div>`;
   }
   if(focusTheory())gate.insertAdjacentHTML("afterbegin",BETA_NOTE);
@@ -17783,10 +17801,16 @@ function renderGate(){
     b.innerHTML=`<span class="pav">${esc(p.name.slice(0,1).toUpperCase())}</span><span class="pnm">${esc(p.name)}</span>${p.pin?'<span class="plock">🔒</span>':''}<span class="pdel" role="button" aria-label="Remove ${esc(p.name)}" title="Remove player" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#ff9f9a;font-size:12px;font-weight:900;line-height:1">✕</span>`;
     b.onclick=(e)=>{if(e.target&&e.target.closest&&e.target.closest(".pdel")){e.stopPropagation();confirmDeletePlayer(p);return;}selectProfile(p);};list.appendChild(b);});
   const add=document.createElement("button");add.className="pcard add";
-  add.innerHTML=`<span class="pav">＋</span><span class="pnm">New player</span>`;
-  add.onclick=showCreate;list.appendChild(add);
+  if(acctTok&&acctTok()&&syncOn()){add.id="gateSwitch";add.innerHTML=`<span class="pav">⇄</span><span class="pnm">Someone else? Switch account</span>`;add.onclick=acctSwitch;}
+  else{add.innerHTML=`<span class="pav">＋</span><span class="pnm">New player</span>`;add.onclick=showCreate;}
+  list.appendChild(add);
   renderCloudBar();
+  if(acctTok&&acctTok()&&syncOn()&&!ps.length&&!lp.name)showCreate(acctName());
 }
+/* one person = one account: switching signs this account out (everything stays on the device) and opens sign-in for the next person */
+function acctSwitch(){var done=false,fin=function(){if(done)return;done=true;clearAcct();try{localStorage.removeItem("majick-active");localStorage.removeItem("majick-own");}catch(e){}_AID=undefined;GATE_SW=true;renderGate();setTimeout(function(){try{var n=$("#caName");if(n)n.focus();}catch(e){}},0);};
+  /* push this person's last changes first (up to 4 s), then sign out */
+  var p=null;try{p=acctSync();}catch(e){}Promise.resolve(p).catch(function(){}).then(fin);setTimeout(fin,4000);}
 function deletePlayer(id){try{const pd=load("majick-pdel",{});pd[id]=Date.now();save("majick-pdel",pd);}catch(e){}const keep=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&(k.indexOf("majick-p-"+id+"-")===0||k.indexOf("music-"+id+"-")===0))keep.push(k);}keep.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
   setProfiles(getProfiles().filter(x=>x.id!==id));if(activeId()===id){try{localStorage.removeItem("majick-active");}catch(e){}_AID=undefined;}try{cloudPush();}catch(e){}}
 function confirmDeletePlayer(p){const f=$("#gateForm");if(!f)return;
@@ -17803,8 +17827,8 @@ function selectProfile(p){
     setTimeout(()=>$("#pinIn").focus(),60);
   } else activate(p.id);
 }
-function showCreate(){
-  let mode="kid";const lp=linkParams();if(/adult/.test(lp.focus||""))mode="adult";
+function showCreate(preName){
+  let mode="kid";const lp=linkParams();if(typeof preName==="string"&&preName&&!lp.name)lp.name=preName;if(/adult/.test(lp.focus||""))mode="adult";
   $("#gateForm").innerHTML=`<div class="create"><div class="ulabel">Name</div>
     <input class="pin-input name" id="newName" maxlength="18" placeholder="your name" aria-label="name"${lp.name?' value="'+esc(lp.name)+'"':""}>
     <div class="ulabel">Rewards style</div>

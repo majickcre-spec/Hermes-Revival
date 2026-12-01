@@ -5,7 +5,7 @@ import zlib from 'zlib';
  */
 import type { Express, Request, Response } from 'express';
 import postgres from 'postgres';
-import { accountsMode, findSongs } from './accounts.js';
+import { accountsMode, findSongs, makeAccount, stripPlayers, pidsOf } from './accounts.js';
 import { vaultFind, versionsFind } from './takes.js';
 const DATABASE_URL = process.env.DATABASE_URL;
 const sql = DATABASE_URL ? postgres(DATABASE_URL, { max: 2, onnotice: () => {} }) : null;
@@ -248,6 +248,60 @@ export function rescueRoutes(app: Express) {
       await sql!`UPDATE progress SET data = ${sql!.json(d)}, updated_at = now() WHERE account_id = ${acc.id}`;
       try { await sql!`INSERT INTO song_vault (account_id, song_id, title, at, song, updated_at) VALUES (${acc.id}, ${String(song.id)}, ${String(song.title || '')}, ${song.at}, ${sql!.json(song)}, now()) ON CONFLICT (account_id, song_id) DO UPDATE SET title = excluded.title, at = excluded.at, song = excluded.song, updated_at = now()`; } catch (e) {}
       res.json({ restored: plan, at: song.at });
+    } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
+  });
+  /* autovacuum back on once recovery is over */
+  app.get('/api/rescue/unhold', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    const out: any = {};
+    for (const t of ['progress', 'song_vault', 'takes']) { try { await sql!.unsafe(`ALTER TABLE ${t} RESET (autovacuum_enabled, toast.autovacuum_enabled)`); out[t] = 'cleanup on'; } catch (e: any) { out[t] = String(e && e.message); } }
+    res.json(out);
+  });
+  /* split: move one player card out of an account into its own account. ?u=travis&pid=<card>&to=star&code=<her code>[&skip=songId,songId]
+     Without go=1 it only previews (her songs, which also sit in another card, takes to copy). With go=1: full backup first, create the account,
+     move the card's data, copy its takes + song history, record who owns every player, then remove the card from the old account. */
+  app.get('/api/rescue/split', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try {
+      const u = String(req.query.u || ''), pid = String(req.query.pid || ''), to = String(req.query.to || '').trim(), code = String(req.query.code || ''), go = req.query.go === '1';
+      const skip = new Set(String(req.query.skip || '').split(',').map((x) => x.trim()).filter(Boolean));
+      if (!u || !pid || !to) { res.status(400).json({ error: 'need u, pid, to' }); return; }
+      const src = (await sql!`SELECT a.id, p.data FROM accounts a JOIN progress p ON p.account_id = a.id WHERE a.username = ${u}`)[0] as any;
+      if (!src) { res.status(404).json({ error: 'no account ' + u }); return; }
+      const d = src.data || {}, prof = (jp(d['majick-profiles']) || []).find((p: any) => p && p.id === pid);
+      if (!prof) { res.status(404).json({ error: 'no card ' + pid, cards: (jp(d['majick-profiles']) || []).map((p: any) => ({ id: p.id, name: p.name })) }); return; }
+      const re = new RegExp('^(?:music-|majick-p-)' + pid.replace(/[^a-z0-9]/gi, '') + '-'), mine = Object.keys(d).filter((k) => re.test(k));
+      const swk = `music-${pid}-set:mjk-sw`, list = jp(d[swk]) || { songs: [] }, others: any = {};
+      for (const k of Object.keys(d)) { const m = /^music-([^-]+)-set:mjk-sw$/.exec(k); if (!m || m[1] === pid) continue; for (const sg of (jp(d[k]) || { songs: [] }).songs || []) others[sg.id] = (others[sg.id] || []).concat([{ card: m[1], title: sg.title, lines: lines(sg) }]); }
+      const songs = (list.songs || []).map((sg: any) => ({ id: sg.id, title: sg.title, lines: lines(sg), alsoIn: others[sg.id] || [], carry: !skip.has(sg.id) }));
+      const carryIds = songs.filter((x: any) => x.carry).map((x: any) => x.id);
+      const tk = carryIds.length ? await sql!`SELECT key, size FROM takes WHERE account_id = ${src.id} AND (split_part(key, ':', 1) = ANY(${carryIds}::text[]) OR split_part(key, ':', 2) = ANY(${carryIds}::text[]))` : [];
+      const exists = (await sql!`SELECT id FROM accounts WHERE username = ${to.toLowerCase()}`)[0] as any;
+      const plan = { from: u, card: { id: pid, name: prof.name }, to: to.toLowerCase(), accountExists: !!exists, keys: mine.length, songs, takes: tk.length };
+      if (!go) { res.json({ preview: plan, apply: 'add &go=1 (and &code=… for her sign-in code, 4+ characters; &skip=id,id to leave songs behind)' }); return; }
+      if (!exists && code.length < 4) { res.status(400).json({ error: 'add &code= with her sign-in code (4+ characters)' }); return; }
+      await sql!.unsafe('CREATE TABLE IF NOT EXISTS rescue_backup (id bigserial PRIMARY KEY, account_id text, data jsonb, created_at timestamptz DEFAULT now())');
+      await sql!`INSERT INTO rescue_backup (account_id, data) VALUES (${src.id}, ${sql!.json(d)})`;
+      const toId = await makeAccount(to, code);
+      const old = ((await sql!`SELECT data FROM progress WHERE account_id = ${toId}`)[0] as any)?.data || {};
+      if (Object.keys(old).length) await sql!`INSERT INTO rescue_backup (account_id, data) VALUES (${toId}, ${sql!.json(old)})`;
+      const nd: any = Object.assign({}, old); for (const k of mine) nd[k] = d[k];
+      if (skip.size) { const l2 = Object.assign({}, list, { songs: (list.songs || []).filter((x: any) => !skip.has(x.id)) }); nd[swk] = typeof d[swk] === 'string' ? JSON.stringify(l2) : l2; }
+      const opl = (jp(old['majick-profiles']) || []).filter((p: any) => p && p.id !== pid); nd['majick-profiles'] = JSON.stringify(opl.concat([prof]));
+      const kt = jp(d['majick-kts']) || {}, nkt = jp(old['majick-kts']) || {}; for (const k of Object.keys(kt)) if (re.test(k)) nkt[k] = kt[k]; nd['majick-kts'] = JSON.stringify(nkt);
+      await sql!`INSERT INTO progress (account_id, data, updated_at) VALUES (${toId}, ${sql!.json(nd)}, now()) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, updated_at = now()`;
+      let copied = 0;
+      for (const t of tk as any[]) { const r = await sql!`INSERT INTO takes (account_id, key, mime, size, data, updated_at) SELECT ${toId}, key, mime, size, data, now() FROM takes WHERE account_id = ${src.id} AND key = ${t.key} ON CONFLICT (account_id, key) DO NOTHING`; copied += (r as any).count || 0; }
+      if (carryIds.length) {
+        await sql!`INSERT INTO song_vault (account_id, song_id, title, at, song, updated_at) SELECT ${toId}, song_id, title, at, song, now() FROM song_vault WHERE account_id = ${src.id} AND song_id = ANY(${carryIds}::text[]) ON CONFLICT (account_id, song_id) DO NOTHING`;
+        try { await sql!`INSERT INTO song_versions (account_id, song_id, title, at, lines, hash, song, created_at) SELECT ${toId}, song_id, title, at, lines, hash, song, created_at FROM song_versions WHERE account_id = ${src.id} AND song_id = ANY(${carryIds}::text[]) ON CONFLICT DO NOTHING`; } catch (e) {}
+      }
+      /* ownership: her card → her account; every other card stays with the account it's in */
+      await sql!`INSERT INTO player_owner (pid, account_id) VALUES (${pid}, ${toId}) ON CONFLICT (pid) DO UPDATE SET account_id = excluded.account_id, at = now()`;
+      for (const r of (await sql!`SELECT account_id, data FROM progress`) as any[]) { const ps = pidsOf(r.data || {}).filter((x) => x !== pid); if (ps.length) await sql!`INSERT INTO player_owner (pid, account_id) SELECT unnest(${ps}::text[]), ${r.account_id} ON CONFLICT (pid) DO NOTHING`; }
+      const sd = stripPlayers(d, [pid]);
+      await sql!`UPDATE progress SET data = ${sql!.json(sd)}, updated_at = now() WHERE account_id = ${src.id}`;
+      res.json({ done: plan, takesCopied: copied, newAccount: !exists });
     } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
   });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
