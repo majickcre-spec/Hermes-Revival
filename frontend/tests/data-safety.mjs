@@ -543,25 +543,20 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("📖 All melodies opens every line's melody at once (with a loop on: only the looped lines), stays open when you tap a line, and is remembered after a reload", async () => {
-    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+  await S.test("Melodies open only where you're practicing: ▶ Play on a loop opens just the looped lines (others stay shut, the first looped line stays where it was on screen), whole-song Play opens nothing extra, no 📖 All melodies button", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone", "we drift away", "into the dark", "and hold on tight", "to what we are"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
-      out.rollsBefore = document.querySelectorAll(".sw-rollbox").length; document.querySelector("[data-open]").click(); await w(100); out.rolls = document.querySelectorAll(".sw-rollbox").length;
-      document.querySelector('.sw-line[data-l="1"] .sw-t').focus(); await w(80); out.rollsAfterTap = document.querySelectorAll(".sw-rollbox").length; out.fitShown = [...document.querySelectorAll(".sw-fit")].filter((e) => e.offsetParent).length; return out; });
-    assert(r.rollsBefore <= 1 && r.rolls === 4 && r.rollsAfterTap === 4 && r.fitShown === 4, "all melodies not open " + JSON.stringify(r));
-    await pg.reload(); await pg.waitForTimeout(400); await open(pg);
-    const n = await pg.evaluate(async () => { SW.lib = false; swDraw(); await new Promise((z) => setTimeout(z, 100)); return document.querySelectorAll(".sw-rollbox").length; });
-    assert(n === 4, "All melodies not remembered " + n);
-    /* with a loop on, only the looped lines open — the practice focus */
-    const lp = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const sg = swSong(); swSetLoop(sg, 1, 2); swSave(); swDraw(); await w(100);
-      const open = () => [...document.querySelectorAll(".sw-line")].map((e) => !!e.querySelector(".sw-rollbox")); const out = { loop: open() };
-      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(80); out.tap0 = open(); document.querySelector('.sw-line[data-l="2"] .sw-t').focus(); await w(80); out.tap2 = open();
-      swData().loop = 0; swSave(); swDraw(); await w(100); out.off = open();
-      /* 📖 off: ▶ Play on a loop opens just the looped lines while it plays */
-      swData().open = false; swSetLoop(sg, 1, 2); swSave(); swDraw(); await w(100); out.closed = open(); unlockAudio(); document.getElementById("swPlay").click(); await w(500); out.playing = open(); swDraw(); await w(50); out.redraw = open(); document.getElementById("swPlay").click(); await w(100); swDraw(); await w(50); out.stopped = open(); swData().loop = 0; swSave(); return out; });
-    assert(JSON.stringify(lp.loop) === "[false,true,true,false]" && JSON.stringify(lp.tap0) === "[true,true,true,false]" && JSON.stringify(lp.tap2) === "[false,true,true,false]" && lp.off.every(Boolean), "loop-only melodies " + JSON.stringify(lp));
-    assert(!lp.closed[1] && /* line 3 is the one you're on, so it's open anyway */ JSON.stringify(lp.playing) === "[false,true,true,false]" && JSON.stringify(lp.redraw) === "[false,true,true,false]" && !lp.stopped[0] && !lp.stopped[3], "looping opens the looped lines " + JSON.stringify(lp));
+    const lp = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
+      const open = () => [...document.querySelectorAll(".sw-line")].map((e) => (e.querySelector(".sw-rollbox") ? 1 : 0)).join(""); const out = { btn: !!document.querySelector('[data-open="1"]') };
+      unlockAudio(); document.getElementById("swPlay").click(); await w(400); out.whole = open(); document.getElementById("swPlay").click(); await w(100);
+      swSetLoop(sg, 4, 7); swSave(); swDraw(); await w(100);
+      const ln = document.querySelector('.sw-line[data-l="4"]'); ln.scrollIntoView({ block: "center" }); await w(50); const y0 = ln.getBoundingClientRect().top;
+      document.getElementById("swPlay").click(); await w(60); out.shift = Math.round(Math.abs(ln.getBoundingClientRect().top - y0)); await w(400); out.playing = open();
+      swDraw(); await w(50); out.redraw = open(); document.getElementById("swPlay").click(); await w(100); swDraw(); await w(50); out.stopped = open(); swData().loop = 0; swSave(); return out; });
+    assert(!lp.btn, "📖 All melodies button should be gone");
+    assert(/^0+$/.test(lp.whole), "whole-song Play opened lines " + lp.whole);
+    assert(lp.playing === "00001111" && lp.redraw === "00001111" && lp.stopped === "00000000", "loop should open just lines 5–8 " + JSON.stringify(lp));
+    assert(lp.shift <= 2, "the screen moved when the loop's melodies opened: " + lp.shift + "px");
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
@@ -777,12 +772,8 @@ export async function run() {
       const fb = fm.querySelector("[data-fitai]"); out.btn = !!fb; if (fb) fb.click(); await w(1500);
       out.vers = [...fm.querySelectorAll(".sw-fitai .sw-pfv span")].map((e) => e.textContent); out.grids = fm.querySelectorAll(".sw-fitai .sw-bg").length; out.same = swSong().sections[0].lines[0].t === out.before;
       const u = fm.querySelector('[data-fu="0"]'); if (u) u.click(); await w(200); out.used = swSong().sections[0].lines[0].t; out.line2 = swSong().sections[0].lines[1].t;
-      const ub = document.querySelector("#swUndo button"); if (ub) ub.click(); await w(100); out.undone = swSong().sections[0].lines[0].t;
-      /* the same rewrite, right next to ✨ Write line ideas: uses the words already on the line */
-      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(80); document.querySelector('.sw-line[data-l="0"] [data-a="ideas"]').click(); await w(400);
-      const fw = document.querySelector('.sw-line[data-l="0"] [data-fitw]'); out.topBtn = !!fw; window.__sent0 = null; if (fw) fw.click(); await w(1500);
-      out.topVers = [...document.querySelectorAll('.sw-line[data-l="0"] .sw-fitw .sw-pfv span')].length; out.emptyBtn = !!document.querySelector('.sw-line[data-l="1"] [data-fitw]'); return out; });
-    assert(r.topBtn && r.topVers >= 1 && sent && sent.mode === "fit" && sent.current === "Today a great day to give thanks", "Fit my words button " + JSON.stringify({ r, sent }));
+      const ub = document.querySelector("#swUndo button"); if (ub) ub.click(); await w(100); out.undone = swSong().sections[0].lines[0].t; out.twoFit = !!document.querySelector("[data-fitw]"); return out; });
+    assert(!r.twoFit, "only one fit button");
     assert(r.labels === "1&2&3&4&" && r.placed >= 6, "no beat map " + JSON.stringify(r));
     assert(r.btn && sent && sent.mode === "fit" && sent.current === "Today a great day to give thanks" && /DUM/.test(sent.pattern) && sent.syl > 0, "fit request missing the line or rhythm " + JSON.stringify(sent));
     assert(r.vers.length === 3 && r.grids === 3 && r.same, "versions not shown with beat maps, or lyrics changed early " + JSON.stringify(r));
