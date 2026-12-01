@@ -1,3 +1,4 @@
+import zlib from 'zlib';
 /**
  * Read-only rescue view for finding lost songs. Off unless RESCUE_KEY is set in the backend's variables,
  * and every call must send that key (header x-rescue-key or ?key=). Nothing here changes or deletes data.
@@ -222,6 +223,32 @@ export function rescueRoutes(app: Express) {
         for (let b = 0; b < n; b++) { try { out[key].push(Buffer.from((await sql!.unsafe(`SELECT get_raw_page('${rel}', ${b}) AS p`))[0].p).toString('base64')); } catch (e: any) { out[key].push(''); out.errors.push(rel + ' ' + b + ': ' + e.message); } } }
     } catch (e: any) { out.errors.push(String(e && e.message || e)); }
     res.setHeader('Content-Disposition', `attachment; filename="mmu-rescue-${t}.json"`); res.json(out);
+  });
+  /* restore: put a recovered song back into one player card. ?u=username&pid=card&z=<gzip+base64url song JSON>. Without go=1 it only previews.
+     Saves a full copy of the account's data first (rescue_backup), stamps the song newest so every device's merge keeps it, clears any old delete mark. */
+  app.get('/api/rescue/restore', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try {
+      const u = String(req.query.u || ''), pid = String(req.query.pid || ''), go = req.query.go === '1';
+      const song = JSON.parse(zlib.gunzipSync(Buffer.from(String(req.query.z || ''), 'base64url')).toString('utf8'));
+      if (!song || !song.id || !Array.isArray(song.sections)) { res.status(400).json({ error: 'bad song' }); return; }
+      const acc = (await sql!`SELECT a.id, p.data FROM accounts a JOIN progress p ON p.account_id = a.id WHERE a.username = ${u}`)[0] as any;
+      if (!acc) { res.status(404).json({ error: 'no account ' + u }); return; }
+      const d = acc.data || {}, key = `music-${pid}-set:mjk-sw`, wasStr = typeof d[key] === 'string', v = jp(d[key]);
+      if (!v || !Array.isArray(v.songs)) { res.status(404).json({ error: 'no song list for card ' + pid, cards: Object.keys(d).filter((k) => /mjk-sw$/.test(k)) }); return; }
+      const old = v.songs.find((x: any) => x && x.id === song.id);
+      const plan = { account: u, card: pid, song: song.title, lines: lines(song), replaces: old ? { title: old.title, lines: lines(old) } : null, deleteMark: !!(v.del && v.del[song.id]) };
+      if (!go) { res.json({ preview: plan, apply: 'add &go=1 to the link' }); return; }
+      await sql!.unsafe('CREATE TABLE IF NOT EXISTS rescue_backup (id bigserial PRIMARY KEY, account_id text, data jsonb, created_at timestamptz DEFAULT now())');
+      await sql!`INSERT INTO rescue_backup (account_id, data) VALUES (${acc.id}, ${sql!.json(d)})`;
+      song.at = Date.now();
+      const i = v.songs.findIndex((x: any) => x && x.id === song.id); if (i >= 0) v.songs[i] = song; else v.songs.push(song);
+      if (v.del) delete v.del[song.id];
+      d[key] = wasStr ? JSON.stringify(v) : v;
+      await sql!`UPDATE progress SET data = ${sql!.json(d)}, updated_at = now() WHERE account_id = ${acc.id}`;
+      try { await sql!`INSERT INTO song_vault (account_id, song_id, title, at, song, updated_at) VALUES (${acc.id}, ${String(song.id)}, ${String(song.title || '')}, ${song.at}, ${sql!.json(song)}, now()) ON CONFLICT (account_id, song_id) DO UPDATE SET title = excluded.title, at = excluded.at, song = excluded.song, updated_at = now()`; } catch (e) {}
+      res.json({ restored: plan, at: song.at });
+    } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
   });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
