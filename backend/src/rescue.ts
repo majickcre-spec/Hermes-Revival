@@ -304,6 +304,29 @@ export function rescueRoutes(app: Express) {
       res.json({ done: plan, takesCopied: copied, newAccount: !exists });
     } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
   });
+  /* copy: put copies of songs from one card into another card of the same account, as new songs ("… (from X's card)"), never replacing anything.
+     ?u=travis&from=<card>&to=<card>&ids=a,b,c — preview first, go=1 applies (backup first). */
+  app.get('/api/rescue/copy', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try {
+      const u = String(req.query.u || ''), from = String(req.query.from || ''), to = String(req.query.to || ''), go = req.query.go === '1', ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const acc = (await sql!`SELECT a.id, p.data FROM accounts a JOIN progress p ON p.account_id = a.id WHERE a.username = ${u}`)[0] as any;
+      if (!acc) { res.status(404).json({ error: 'no account' }); return; }
+      const d = acc.data || {}, fk = `music-${from}-set:mjk-sw`, tk = `music-${to}-set:mjk-sw`, F = jp(d[fk]), T = jp(d[tk]);
+      if (!F || !T) { res.status(404).json({ error: 'no song list for one of the cards' }); return; }
+      const pl = jp(d['majick-profiles']) || [], nm = (pl.find((p: any) => p && p.id === from) || {}).name || 'other';
+      const pick = (F.songs || []).filter((x: any) => ids.includes(x.id));
+      const plan = pick.map((x: any) => ({ id: x.id, title: x.title, lines: lines(x), as: String(x.title || 'Untitled song').trim() + ' (from ' + nm + "'s card)" }));
+      if (!go) { res.json({ preview: plan, apply: 'add &go=1' }); return; }
+      await sql!.unsafe('CREATE TABLE IF NOT EXISTS rescue_backup (id bigserial PRIMARY KEY, account_id text, data jsonb, created_at timestamptz DEFAULT now())');
+      await sql!`INSERT INTO rescue_backup (account_id, data) VALUES (${acc.id}, ${sql!.json(d)})`;
+      const now = Date.now();
+      pick.forEach((x: any, i: number) => { const c = JSON.parse(JSON.stringify(x)); c.id = 's' + (now + i).toString(36).slice(-7); c.title = plan[i].as; c.at = now + i; T.songs = (T.songs || []).concat([c]); });
+      d[tk] = typeof d[tk] === 'string' ? JSON.stringify(T) : T;
+      await sql!`UPDATE progress SET data = ${sql!.json(d)}, updated_at = now() WHERE account_id = ${acc.id}`;
+      res.json({ copied: plan });
+    } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
