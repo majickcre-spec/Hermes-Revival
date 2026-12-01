@@ -557,8 +557,11 @@ export async function run() {
     const lp = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const sg = swSong(); swSetLoop(sg, 1, 2); swSave(); swDraw(); await w(100);
       const open = () => [...document.querySelectorAll(".sw-line")].map((e) => !!e.querySelector(".sw-rollbox")); const out = { loop: open() };
       document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(80); out.tap0 = open(); document.querySelector('.sw-line[data-l="2"] .sw-t').focus(); await w(80); out.tap2 = open();
-      swData().loop = 0; swSave(); swDraw(); await w(100); out.off = open(); return out; });
+      swData().loop = 0; swSave(); swDraw(); await w(100); out.off = open();
+      /* 📖 off: ▶ Play on a loop opens just the looped lines while it plays */
+      swData().open = false; swSetLoop(sg, 1, 2); swSave(); swDraw(); await w(100); out.closed = open(); unlockAudio(); document.getElementById("swPlay").click(); await w(500); out.playing = open(); swDraw(); await w(50); out.redraw = open(); document.getElementById("swPlay").click(); await w(100); swDraw(); await w(50); out.stopped = open(); swData().loop = 0; swSave(); return out; });
     assert(JSON.stringify(lp.loop) === "[false,true,true,false]" && JSON.stringify(lp.tap0) === "[true,true,true,false]" && JSON.stringify(lp.tap2) === "[false,true,true,false]" && lp.off.every(Boolean), "loop-only melodies " + JSON.stringify(lp));
+    assert(!lp.closed[1] && /* line 3 is the one you're on, so it's open anyway */ JSON.stringify(lp.playing) === "[false,true,true,false]" && JSON.stringify(lp.redraw) === "[false,true,true,false]" && !lp.stopped[0] && !lp.stopped[3], "looping opens the looped lines " + JSON.stringify(lp));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 

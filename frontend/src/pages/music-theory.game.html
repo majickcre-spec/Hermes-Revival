@@ -4037,7 +4037,7 @@ function swRecTake(){const song=swSong(),D=swData(),b=$("#swRecB");if(SW.vrec){S
 /* big "now playing" chord in the pinned bar while a loop or the song plays, with the next chord, so you can play along */
 function swNowChord(c,nx){const el=$("#bkCh");if(!el)return;el.classList.add("now");el.innerHTML='<b class="on" title="'+c.pcs.map(p=>swKeyNames(swSong())[p]).join(" ")+'">'+c.name+'<small>'+c.roman+' · '+c.pcs.map(p=>swKeyNames(swSong())[p]).join(" ")+'</small></b>'+(nx?'<b class="nx">next '+nx.name+'</b>':'');}
 function bkChRestore(){const el=$("#bkCh");if(!el||!el.classList.contains("now"))return;el.classList.remove("now");try{el.innerHTML=bkChords(swSong()).map(c=>'<b>'+c.name+'<small class="rn">'+c.roman+'</small></b>').join("");}catch(e){}}
-function swStopPlay(){SW.full4=false;bkChRestore();if(BK.play)bkStop();(SW.voxSrc||[]).forEach(x=>{try{x.stop();}catch(e){}});SW.voxSrc=[];const pb=$("#swPlay");setTimeout(()=>{if(pb&&pb.isConnected&&!SW.stopT)pb.textContent=swPlayLbl();},0);SW.voiceQ=null;if(SW.stopT){clearTimeout(SW.stopT);SW.stopT=null;}SW.tm.forEach(clearTimeout);SW.tm=[];if(SW.takeAud){try{SW.takeAud.pause();}catch(e){}SW.takeAud=null;SW.takeOn=null;}view.querySelectorAll(".sw-line.pl").forEach(x=>x.classList.remove("pl"));const b=$("#swPlay");if(b)b.textContent="▶ Play song";}
+function swStopPlay(){SW.full4=false;SW.pshow=null;bkChRestore();if(BK.play)bkStop();(SW.voxSrc||[]).forEach(x=>{try{x.stop();}catch(e){}});SW.voxSrc=[];const pb=$("#swPlay");setTimeout(()=>{if(pb&&pb.isConnected&&!SW.stopT)pb.textContent=swPlayLbl();},0);SW.voiceQ=null;if(SW.stopT){clearTimeout(SW.stopT);SW.stopT=null;}SW.tm.forEach(clearTimeout);SW.tm=[];if(SW.takeAud){try{SW.takeAud.pause();}catch(e){}SW.takeAud=null;SW.takeOn=null;}view.querySelectorAll(".sw-line.pl").forEach(x=>x.classList.remove("pl"));const b=$("#swPlay");if(b)b.textContent="▶ Play song";}
 function swRecStop(){if(SW.vrec){try{SW.vrec.done=true;if(SW.vrec.cap&&SW.vrec.cap.stop)SW.vrec.cap.stop();}catch(e){}SW.vrec=null;}if(SW.rec){SW.rec.stopped=true;try{if(SW.rec.cap&&SW.rec.cap.stop)SW.rec.cap.stop();}catch(e){}try{SW.rec.sr&&SW.rec.sr.stop();}catch(e){}if(SW.rec.raf)cancelAnimationFrame(SW.rec.raf);SW.rec=null;try{stopMic();}catch(e){}}}
 function renderIdeaLab(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=true;view.hidden=false;window.scrollTo(0,0);SW.ideas=null;SW.mp=null;teardown=()=>{swStopPlay();swRecStop();bkStop();};SW.lib=swData().songs.some(s=>s.setup);swDraw();}
 const SW_CSS=`<style>
@@ -4738,7 +4738,7 @@ function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLo
       if(accSty==="arp")[0,1,2,1,0,1,2,1].forEach((ix,k2)=>ev.push({k:"n",layer:"ch",at:bt+k2*2*s16,midi:c.midis[ix],dur:Math.max(0.12,2*s16*0.9)}));
       else c.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:bt,midi:mm,dur:16*s16*0.9}));}
     if(opt.rec){const lt=ln.t,me=(SW._recL=SW._recL||[]);me.push(lt);const ix=me.length-1;ev.push({k:"f",at:at,fn:()=>{const m=$("#swRecMsg");if(m)m.innerHTML='<div class="swNow">🎤 '+swEsc(lt)+'</div>'+(me[ix+1]?'<div class="swNext">next: '+swEsc(me[ix+1])+'</div>':'');}});}
-    ev.push({k:"f",at:at,fn:()=>{view.querySelectorAll(".sw-line.pl").forEach(x=>x.classList.remove("pl"));const e=view.querySelector('.sw-line[data-s="'+sec.id+'"][data-l="'+li+'"]');if(e){e.classList.add("pl");if(swData().open||SW.vrec)try{e.scrollIntoView({block:"center",behavior:"smooth"});}catch(x){}}}});off+=steps*s16;});});
+    ev.push({k:"f",at:at,fn:()=>{view.querySelectorAll(".sw-line.pl").forEach(x=>x.classList.remove("pl"));const e=view.querySelector('.sw-line[data-s="'+sec.id+'"][data-l="'+li+'"]');if(e){e.classList.add("pl");if(swData().open||SW.vrec||SW.pshow)try{e.scrollIntoView({block:"center",behavior:"smooth"});}catch(x){}}}});off+=steps*s16;});});
   pass();
   if(!any){const b=$("#swPlay");if(b){b.textContent="Write a line first";setTimeout(()=>{if(b.isConnected&&!SW.stopT)b.textContent=swPlayLbl();},1800);}return;}
   /* a loop is laid out several times back to back so the groove never breaks; it restarts seamlessly-ish every ~90 s */
@@ -4832,18 +4832,19 @@ function swLoopKeys(){const D=swData(),song=swSong(),L=D.loop;if(!L)return null;
   return keys;}
 function swRecMark(){const R=SW.vrec;const ctl=$("#swCtl");if(ctl)ctl.classList.toggle("sw-recing",!!R);view.querySelectorAll(".sw-line").forEach(e=>e.classList.toggle("recOn",!!(R&&R.keys&&R.keys.has(e.dataset.s+":"+e.dataset.l))));
   /* while you record, every line you're singing (and the run-up line) keeps its melody open, so you can read the song as you sing */
-  if(!R)return;const song=swSong();view.querySelectorAll(".sw-line").forEach(e=>{if(!swRecShows(e.dataset.s,+e.dataset.l))return;if(!e.classList.contains("on"))e.classList.add("op");
+  if(!R&&!SW.pshow)return;const song=swSong();view.querySelectorAll(".sw-line").forEach(e=>{if(!swRecShows(e.dataset.s,+e.dataset.l))return;if(!e.classList.contains("on"))e.classList.add("op");
     if(!e.querySelector(".sw-rollbox")){const sec=song.sections.find(x=>x.id===e.dataset.s),fe=e.querySelector(".sw-fit");if(sec&&fe){const h=swLineRoll(song,sec,+e.dataset.l);if(h)fe.insertAdjacentHTML("beforebegin",h);}}});}
 /* 📖 All melodies: with a loop set, only the looped lines open (that's what you're practicing); no loop = every line */
 function swOpenHas(sid,li){const k=swLoopKeys();return !k||k.has(sid+":"+li);}
-function swRecShows(sid,li){const R=SW.vrec;return !!(R&&R.show&&R.show.has(sid+":"+li));}
+/* lines kept open while you record them, or while a loop / selected lines play */
+function swRecShows(sid,li){const R=SW.vrec,k=sid+":"+li;return !!((R&&R.show&&R.show.has(k))||(SW.pshow&&SW.pshow.has(k)));}
 function swLoopMark(){const k=swLoopKeys();view.querySelectorAll(".sw-line").forEach(e=>e.classList.toggle("lp",!!(k&&k.has(e.dataset.s+":"+e.dataset.l))));}
 /* no words yet (picked the key and chords first): Play song plays your chords with the groove, so you can hear them before writing */
 function swHasWords(song){return song.sections.some(sec=>swLinesOf(song,sec).some(ln=>ln.t.trim()));}
 function swHasTakes(song){return Object.keys(song.takes||{}).some(t=>+song.takes[t]>0);}
-function swPlayMain(){const song=swSong(),k=swLoopKeys(),hw=swHasWords(song)||swHasTakes(song)||!!(song.guide&&song.guide.on);if(SW.selL&&SW.selL.size&&hw){swPlaySecs(song.sections,{pick:(s2,l2)=>SW.selL.has(s2.id+":"+l2)});return;}if(!hw){if(BK.on)bkStop();else bkStart();const b=$("#swPlay");if(b)b.textContent=swPlayLbl();return;}if(!k){swPlaySecs(song.sections);return;}
+function swPlayMain(){const song=swSong(),k=swLoopKeys(),hw=swHasWords(song)||swHasTakes(song)||!!(song.guide&&song.guide.on);if(SW.selL&&SW.selL.size&&hw){swPlaySecs(song.sections,{pick:(s2,l2)=>SW.selL.has(s2.id+":"+l2)});SW.pshow=new Set(SW.selL);swRecMark();return;}if(!hw){if(BK.on)bkStop();else bkStart();const b=$("#swPlay");if(b)b.textContent=swPlayLbl();return;}if(!k){swPlaySecs(song.sections);return;}
   if(!k.size){const b=$("#swPlay");if(b){b.textContent="Write a line to loop first";setTimeout(()=>{if(b.isConnected&&!SW.stopT)b.textContent=swPlayLbl();},1800);}return;}
-  swPlaySecs(song.sections,{pick:(sec,li)=>k.has(sec.id+":"+li),loop:true});}
+  swPlaySecs(song.sections,{pick:(sec,li)=>k.has(sec.id+":"+li),loop:true});SW.pshow=new Set(k);swRecMark();}
 /* ---- bounce: records exactly what you hear (melody, chords, groove, takes) to a WAV you can send ---- */
 var BNC={rec:false,ctx:null,tap:null,sp:null,mute:null,L:[],R:[],n:0};
 function bncStart(){const a=ac();BNC.ctx=a;BNC.L=[];BNC.R=[];BNC.n=0;BNC.tap=a.createGain();BNC.sp=a.createScriptProcessor(4096,2,2);BNC.mute=a.createGain();BNC.mute.gain.value=0;
