@@ -2178,7 +2178,7 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-  await S.test("REAL TAPS: Majick Sleep — replaces Majick Journey I & II (Trav/Star only), loads all 8 sounds in E (tones locked to E3) with the approved warm pad, the new slow piano floats (plays, rests, plays again), drum and piano fall away in deep sleep, and the end fades slowly", async () => {
+  await S.test("REAL TAPS: Majick Sleep — replaces Majick Journey I & II (Trav/Star only), loads its 5 sounds in E (tones locked to E3) with the approved warm pad — none of the old uploaded drone/air/drum; every sound has its own on/off and volume (fire off and chords down by real taps reach the sound, and stay that way next time); the new slow piano floats (plays, rests, plays again), piano falls away in deep sleep, and the end fades slowly", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }, { id: "g1", name: "Gina", mode: "adult" }])); } });
     const openJ = async (who) => { await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText(who, { exact: true }).first().click(); await pg.waitForTimeout(500);
@@ -2190,20 +2190,32 @@ export async function run() {
     assert(/Majick Sleep/.test(names) && !/Majick Journey/.test(names), "journey list: " + names.replace(/\s+/g, " ").slice(0, 300));
     await pg.locator("#jTypes button").filter({ hasText: /Majick Sleep/ }).first().click(); await pg.waitForTimeout(400);
     await pg.screenshot({ path: "/tmp/aud/sleep-pick.png" });
-    await pg.locator("#jPlay").click(); for (let k = 0; k < 30 && (await pg.evaluate(() => Object.values(MED.sampSt || {}).filter((v) => v === "on").length)) < 8; k++) await pg.waitForTimeout(300);
+    const ctl = await pg.evaluate(() => [...document.querySelectorAll("#jSamps [data-jst]")].map((b) => b.textContent.trim() + ":" + !!document.querySelector('#jSamps [data-jsv="' + b.dataset.jst + '"]')));
+    assert(JSON.stringify(ctl) === JSON.stringify(["☁️ Chords:true", "✨ Sparkle:true", "🎹 Piano:true", "🔥 Fire:true", "🍃 Wind:true"]), "each sound needs a switch and a volume: " + JSON.stringify(ctl));
+    assert(!(await pg.evaluate(() => JSON.stringify(JOURNEYS))).includes("maj-drone") && !(await pg.evaluate(() => JSON.stringify(JOURNEYS))).match(/maj-(air|perc|bell|pluck|pad-e)/), "an old uploaded sound is still used");
+    await pg.locator("#jPlay").click(); for (let k = 0; k < 30 && (await pg.evaluate(() => Object.values(MED.sampSt || {}).filter((v) => v === "on").length)) < 5; k++) await pg.waitForTimeout(300);
     const st = await pg.evaluate(() => ({ st: MED.sampSt, car: MED.jSess && MED.jSess.carrier }));
-    assert(Object.keys(st.st).length === 8 && st.st.lead === "on" && Object.values(st.st).every((v) => v === "on"), "not every sound loaded: " + JSON.stringify(st.st));
+    assert(Object.keys(st.st).length === 5 && st.st.lead === "on" && Object.values(st.st).every((v) => v === "on"), "not every sound loaded: " + JSON.stringify(st.st));
     assert(Math.abs(st.car - 164.81) < 0.01, "tones not locked to E: " + st.car);
     { const pads = await pg.evaluate(() => JOURNEYS.find((j) => j.id === "majsleep").samples.filter((x) => x.key === "pad" || x.key === "sparkle").map((x) => x.url)); assert(pads.length === 2 && pads.every((u) => /maj-pad-warm-e\.mp3$/.test(u)), "Majick Sleep should use the approved warm pad: " + pads.join(",")); }
     assert(await pg.evaluate(() => MED.sampL.lead.fl && MED.sampL.lead.fl.plays === 0), "piano started straight away instead of floating in later");
+    /* while it plays: fire off, chords down to 30% — by real taps */
+    await pg.waitForTimeout(2500); const fire0 = await pg.evaluate(() => MED.sampL.fire.g.gain.value);
+    await pg.locator('#jSamps [data-jst="fire"]').click(); await pg.locator('#jSamps [data-jsv="pad"]').fill("30"); await pg.waitForTimeout(2200);
+    const mix = await pg.evaluate(() => ({ fire: MED.sampL.fire.g.gain.value, padBase: MED.sampL.pad.base / MED.sampL.pad.base0, fireLabel: document.querySelector('#jSamps [data-jss="fire"]').textContent, padLabel: document.querySelector('#jSamps [data-jss="pad"]').textContent }));
+    assert(fire0 > 0.05 && mix.fire < 0.01 && mix.fireLabel === "off", "fire didn't turn off: " + JSON.stringify({ fire0, mix }));
+    assert(Math.abs(mix.padBase - 0.3) < 0.01 && mix.padLabel === "30%", "chords volume didn't change: " + JSON.stringify(mix));
+    await pg.locator('#jSamps [data-jst="fire"]').click(); await pg.waitForTimeout(1500); assert((await pg.evaluate(() => MED.sampL.fire.g.gain.value)) > 0.05, "fire didn't come back on");
+    await pg.locator('#jSamps [data-jst="fire"]').click(); await pg.waitForTimeout(300);
     await pg.evaluate(() => { MED.sampL.lead.fl.next = ac().currentTime + 1; }); await pg.waitForTimeout(2600);
     const f1 = await pg.evaluate(() => ({ p: MED.sampL.lead.fl.plays, gap: MED.sampL.lead.fl.next - ac().currentTime }));
     assert(f1.p === 1 && f1.gap > 110, "piano didn't play then rest: " + JSON.stringify(f1));
     await pg.screenshot({ path: "/tmp/aud/sleep-play.png" });
     /* deep sleep: drum and melody gone, fire and pad still there */
     await pg.evaluate(() => window.__jSkip(25 * 60)); await pg.waitForTimeout(16000);
-    const deep = await pg.evaluate(() => { const v = (k) => MED.sampL[k].g.gain.value / MED.sampL[k].base; return { perc: v("perc"), lead: v("lead"), fire: v("fire"), pad: v("pad") }; });
-    assert(deep.perc < 0.05 && deep.lead < 0.05 && deep.fire > 0.3 && deep.pad > 0.5, "deep sleep mix wrong: " + JSON.stringify(deep));
+    const deep = await pg.evaluate(() => { const v = (k) => MED.sampL[k].g.gain.value / MED.sampL[k].base; return { lead: v("lead"), wind: v("wind"), pad: v("pad"), fireOff: MED.sampL.fire.g.gain.value }; });
+    assert(deep.lead < 0.05 && deep.wind > 0.3 && deep.pad > 0.5 && deep.fireOff < 0.01, "deep sleep mix wrong (or the fire came back on by itself): " + JSON.stringify(deep));
+    const kept = await pg.evaluate(() => sampPrefs("majsleep")); assert(kept.fire && kept.fire.on === false && Math.abs(kept.pad.v - 0.3) < 0.01, "settings not saved for next time: " + JSON.stringify(kept));
     /* the end: a slow fade, no sudden stop */
     await pg.evaluate(() => window.__jSkip(5 * 60 + 5)); await pg.waitForTimeout(1500); const g0 = await pg.evaluate(() => MED.master ? MED.master.gain.value : -1);
     await pg.waitForTimeout(3000); const g1 = await pg.evaluate(() => MED.master ? MED.master.gain.value : -1);
