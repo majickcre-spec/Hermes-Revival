@@ -154,6 +154,63 @@ export function rescueRoutes(app: Express) {
     } catch (e: any) { out.errors.push(String(e && e.message || e)); }
     res.json(out);
   });
+  /* carve: the cleanup frees space but doesn't erase it. Scan the raw bytes of every page (free space too) for leftover
+     overflow chunks of old row versions, rebuild what's there, decompress up to the first gap, and also grep raw bytes. */
+  app.get('/api/rescue/carve', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    const t = String(req.query.t || 'progress'), col = t === 'progress' ? 'data' : 'song';
+    const qs = String(req.query.q || 'merlin,erlins,fly high,fly by,they fly').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+    if (!['progress', 'song_vault'].includes(t)) { res.status(400).send('t must be progress or song_vault'); return; }
+    const out: any = { table: t, q: qs, hits: [], rawHits: [], errors: [], stats: {} };
+    const pglz = (src: Buffer, raw: number) => { const dst = Buffer.alloc(raw); let sp = 0, dp = 0; try { while (sp < src.length && dp < raw) { let ctrl = src[sp++]; for (let c = 0; c < 8 && sp < src.length && dp < raw; c++) { if (ctrl & 1) { let len = (src[sp] & 0x0f) + 3; const off = ((src[sp] & 0xf0) << 4) | src[sp + 1]; sp += 2; if (len === 18) len += src[sp++]; if (off <= 0 || off > dp) return dst.subarray(0, dp); for (let i = 0; i < len && dp < raw; i++) { dst[dp] = dst[dp - off]; dp++; } } else dst[dp++] = src[sp++]; ctrl >>= 1; } } } catch (e) {} return dst.subarray(0, dp); };
+    const lz4 = (src: Buffer, raw: number) => { const dst = Buffer.alloc(raw); let s2 = 0, d = 0; try { while (s2 < src.length && d < raw) { const tok = src[s2++]; let lit = tok >> 4; if (lit === 15) { let b; do { b = src[s2++]; lit += b; } while (b === 255); } src.copy(dst, d, s2, s2 + lit); s2 += lit; d += lit; if (s2 >= src.length) break; const off = src[s2] | (src[s2 + 1] << 8); s2 += 2; let ml = tok & 15; if (ml === 15) { let b; do { b = src[s2++]; ml += b; } while (b === 255); } ml += 4; if (off <= 0 || off > d) break; for (let i = 0; i < ml && d < raw; i++) { dst[d] = dst[d - off]; d++; } } } catch (e) {} return dst.subarray(0, Math.min(d, raw)); };
+    const clean = (b: Buffer) => b.toString('utf8').replace(/[\x00-\x08\x0e-\x1f�]+/g, ' ');
+    try {
+      try { await sql!.unsafe('CREATE EXTENSION IF NOT EXISTS pageinspect'); } catch (e: any) { out.errors.push('pageinspect: ' + e.message); }
+      const tn = String((await sql!.unsafe(`SELECT reltoastrelid::regclass::text AS tn FROM pg_class WHERE oid = '${t}'::regclass`))[0].tn);
+      const attno = Number((await sql!.unsafe(`SELECT attnum FROM pg_attribute WHERE attrelid = '${t}'::regclass AND attname = '${col}'`))[0].attnum);
+      /* 1. pointers to overflow values from every row version */
+      const want = new Map<number, any>(); const n = Number((await sql!.unsafe(`SELECT (pg_relation_size('${t}') / 8192)::int AS n`))[0].n);
+      const pages: { name: string; b: number; buf: Buffer }[] = [];
+      for (let b = 0; b < n; b++) {
+        try { pages.push({ name: t, b, buf: Buffer.from((await sql!.unsafe(`SELECT get_raw_page('${t}', ${b}) AS p`))[0].p) });
+          const rows = await sql!.unsafe(`SELECT lp, t_xmin::text AS xmin, t_xmax::text AS xmax, t_attrs[${attno}] AS v FROM heap_page_item_attrs(get_raw_page('${t}', ${b}), '${t}'::regclass, false)`);
+          for (const r of rows as any[]) { if (!r.v) continue; const v = Buffer.from(r.v); if (v[0] !== 0x01 || v.length < 18) continue; const raw = v.readInt32LE(2), ext = v.readUInt32LE(6), vid = v.readUInt32LE(10); want.set(vid, { raw, es: ext & 0x3fffffff, meth: ext >>> 30, row: b + '/' + r.lp, xmin: r.xmin, xmax: r.xmax }); } }
+        catch (e: any) { out.errors.push('page ' + b + ': ' + e.message); }
+      }
+      /* 2. raw toast pages, every byte, free space included */
+      const tp = Number((await sql!.unsafe(`SELECT (pg_relation_size('${tn}') / 8192)::int AS n`))[0].n);
+      for (let b = 0; b < tp; b++) { try { pages.push({ name: 'toast', b, buf: Buffer.from((await sql!.unsafe(`SELECT get_raw_page('${tn}', ${b}) AS p`))[0].p) }); } catch (e: any) { out.errors.push('toast page ' + b + ': ' + e.message); } }
+      out.stats = { pages: n, toastPages: tp, pointers: want.size };
+      const found = new Map<number, Map<number, Buffer>>(); let cand = 0;
+      for (const pg of pages) { if (pg.name !== 'toast') continue; const B = pg.buf;
+        for (let o = 24; o + 12 <= B.length; o++) { const id = B.readUInt32LE(o); if (!want.has(id) && (o % 8 !== 0 || id < 1000)) continue; const seq = B.readInt32LE(o + 4); if (seq < 0 || seq > 5000) continue;
+          const h = B[o + 8]; let d: Buffer | null = null;
+          if ((h & 3) === 0) { const len = B.readUInt32LE(o + 8) >>> 2; if (len > 4 && len <= 2004 && o + 8 + len <= B.length) d = B.subarray(o + 12, o + 8 + len); }
+          else if (h & 1) { const len = h >> 1; if (len > 1 && o + 8 + len <= B.length) d = B.subarray(o + 9, o + 8 + len); }
+          if (!d) continue; cand++; if (!found.has(id)) found.set(id, new Map()); const m = found.get(id)!; if (!m.has(seq)) m.set(seq, Buffer.from(d)); } }
+      out.stats.chunkCandidates = cand; out.stats.valuesWithChunks = found.size;
+      /* 3. rebuild each value up to its first missing chunk, decompress, search */
+      const seen = new Set<string>(); const vals: any[] = [];
+      for (const [vid, info] of want) { const m = found.get(vid); if (!m) continue; const parts: Buffer[] = []; let k = 0; while (m.has(k)) parts.push(m.get(k)!), k++;
+        const all = Buffer.concat(parts); const total = [...m.keys()].length; let data: Buffer;
+        if (info.es < info.raw - 4 && all.length >= 4) { const rs = all.readUInt32LE(0) & 0x3fffffff; data = (info.meth === 1 ? lz4 : pglz)(all.subarray(4), Math.min(rs || info.raw, 4e7)); } else data = all;
+        vals.push({ vid, row: info.row, current: info.xmax === '0', chunks: total, contiguous: k, bytes: data.length, expect: info.raw });
+        const txt = clean(data), low = txt.toLowerCase();
+        for (const q of qs) { let i = low.indexOf(q); while (i >= 0) { const w = txt.slice(Math.max(0, i - 3000), i + 12000); const sk = vid + ':' + Math.round(i / 6000); if (!seen.has(sk)) { seen.add(sk); out.hits.push({ vid, row: info.row, xmin: info.xmin, current: info.xmax === '0', q, text: w }); } i = low.indexOf(q, i + 12000); } } }
+      /* orphans: chunks whose row pointer is gone too: rebuild from seq 0 and decompress if it looks compressed */
+      for (const [vid, m] of found) { if (want.has(vid) || !m.has(0)) continue; const parts: Buffer[] = []; let k = 0; while (m.has(k)) parts.push(m.get(k)!), k++;
+        const all = Buffer.concat(parts); if (all.length < 8) continue; const hd = all.readUInt32LE(0), rs = hd & 0x3fffffff, meth = hd >>> 30; let data: Buffer = all;
+        if (rs > all.length && rs < 4e7 && meth <= 1) { const d2 = (meth === 1 ? lz4 : pglz)(all.subarray(4), rs); if (d2.length > 64) data = d2; }
+        vals.push({ vid, row: 'orphan', chunks: m.size, contiguous: k, bytes: data.length });
+        const txt = clean(data), low = txt.toLowerCase();
+        for (const q of qs) { let i = low.indexOf(q); while (i >= 0) { const w = txt.slice(Math.max(0, i - 3000), i + 12000); const sk = vid + ':' + Math.round(i / 6000); if (!seen.has(sk)) { seen.add(sk); out.hits.push({ vid, row: 'orphan', current: false, q, text: w }); } i = low.indexOf(q, i + 12000); } } }
+      out.values = vals;
+      /* 4. raw grep of every page's bytes (catches uncompressed leftovers and literal runs) */
+      for (const pg of pages) { const low = pg.buf.toString('latin1').toLowerCase(); for (const q of qs) { let i = low.indexOf(q); while (i >= 0) { if (out.rawHits.length < 40) out.rawHits.push({ where: pg.name + ' page ' + pg.b + ' @' + i, q, text: clean(pg.buf.subarray(Math.max(0, i - 600), i + 1200)) }); i = low.indexOf(q, i + 1); } } }
+    } catch (e: any) { out.errors.push(String(e && e.message || e)); }
+    res.json(out);
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
