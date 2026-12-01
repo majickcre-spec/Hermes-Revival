@@ -554,6 +554,24 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Two players on one phone: after switching from Trav to Star, Lyric Lab shows Star's own songs (not Trav's), editing saves only to Star's list, and Trav's list is untouched", async () => {
+    const ctx = await fresh(); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    const trav = song("a1", "Hearing your Voice", ["I keep on hearing your voice", "in the quiet of the night"]), star = song("b1", "Merlins Fly", ["The Merlins fly high", "over the hills tonight"]);
+    await pg.addInitScript(([t, st]) => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }, { id: "s1", name: "Star" }])); localStorage.setItem("majick-active", JSON.stringify("t1"));
+      localStorage.setItem("music-t1-set:mjk-sw", JSON.stringify({ v: 2, songs: [t], cur: t.id })); localStorage.setItem("music-s1-set:mjk-sw", JSON.stringify({ v: 2, songs: [st], cur: st.id })); }, [trav, star]);
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(500); await pg.locator(".pcard", { hasText: "Trav" }).click(); await pg.waitForTimeout(400);
+    const openLL = async () => { const q = pg.locator("#homeSearch"); await q.click(); await q.fill(""); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(600); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800); };
+    const seen = () => pg.evaluate(() => (document.getElementById("view").textContent.match(/Hearing your Voice|Merlins Fly/g) || []).filter((v, i, a) => a.indexOf(v) === i));
+    await openLL(); if (!(await pg.evaluate(() => SW.lib))) { await pg.locator("#eBack").click(); await pg.waitForTimeout(300); } const t1 = await seen();
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(400); await pg.locator("#switchProfile").click(); await pg.waitForTimeout(400); await pg.locator(".pcard", { hasText: "Star" }).click(); await pg.waitForTimeout(400);
+    await openLL(); const s1 = await seen(); await pg.getByText("Merlins Fly").first().click(); await pg.waitForTimeout(600);
+    const ta = pg.locator('.sw-line[data-l="0"] .sw-t'); await ta.click(); await pg.keyboard.press("End"); await pg.keyboard.type(" now"); await pg.waitForTimeout(900);
+    const keys = await pg.evaluate(() => ({ t: JSON.parse(localStorage.getItem("music-t1-set:mjk-sw")).songs.map((x) => x.title), s: JSON.parse(localStorage.getItem("music-s1-set:mjk-sw")).songs.map((x) => x.title + ":" + x.sections[0].lines[0].t) }));
+    assert(JSON.stringify(t1) === '["Hearing your Voice"]' && JSON.stringify(s1) === '["Merlins Fly"]', "wrong songs after switching players " + JSON.stringify({ t1, s1 }));
+    assert(JSON.stringify(keys.t) === '["Hearing your Voice"]' && keys.s.length === 1 && /Merlins Fly:The Merlins fly high now/.test(keys.s[0]), "saved to the wrong player " + JSON.stringify(keys));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
