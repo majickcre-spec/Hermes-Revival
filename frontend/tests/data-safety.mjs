@@ -442,6 +442,25 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("← inside a song: the first tap only shows 'Tap ← again for the main menu' and stays in the song (also a swipe/browser back); a second tap goes to the main menu, not the song list", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high"], { bpm: 90, prog: { Verse: 1 } }), song("a2", "Other", ["x"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(600);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800);
+    if (await pg.evaluate(() => SW.lib)) { await pg.getByText("Merlins").first().click(); await pg.waitForTimeout(700); }
+    const st = () => pg.evaluate(() => ({ song: !!document.getElementById("swTitle") && !SW.lib, home: !document.getElementById("home").hidden, lib: !!SW.lib, tip: (document.querySelector("#swBackTip.on") || {}).textContent || "" }));
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(300); const a1 = await st();
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(500); const a2 = await st();
+    /* swipe back: open the song again, browser back twice */
+    await q.fill(""); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(700);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800);
+    if (await pg.evaluate(() => SW.lib)) { await pg.getByText("Merlins").first().click(); await pg.waitForTimeout(700); }
+    await pg.goBack(); await pg.waitForTimeout(400); const b1 = await st(); await pg.goBack(); await pg.waitForTimeout(600); const b2 = await st();
+    assert(a1.song && !a1.home && /Tap ← again/.test(a1.tip), "first ← left the song " + JSON.stringify(a1));
+    assert(a2.home && !a2.lib, "second ← didn't go to the main menu " + JSON.stringify(a2));
+    assert(b1.song && !b1.home && b2.home, "swipe back " + JSON.stringify({ b1, b2 }));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
