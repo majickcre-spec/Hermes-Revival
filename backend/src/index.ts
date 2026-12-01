@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { registerRoutes } from './routes.js';
+import { rescueRoutes } from './rescue.js';
 import { initAccounts } from './accounts.js';
 import { initSessions } from './sessions.js';
 import { initUsage } from './usage.js';
@@ -29,6 +30,7 @@ app.use((req, res, next) => {
 
 // Routes
 registerRoutes(app);
+rescueRoutes(app);
 
 // 404 handler
 app.use((req, res) => {

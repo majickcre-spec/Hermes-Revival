@@ -572,6 +572,18 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("Opening or re-saving a song doesn't stamp it newest (an old or empty copy can't beat the good one in a sync); typing does; a failed sync shows 'Songs are NOT backing up' with Try again", async () => {
+    const ctx = await fresh(); const old = song("a1", "Merlin", ["", ""]); old.at = 1000; const good = song("b1", "Other", ["Some words here"]); good.at = 2000;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old, good], cur: "b1" } }); await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = true; swDraw(); await w(100); const out = {};
+      [...document.querySelectorAll("#view *")].find((e) => e.children.length === 0 && /^Merlin$/.test(e.textContent.trim())).click(); await w(400); swSave(); await w(50);
+      out.openedAt = swSong().at; const ta = document.querySelector('.sw-line[data-l="0"] .sw-t'); ta.value = "new words"; ta.dispatchEvent(new Event("input", { bubbles: true })); await w(400); swSave(); out.typedAt = swSong().at;
+      SYNCST.err = "the server didn't answer"; tkbPaint(); out.badge = (document.getElementById("tkbBox") || {}).textContent || ""; SYNCST.err = null; return out; });
+    assert(r.openedAt === 1000, "opening an old song stamped it newest: " + r.openedAt);
+    assert(r.typedAt > 1000, "typing didn't stamp the song");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);

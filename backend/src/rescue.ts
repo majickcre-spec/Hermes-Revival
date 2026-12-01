@@ -1,0 +1,38 @@
+/**
+ * Read-only rescue view for finding lost songs. Off unless RESCUE_KEY is set in the backend's variables,
+ * and every call must send that key (header x-rescue-key or ?key=). Nothing here changes or deletes data.
+ */
+import type { Express, Request, Response } from 'express';
+import postgres from 'postgres';
+import { accountsMode, findSongs } from './accounts.js';
+import { vaultFind, versionsFind } from './takes.js';
+const DATABASE_URL = process.env.DATABASE_URL;
+const sql = DATABASE_URL ? postgres(DATABASE_URL, { max: 2, onnotice: () => {} }) : null;
+const ok = (req: Request) => { const k = process.env.RESCUE_KEY || ''; const got = String(req.headers['x-rescue-key'] || req.query.key || ''); return k.length >= 8 && got === k; };
+const jp = (v: any) => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } };
+const lines = (sg: any) => (sg && sg.sections || []).reduce((n: number, x: any) => n + ((x && x.lines) || []).filter((l: any) => l && typeof l.t === 'string' && l.t.trim()).length, 0);
+export function rescueRoutes(app: Express) {
+  app.get('/api/rescue/overview', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
+    try {
+      const out: any = { mode: accountsMode(), now: new Date().toISOString(), accounts: [] };
+      if (!sql) { res.json(out); return; }
+      const accs = await sql`SELECT a.username, a.created_at, p.updated_at, length(p.data::text) AS bytes, p.data FROM accounts a LEFT JOIN progress p ON p.account_id = a.id ORDER BY p.updated_at DESC NULLS LAST`;
+      for (const r of accs as any[]) {
+        const d = r.data || {}, players = jp(d['majick-profiles']) || [], lists: any[] = [];
+        for (const k of Object.keys(d)) {
+          if (!/mjk-sw$/.test(k)) continue; const v = jp(d[k]); if (!v || !Array.isArray(v.songs)) continue;
+          lists.push({ key: k, deleted: Object.keys(v.del || {}).length, songs: v.songs.map((s: any) => ({ id: s.id, title: s.title || '', lines: lines(s), at: s.at ? new Date(Number(s.at)).toISOString() : null })) });
+        }
+        out.accounts.push({ username: r.username, created: r.created_at, lastSave: r.updated_at, bytes: Number(r.bytes || 0), active: jp(d['majick-active']), players: players.map((p: any) => ({ id: p.id, name: p.name })), lists });
+      }
+      try { out.vault = Number((await sql`SELECT count(*)::int AS n FROM song_vault`)[0].n); out.history = Number((await sql`SELECT count(*)::int AS n FROM song_versions`)[0].n); } catch (e: any) { out.vaultErr = String(e && e.message); }
+      res.json(out);
+    } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
+  });
+  app.get('/api/rescue/find', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
+    try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
+    catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
+  });
+}

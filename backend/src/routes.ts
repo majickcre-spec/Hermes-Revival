@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Express, Request, Response } from 'express';
 import { storage } from './storage.js';
 import { initTakes, listTakes, getTake, putTake, vaultSongs, vaultFind, TAKE_MAX } from './takes.js';
+import { versionsFind } from './takes.js';
 import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
@@ -162,7 +163,12 @@ export function registerRoutes(app: Express) {
   app.get('/api/admin/find-song', async (req: Request, res: Response) => {
     const acc = requireAuth(req, res); if (!acc) return;
     if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
-    try { const q = String(req.query.q || ''), a = await findSongs(q), b = await vaultFind(q), seen = new Set(a.map((x: any) => x.username + '|' + (x.song && x.song.id))); res.json({ hits: a.concat(b.filter((x: any) => !seen.has(x.username + '|' + (x.song && x.song.id)))) }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
+    try { const q = String(req.query.q || ''), a = await findSongs(q), b = await vaultFind(q), c = await versionsFind(q, null), seen = new Set(a.map((x: any) => x.username + '|' + (x.song && x.song.id))); res.json({ hits: a.concat(b.filter((x: any) => !seen.has(x.username + '|' + (x.song && x.song.id)))), history: c }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
+  });
+  /* anyone signed in: every saved version of their own songs (song history) */
+  app.get('/api/songs/history', async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    try { res.json({ history: await versionsFind(String(req.query.q || ''), acc) }); } catch (e: any) { res.status(500).json({ error: 'Search failed.' }); }
   });
   app.get('/api/admin/me', async (req: Request, res: Response) => {
     const acc = requireAuth(req, res); if (!acc) return; res.json({ admin: await isAdmin(acc) });
