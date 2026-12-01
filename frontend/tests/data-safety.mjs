@@ -519,6 +519,27 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Range, automatically: no range → asked once under the title (Skip = never again); with a range, an old song that sits badly shows 'Only N% … Fit it' (Not now hides it for that song); a new song's first melody lands in your octave by itself", async () => {
+    const ctx = await fresh(); const old = song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud"], { bpm: 90, prog: { Verse: 1 } });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old], cur: "a1" } }); await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
+      const ban = () => (document.getElementById("swFitBan") || {}).textContent || "";
+      out.ask = ban(); document.querySelector('[data-fitb="skip"]').click(); await w(100); out.afterSkip = ban(); swDraw(); await w(50); out.stillGone = ban();
+      save(mk("voice", "range"), { lo: 41, hi: 54, type: "Bass" }); swDraw(); await w(100); out.warn = ban();
+      document.querySelector('[data-fitb="fit"]').click(); await w(200); out.panelOpen = !!(document.getElementById("swFitV") || {}).open && !!document.querySelector('[data-fitv="oct"],[data-fitv="key"]');
+      document.querySelector('[data-fitb="hush"]').click(); await w(100); out.hushed = ban();
+      /* a brand-new song */
+      document.getElementById("swLibBtn").click(); await w(200); document.getElementById("swLibNew").click(); await w(200);
+      const ns = swSong(); ns.setup = true; ns.sections = [{ id: "n1", tag: "Verse", same: null, lines: [{ t: "Here comes the morning light" }, { t: "and I am ready now" }] }]; ns.prog = { Verse: 1 }; ns.mel.Verse = swCand(ns, "Verse", 0); swSave(); swDraw(); await w(100);
+      const m = swLineNotes(swSong(), "Verse", 0, "Here comes the morning light").map((n) => n.midi); out.newSong = { vs: swSong().vshift, lo: Math.min(...m), hi: Math.max(...m), auto: swSong().autoFit, ban: ban() }; return out; });
+    assert(/Find my range/.test(r.ask) && !r.afterSkip && !r.stillGone, "one-time ask " + JSON.stringify(r));
+    assert(/Only \d+%/.test(r.warn) && /Fit it/.test(r.warn), "out-of-range note " + JSON.stringify(r));
+    assert(r.panelOpen, "Fit it should open the Fit to my voice choices");
+    assert(!r.hushed, "Not now should hide it for this song");
+    assert(r.newSong.vs < 0 && r.newSong.vs % 12 === 0 && r.newSong.hi <= 60 && r.newSong.auto === undefined, "new song not placed in your octave " + JSON.stringify(r.newSong));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
