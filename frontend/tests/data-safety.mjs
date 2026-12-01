@@ -479,6 +479,25 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("While recording, the controls shrink to Stop + the now-singing line, and every line being recorded (and the run-up line on Record line) keeps its melody open; after the take everything comes back", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go", "into the night"], { bpm: 160, prog: { Verse: 1 } })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(600);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800);
+    if (await pg.evaluate(() => SW.lib)) { await pg.getByText("Merlins").first().click(); await pg.waitForTimeout(700); }
+    await pg.evaluate(async () => { const s = swSong(); s.mel.Verse = swCand(s, "Verse", 0); swSave(); swDraw(); unlockAudio(); const a = ac(); await a.resume(); const o = a.createOscillator(), d = a.createMediaStreamDestination(); o.connect(d); o.start(); micStream = d.stream; window.ensureMic = () => Promise.resolve(true); });
+    const look = () => pg.evaluate(() => ({ rec: !!SW.vrec, strip: document.getElementById("swCtl").classList.contains("sw-recing"), hearHidden: getComputedStyle(document.querySelector(".sw-hear")).display === "none", stop: getComputedStyle(document.getElementById("swRecB")).display !== "none",
+      rolls: [...document.querySelectorAll(".sw-line")].map((e) => !!e.querySelector(".sw-rollbox") && getComputedStyle(e.querySelector(".sw-fit")).display !== "none") }));
+    await pg.locator("#swRecB").click(); await pg.waitForTimeout(1500); const during = await look();
+    await pg.locator("#swRecB").click(); await pg.waitForTimeout(1200); const after = await look();
+    await pg.locator('.sw-line[data-l="2"] .sw-t').click(); await pg.waitForTimeout(200); await pg.locator('.sw-line[data-l="2"] [data-a="redo"]').click(); await pg.waitForTimeout(900); const line = await look();
+    await pg.evaluate(() => SW.vrec && SW.vrec.finish(true)); await pg.waitForTimeout(800);
+    assert(during.rec && during.strip && during.hearHidden && during.stop && during.rolls.every(Boolean), "during a take " + JSON.stringify(during));
+    assert(!after.rec && !after.strip && !after.hearHidden, "after the take " + JSON.stringify(after));
+    assert(line.rec && line.rolls[1] && line.rolls[2] && !line.rolls[3], "Record line: run-up + line " + JSON.stringify(line));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
