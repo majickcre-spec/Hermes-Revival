@@ -43,7 +43,7 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
   const li = Math.max(0, Math.min(lines.length, Math.floor(+(b.li ?? lines.length) || 0)));
   const syl = Math.max(3, Math.min(16, Math.round(+(b.syl ?? 8) || 8)));
   const rhyme = clip(b.rhyme, 30).replace(/[^A-Za-z']/g, '');
-  const sheet = lines.map((t, i) => `${i + 1}. ${i === li ? '>>> (write this line)' + (t.trim() ? ` [draft: ${t}]` : '') : (t || '(empty)')}`).join('\n') || `1. >>> (write this line)`;
+  const sheet = lines.map((t, i) => `${i + 1}. ${i === li ? '>>> (write this line)' + (b.mode === 'fit' && t.trim() ? ` [now: ${t}]` : '') : (t || '(empty)')}`).join('\n') || `1. >>> (write this line)`;
   const about = clip(b.sectionAbout, 160).trim(), theme = clip(b.theme, 120).trim();
   const story = [theme ? `The song is about: ${theme}.` : '', about ? `This ${clip(b.section, 20) || 'section'} is about: ${about}. Stay inside that story.` : ''].filter(Boolean).join(' ');
   /* the writer picks how this part sounds; conversational means really how people talk, not "lyric-y" */
@@ -82,7 +82,7 @@ const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an
     `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}". Section: ${clip(b.section, 20) || 'Verse'}. ${story}`,
     `Lyrics so far:\n${sheet}`,
     `Write 6 different options for line ${li + 1}. Rules:`,
-    clip(b.current, 140).trim() ? `- The writer already started this line: "${clip(b.current, 140).trim()}". Build on their words and idea \u2014 keep their key words \u2014 and finish or improve it, don't replace it with something unrelated.` : '',
+    `- These are fresh ideas for this spot: ignore whatever is written on this line now; go from the song idea, what this section is about, and the other lines.`,
     SENSE,
     `- About ${syl} syllables each (${Math.max(2, syl - 1)}–${syl + 1}).`,
     rhyme ? `- End on a word that rhymes with "${rhyme}" (perfect rhyme preferred, a close slant rhyme is ok). Don't end on "${rhyme}" itself.` : `- No rhyme needed; end on a strong, singable word.`,
