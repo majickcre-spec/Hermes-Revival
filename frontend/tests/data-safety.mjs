@@ -774,7 +774,12 @@ export async function run() {
       const fb = fm.querySelector("[data-fitai]"); out.btn = !!fb; if (fb) fb.click(); await w(1500);
       out.vers = [...fm.querySelectorAll(".sw-fitai .sw-pfv span")].map((e) => e.textContent); out.grids = fm.querySelectorAll(".sw-fitai .sw-bg").length; out.same = swSong().sections[0].lines[0].t === out.before;
       const u = fm.querySelector('[data-fu="0"]'); if (u) u.click(); await w(200); out.used = swSong().sections[0].lines[0].t; out.line2 = swSong().sections[0].lines[1].t;
-      const ub = document.querySelector("#swUndo button"); if (ub) ub.click(); await w(100); out.undone = swSong().sections[0].lines[0].t; return out; });
+      const ub = document.querySelector("#swUndo button"); if (ub) ub.click(); await w(100); out.undone = swSong().sections[0].lines[0].t;
+      /* the same rewrite, right next to ✨ Write line ideas: uses the words already on the line */
+      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(80); document.querySelector('.sw-line[data-l="0"] [data-a="ideas"]').click(); await w(400);
+      const fw = document.querySelector('.sw-line[data-l="0"] [data-fitw]'); out.topBtn = !!fw; window.__sent0 = null; if (fw) fw.click(); await w(1500);
+      out.topVers = [...document.querySelectorAll('.sw-line[data-l="0"] .sw-fitw .sw-pfv span')].length; out.emptyBtn = !!document.querySelector('.sw-line[data-l="1"] [data-fitw]'); return out; });
+    assert(r.topBtn && r.topVers >= 1 && sent && sent.mode === "fit" && sent.current === "Today a great day to give thanks", "Fit my words button " + JSON.stringify({ r, sent }));
     assert(r.labels === "1&2&3&4&" && r.placed >= 6, "no beat map " + JSON.stringify(r));
     assert(r.btn && sent && sent.mode === "fit" && sent.current === "Today a great day to give thanks" && /DUM/.test(sent.pattern) && sent.syl > 0, "fit request missing the line or rhythm " + JSON.stringify(sent));
     assert(r.vers.length === 3 && r.grids === 3 && r.same, "versions not shown with beat maps, or lyrics changed early " + JSON.stringify(r));
