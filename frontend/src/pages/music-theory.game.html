@@ -4181,7 +4181,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
     <div class="rrow2"><span class="rlab">Recording</span><span class="rchips tight"><button class="rchip sm${D.recClick!==false?" sel":""}" id="swRecClk">🥁 Click while I sing</button></span></div>
     <div class="sw-sub" id="swRecMsg" data-nocz style="text-align:center;margin:2px 0 4px">${swRecNoteHTML()}</div>
     <div class="sw-mix" data-nocz>${[["mel","🎵 Melody"],["ch","🎹 Chords"],["vox","🎤 My voice"],["clk","🥁 Groove"]].map(x=>{const v=Math.round((+swMix()[x[0]]||0)*100);return '<label><span>'+x[1]+'</span><input type="range" min="0" max="100" value="'+v+'" data-mix="'+x[0]+'"><b>'+(v?v+"%":"off")+'</b></label>';}).join("")}</div>
-    <div class="rrow2" data-nocz style="justify-content:center;margin-top:6px"><span class="rlab">Play with</span><span class="rchips tight">${[["off","Melody only"],["block","Chords"],["band","🥁 Backing"]].map(v=>{const cur=D.acc||"block",on=v[0]==="block"?(cur==="block"||cur==="arp"):cur===v[0];return '<button class="rchip sm'+(on?" sel":"")+'" data-acc="'+(v[0]==="block"&&cur==="arp"?"arp":v[0])+'">'+v[1]+'</button>';}).join("")}</span></div>
+    
     <div data-nocz style="text-align:center;margin:4px 0 2px"><button class="rchip sm" id="swBounce">${SW._bnc?"■ Stop bounce":swBncLbl()}</button></div>
     <details id="swSet" style="margin-top:8px"${setOpen?" open":""}><summary style="cursor:pointer;list-style:none;padding:8px 2px;font:800 .85rem system-ui;color:var(--muted)">⚙️ Settings</summary>
       <div class="rrow2"><span class="rlab">Songs</span><span class="rchips tight">${D.songs.map(s=>'<button class="rchip sm'+(s.id===song.id?" sel":"")+'" data-song="'+s.id+'">'+swEsc(s.title||"Untitled")+'</button>').join("")}<button class="rchip sm" id="swNew">+ New song</button></span></div>
@@ -4191,7 +4191,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
       <div class="rrow2"><span class="rlab">Melody sound</span><span class="rchips tight">${[["piano","Grand piano"],["keys","Electric keys"],["voice","Voice (ooh)"]].map(v=>'<button class="rchip sm'+((D.voice||"piano")===v[0]?" sel":"")+'" data-voice="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Your voice plays</span><span class="rchips tight">${[["studio","🎚 Studio"],["nat","Natural"],["warm","🕯️ Warm"],["space","✨ Space · echo"]].map(v=>'<button class="rchip sm'+((D.vfx||"studio")===v[0]?" sel":"")+'" data-vfx="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Key</span><span class="rchips tight" style="flex-wrap:wrap">${['<button class="rchip sm'+(!swKey(song).minor?" sel":"")+'" data-bkm="0">Major</button>','<button class="rchip sm'+(swKey(song).minor?" sel":"")+'" data-bkm="1">Minor</button>'].join("")}${SW_SHARPN.map((nm,i)=>'<button class="rchip sm'+(swKey(song).root===i?" sel":"")+'" data-kr="'+i+'">'+nm+'</button>').join("")}<button class="rchip sm${swKey(song).minor?"":" sel"}" data-kq="0">Major</button><button class="rchip sm${swKey(song).minor?" sel":""}" data-kq="1">Minor</button></span></div>
-      <div class="rrow2"><span class="rlab">Chords play as</span><span class="rchips tight">${[["off","Off"],["block","Block chords"],["arp","Arpeggio"]].map(v=>'<button class="rchip sm'+((D.acc||"block")===v[0]?" sel":"")+'" data-acc="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
+      <div class="rrow2"><span class="rlab">Chords play as</span><span class="rchips tight">${[["off","Off"],["block","Block chords"],["arp","Arpeggio"]].map(v=>'<button class="rchip sm'+(swAccSty()===v[0]?" sel":"")+'" data-acc="'+v[0]+'">'+v[1]+'</button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Chords by feel</span><span class="rchips tight" style="flex-wrap:wrap">${SW_FEELS.map((F,i)=>'<button class="rchip sm'+(swFeelSel(song)===i?" sel":"")+'" data-feel="'+i+'">'+F.l+'<small style="display:block;opacity:.8;font-weight:700">'+swFeelDesc(song,F)+'</small></button>').join("")}</span></div>
       <div class="rrow2"><span class="rlab">Syllable counts</span><span class="rchips tight"><button class="rchip sm${D.syl?" sel":""}" id="swSyl">${D.syl?"On":"Off"}</button></span></div>
       <div class="actions"><button class="btn ghost" id="swCopy">Copy lyrics</button><button class="btn ghost" id="swFind2">\ud83d\udd0e Find my songs</button><button class="btn ghost" id="swDelSong">Delete this song</button></div>
@@ -4725,13 +4725,15 @@ function swRun(ev,onEnd){ev=swVoxJoin(swVoxPick(ev));const a=ac(),t0=a.currentTi
       else if(e.k==="v"){const vb=(SW.voxBuf||{})[e.key];if(vb){const sN=a.createBufferSource();sN.buffer=vb.buf;const gN=a.createGain();sN.connect(gN);gN.connect(swVoxIn());const PR=Math.min(e.prv?0.015:0.06,Math.max(0,e.off)),TL=e.nxt?0.015:0.3,st=Math.max(T-PR,a.currentTime+0.01),sk=st-(T-PR),len=Math.max(0.05,e.dur+PR+TL-sk),g=vb.g;
           const FI=Math.min(PR>0.02?0.03:0.015,len/4),FO=e.nxt?0.015:0.12;gN.gain.setValueAtTime(0,st);gN.gain.linearRampToValueAtTime(g,st+FI);gN.gain.setValueAtTime(g,Math.max(st+FI,st+len-FO));gN.gain.linearRampToValueAtTime(0,st+len);sN.start(st,Math.max(0,e.off-PR+sk),len);(SW.voxSrc=SW.voxSrc||[]).push(sN);}}else if(e.k==="f")SW.tm.push(setTimeout(e.fn,Math.max(0,(T-now)*1000)));}
     if(i<ev.length)SW.tm.push(setTimeout(tick,60));};tick();SW.stopT=setTimeout(()=>{SW.stopT=null;swStopPlay();onEnd&&onEnd();},(end+0.5)*1000);}
-function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLoudFix();unlockAudio();if(opt.full4)SW.full4=true;const D=swData(),song=swSong(),steps=swSteps(),s16=swS16(),bar=16*s16,band=D.acc==="band",MX=swMixHeard(),MXR=swMix(),recC=opt.rec?swRecPass(song,secs,opt.pick):[],ru=(opt.rec&&opt.runUp&&swLinesOf(song,opt.runUp.sec)[opt.runUp.li]&&(swLinesOf(song,opt.runUp.sec)[opt.runUp.li].t.trim()||swTakeFor(song,swTT(song,opt.runUp.sec),opt.runUp.li)))?opt.runUp:null,recMode=ru?"runup":(opt.rec&&recC.length)?"chords":"count",lead=ru?steps*s16:((MX.clk>0.001||band||opt.rec)&&!opt.noLead)?bar*(opt.rec?(recMode==="chords"?recC.length:2):1):0;if(opt.rec)SW._recL=[];SW.lastLines=[];let off=lead,any=false;const ev=[],seq=lead?new Array(Math.max(1,Math.round(lead/bar))).fill(null):[],pick=opt.pick;
+/* chords: Off / Block / Arpeggio, always on the Melody sound you picked; the old "Backing" choice plays as block chords (drums come from Hear → Groove) */
+function swAccSty(){const a=swData().acc||"block";return a==="band"?"block":a;}
+function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLoudFix();unlockAudio();if(opt.full4)SW.full4=true;const D=swData(),song=swSong(),steps=swSteps(),s16=swS16(),bar=16*s16,band=false,MX=swMixHeard(),MXR=swMix(),recC=opt.rec?swRecPass(song,secs,opt.pick):[],ru=(opt.rec&&opt.runUp&&swLinesOf(song,opt.runUp.sec)[opt.runUp.li]&&(swLinesOf(song,opt.runUp.sec)[opt.runUp.li].t.trim()||swTakeFor(song,swTT(song,opt.runUp.sec),opt.runUp.li)))?opt.runUp:null,recMode=ru?"runup":(opt.rec&&recC.length)?"chords":"count",lead=ru?steps*s16:((MX.clk>0.001||band||opt.rec)&&!opt.noLead)?bar*(opt.rec?(recMode==="chords"?recC.length:2):1):0;if(opt.rec)SW._recL=[];SW.lastLines=[];let off=lead,any=false;const ev=[],seq=lead?new Array(Math.max(1,Math.round(lead/bar))).fill(null):[],pick=opt.pick;
   const pass=()=>secs.forEach(sec=>{const ls=swLinesOf(song,sec);/* no melody picked yet still plays the chords, click, groove and lyric timing (and records every line) — just no melody notes */const gOn=!!(song.guide&&song.guide.on);ls.forEach((ln,li)=>{if(pick&&!pick(sec,li))return;if(!ln.t.trim()&&!pick&&!gOn&&!swTakeFor(song,swTT(song,sec),li))return;any=true;const at=off;
     swLineNotes(song,sec.tag,li,ln.t).forEach(n=>ev.push({k:"n",layer:"mel",at:at+n.step*s16,midi:n.midi,dur:Math.max(0.12,n.len*s16*0.92)}));
     if(SW.lastLines.length<512)SW.lastLines.push({sec:sec.id,li:li,at:at});
     {const nbb=D.bars||1;for(let b=0;b<nbb;b++){const c=swChord(song,sec.tag,li*nbb+b,1);if(!c)continue;const nx=swChord(song,sec.tag,li*nbb+b+1,1);ev.push({k:"f",at:at+b*16*s16,fn:()=>swNowChord(c,nx)});}}
     if(!opt.noVox&&MXR.vox>0.001){const ti=swTakeFor(song,swTT(song,sec),li);if(ti){const tm=swTakeMeta(song,swTT(song,sec),ti),tt0=swTT(song,sec),alts=swLineTakes(song,tt0,li).filter(i=>i!==ti&&!(SW.voxBad&&SW.voxBad[swTakeKey(song,tt0,i)])).reverse().map(i=>{const m2=swTakeMeta(song,tt0,i);return {key:swTakeKey(song,tt0,i),off:m2.at[li],prv:m2.at[li-1]!=null,nxt:m2.at[li+1]!=null};});ev.push({k:"v",at:at,sid:sec.id,li:li,key:swTakeKey(song,tt0,ti),off:tm.at[li],dur:steps*s16,prv:tm.at[li-1]!=null,nxt:tm.at[li+1]!=null,alts:alts});}}
-    const nb=D.bars||1,accSty=D.acc||"block";
+    const nb=D.bars||1,accSty=swAccSty();
     if(band)for(let b=0;b<nb;b++)seq.push(swChord(song,sec.tag,li*nb+b,1));
     else if(accSty!=="off")for(let b=0;b<nb;b++){const c=swChord(song,sec.tag,li*nb+b,1);if(!c)continue;const bt=at+b*16*s16;
       if(accSty==="arp")[0,1,2,1,0,1,2,1].forEach((ix,k2)=>ev.push({k:"n",layer:"ch",at:bt+k2*2*s16,midi:c.midis[ix],dur:Math.max(0.12,2*s16*0.9)}));
@@ -4749,7 +4751,7 @@ function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLo
     /* RUN-UP: the line before plays with its take, melody and chords; your line records right after */
     const say=(h)=>()=>{const m=$("#swRecMsg");if(m)m.innerHTML=h;};const rs=ru.sec,rl=ru.li,rt=swLinesOf(song,rs)[rl].t,nb=D.bars||1;
     swLineNotes(song,rs.tag,rl,rt).forEach(n=>ev.push({k:"n",layer:"mel",at:n.step*s16,midi:n.midi,dur:Math.max(0.12,n.len*s16*0.92)}));
-    for(let b=0;b<nb;b++){const c=swChord(song,rs.tag,rl*nb+b,1);if(!c)continue;if(band)seq[b]=c;else if((D.acc||"block")!=="off")c.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*16*s16,midi:mm,dur:16*s16*0.9}));ev.push({k:"f",at:b*16*s16,fn:()=>swNowChord(c,null)});}
+    for(let b=0;b<nb;b++){const c=swChord(song,rs.tag,rl*nb+b,1);if(!c)continue;if(band)seq[b]=c;else if(swAccSty()!=="off")c.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*16*s16,midi:mm,dur:16*s16*0.9}));ev.push({k:"f",at:b*16*s16,fn:()=>swNowChord(c,null)});}
     if(MXR.vox>0.001){const ti=swTakeFor(song,swTT(song,rs),rl);if(ti){const tm=swTakeMeta(song,swTT(song,rs),ti);ev.push({k:"v",at:0,key:swTakeKey(song,swTT(song,rs),ti),off:tm.at[rl],dur:steps*s16});}}
     ev.push({k:"f",at:0,fn:say('<div class="swPrac">Run-up · not recording</div><div class="swNow" style="opacity:.75">'+swEsc(rt)+'</div>')});
     for(let q=0;q<steps/4;q++)ev.push({k:"c",at:q*4*s16,acc:q%4===0,vol:0.45});
@@ -4757,7 +4759,7 @@ function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLo
   }else if(opt.rec&&lead&&recMode==="chords"){
     /* CHORDS FIRST: one pass of the chords you're about to sing, with the groove and no clicks; the last bar counts 4-3-2-1 on screen only */
     const say=(h)=>()=>{const m=$("#swRecMsg");if(m)m.innerHTML=h;};const n=recC.length;
-    recC.forEach((c,b)=>{if(band)seq[b]=c;else if((D.acc||"block")!=="off")c.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*bar,midi:mm,dur:bar*0.9}));
+    recC.forEach((c,b)=>{if(band)seq[b]=c;else if(swAccSty()!=="off")c.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*bar,midi:mm,dur:bar*0.9}));
       ev.push({k:"f",at:b*bar,fn:()=>swNowChord(c,recC[b+1]||null)});
       for(let q=0;q<4;q++)ev.push({k:"c",at:b*bar+q*4*s16,acc:q===0,vol:0.6});
       const tag='<div class="swPrac">Practice round · not recording</div>',ly=c.lt?'<div class="swNow" style="opacity:.75">'+swEsc(c.lt)+'</div>':'';
@@ -4767,7 +4769,7 @@ function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();bkStop();if(!opt.rec)swLo
   }else if(opt.rec&&lead){
     /* RECORDING LEAD-IN: bar 1 = feel the groove + the first chord, bar 2 = a loud 4-3-2-1 count; then a steady click through the whole take */
     const c0=recC[0]||null;
-    if(c0){if(band){seq[0]=c0;seq[1]=c0;}else if((D.acc||"block")!=="off")for(let b=0;b<2;b++)c0.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*bar,midi:mm,dur:bar*0.9}));}
+    if(c0){if(band){seq[0]=c0;seq[1]=c0;}else if(swAccSty()!=="off")for(let b=0;b<2;b++)c0.midis.forEach(mm=>ev.push({k:"n",layer:"ch",at:b*bar,midi:mm,dur:bar*0.9}));}
     for(let k=0;k<8;k++)ev.push({k:"c",at:k*4*s16,acc:k%4===0,vol:k<4?0.7:0.95});
     const say=(h)=>()=>{const m=$("#swRecMsg");if(m)m.innerHTML=h;};
     ev.push({k:"f",at:0,fn:say('<span class="swCount">Feel the groove…</span>')});

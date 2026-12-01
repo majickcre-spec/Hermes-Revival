@@ -97,14 +97,16 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Play song with Backing follows the song's chords on the groove, then hands the engine back", async () => {
+  await S.test("No 'Play with' row: chords always play on the Melody sound you picked (Grand piano), even for songs saved with the old 🥁 Backing choice; drums come from Hear → Groove; the engine is handed back after", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "I'm Alone", ["When I'm alone", "Does anybody hear"], { bpm: 160, prog: { Verse: 0 } })], cur: "a1" } });
-    await open(pg); const r = await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw();
-      document.querySelector('[data-acc="band"]').click(); R.patIdx = 2; const p0 = R.patIdx; document.getElementById("swPlay").click();
-      await new Promise((z) => setTimeout(z, 900)); const mid = { run: R.running, play: BK.play, seq: (BK.seq || []).map((c) => c && c.name) };
-      await new Promise((z) => setTimeout(z, 5200)); return { mid, end: { run: R.running, play: BK.play, p: R.patIdx, p0 }, acc: swData().acc }; });
-    assert(r.acc === "band", "option not saved"); assert(r.mid.run && r.mid.play, "backing not playing with the song " + JSON.stringify(r.mid));
-    assert(JSON.stringify(r.mid.seq) === JSON.stringify([null, "E", "B"]), "wrong chords: " + JSON.stringify(r.mid.seq));
+    await open(pg); const r = await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swData().acc = "band"; swData().voice = "piano"; swSave(); swDraw();
+      const out = { row: /Play with/.test(document.getElementById("view").textContent), bandBtn: !!document.querySelector('[data-acc="band"]') };
+      const ch = []; const o = window.swNote; window.swNote = function (m, d, len, layer) { if (layer === "ch") ch.push(m); return o.apply(this, arguments); };
+      R.patIdx = 2; const p0 = R.patIdx; document.getElementById("swPlay").click(); await new Promise((z) => setTimeout(z, 1500));
+      out.mid = { play: BK.play, chordsInBacking: (BK.seq || []).filter(Boolean).length, pianoChordNotes: ch.length };
+      await new Promise((z) => setTimeout(z, 4600)); window.swNote = o; out.end = { run: R.running, play: BK.play, p: R.patIdx, p0 }; return out; });
+    assert(!r.row && !r.bandBtn, "Play with row still there " + JSON.stringify(r));
+    assert(r.mid.chordsInBacking === 0 && r.mid.pianoChordNotes > 0, "chords should play on the Melody sound, not the backing synth " + JSON.stringify(r.mid));
     assert(!r.end.run && !r.end.play && r.end.p === r.end.p0, "engine not handed back after the song " + JSON.stringify(r.end));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
