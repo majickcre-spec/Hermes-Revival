@@ -500,6 +500,25 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("🎤 Fit to my voice (song settings): without a range it sends you to Range Finder; with one (bass F2–F#3) it shows your range vs. the melody, moves the melody to your octave (guide, Coach and note names follow), lists lines still out of range, and ↩ Undo puts it back", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud", "Let the ghosts all fade away", "The past it won't let me go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
+      document.querySelector("#bkSet summary").click(); await w(100); const fs = () => document.querySelector("#swFitV summary"); fs().click(); await w(150);
+      out.noRange = !!document.querySelector('[data-fitv="range"]');
+      save(mk("voice", "range"), { lo: 41, hi: 54, type: "Bass" }); swDraw(); await w(100); if (!document.getElementById("swFitV").open) { fs().click(); await w(150); }
+      const box = document.getElementById("swFitV"); out.txt = box.textContent; const all0 = swMelNotesAll(swSong()).flatMap((x) => x.ns); out.mel0 = [Math.min(...all0), Math.max(...all0)];
+      const ob = box.querySelector('[data-fitv="oct"]'); out.octBtn = ob && ob.textContent; if (ob) ob.click(); await w(150);
+      out.vs = swSong().vshift; const ns = swLineNotes(swSong(), "Verse", 0, swSong().sections[0].lines[0].t).map((n) => n.midi); out.line0 = [Math.min(...ns), Math.max(...ns)];
+      out.after = document.getElementById("swFitV").textContent; const ub = document.querySelector('[data-fitv="undo"]'); out.undoBtn = !!ub; if (ub) ub.click(); await w(150); out.vsBack = swSong().vshift || 0; return out; });
+    assert(r.noRange, "no Find my range button without a range");
+    assert(/You: F2–F[#♯]3/.test(r.txt) && /This melody/.test(r.txt), "range vs melody text: " + r.txt.slice(0, 300));
+    assert(r.octBtn && /lower/.test(r.octBtn) && r.vs < 0 && r.vs % 12 === 0, "octave move " + JSON.stringify(r));
+    assert(r.line0[0] >= r.mel0[0] + r.vs - 0.01 && r.line0[1] <= 60, "line notes didn't move to the low octave " + JSON.stringify(r));
+    assert(r.undoBtn && r.vsBack === 0, "undo " + JSON.stringify(r));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
