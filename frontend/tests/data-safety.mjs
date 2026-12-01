@@ -545,7 +545,7 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("Melodies open only where you're practicing: ▶ Play on a loop opens just the looped lines (others stay shut, the first looped line stays where it was on screen), whole-song Play opens nothing extra, no 📖 All melodies button", async () => {
+  await S.test("Melodies open only where you're practicing: ▶ Play on a loop opens just the looped lines (others stay shut, the first looped line stays where it was on screen), whole-song Play opens nothing extra, no 📖 All melodies button; the top ribbon's ■ Stop stops the whole song; scrolling yourself stops the follow-along", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone", "we drift away", "into the dark", "and hold on tight", "to what we are"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const lp = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100);
@@ -554,7 +554,12 @@ export async function run() {
       swSetLoop(sg, 4, 7); swSave(); swDraw(); await w(100);
       const ln = document.querySelector('.sw-line[data-l="4"]'); ln.scrollIntoView({ block: "center" }); await w(50); const y0 = ln.getBoundingClientRect().top;
       document.getElementById("swPlay").click(); await w(60); out.shift = Math.round(Math.abs(ln.getBoundingClientRect().top - y0)); await w(400); out.playing = open();
-      swDraw(); await w(50); out.redraw = open(); document.getElementById("swPlay").click(); await w(100); swDraw(); await w(50); out.stopped = open(); swData().loop = 0; swSave(); return out; });
+      swDraw(); await w(50); out.redraw = open(); document.getElementById("swPlay").click(); await w(100); swDraw(); await w(50); out.stopped = open();
+      /* the top ribbon's Stop stops the whole song; scrolling yourself stops the follow-along */
+      document.getElementById("swPlay").click(); await w(300); out.rib = document.getElementById("bkGo").textContent; window.dispatchEvent(new Event("touchmove")); out.noFollow = !!SW.noFollow;
+      document.getElementById("bkGo").click(); await w(200); out.after = { playing: !!SW.stopT, bk: !!BK.play, lbl: document.getElementById("bkGo").textContent, swPlay: document.getElementById("swPlay").textContent };
+      swData().loop = 0; swSave(); return out; });
+    assert(/Stop/.test(lp.rib) && lp.noFollow && !lp.after.playing && !lp.after.bk && /Backing/.test(lp.after.lbl) && !/Stop/.test(lp.after.swPlay), "ribbon Stop / follow " + JSON.stringify(lp));
     assert(!lp.btn, "📖 All melodies button should be gone");
     assert(/^0+$/.test(lp.whole), "whole-song Play opened lines " + lp.whole);
     assert(lp.playing === "00001111" && lp.redraw === "00001111" && lp.stopped === "00000000", "loop should open just lines 5–8 " + JSON.stringify(lp));
