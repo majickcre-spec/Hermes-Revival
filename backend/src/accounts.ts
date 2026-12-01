@@ -106,6 +106,13 @@ export async function makeAccount(username: string, code: string): Promise<strin
   if (!code || code.length < 4) throw err(400, 'Code must be at least 4 characters.');
   const acc = { id: randomUUID(), username: uname, display: username.trim(), code_hash: hashCode(code) }; await insertAccount(acc); return acc.id;
 }
+/* rescue only: set a new sign-in code for an account */
+export async function setCode(username: string, code: string): Promise<boolean> {
+  const acc = await findByUsername(username.trim().toLowerCase()); if (!acc) return false;
+  if (!code || code.length < 4) throw err(400, 'Code must be at least 4 characters.');
+  if (sql) await sql`UPDATE accounts SET code_hash = ${hashCode(code)} WHERE id = ${acc.id}`; else acc.code_hash = hashCode(code);
+  return true;
+}
 export async function login(username: string, code: string) {
   const uname = (username || '').trim().toLowerCase();
   const acc = await findByUsername(uname);

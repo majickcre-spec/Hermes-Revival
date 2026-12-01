@@ -5,7 +5,7 @@ import zlib from 'zlib';
  */
 import type { Express, Request, Response } from 'express';
 import postgres from 'postgres';
-import { accountsMode, findSongs, makeAccount, stripPlayers, pidsOf } from './accounts.js';
+import { accountsMode, findSongs, makeAccount, setCode, stripPlayers, pidsOf } from './accounts.js';
 import { vaultFind, versionsFind } from './takes.js';
 const DATABASE_URL = process.env.DATABASE_URL;
 const sql = DATABASE_URL ? postgres(DATABASE_URL, { max: 2, onnotice: () => {} }) : null;
@@ -326,6 +326,16 @@ export function rescueRoutes(app: Express) {
       await sql!`UPDATE progress SET data = ${sql!.json(d)}, updated_at = now() WHERE account_id = ${acc.id}`;
       res.json({ copied: plan });
     } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
+  });
+  /* setcode: give an account a new sign-in code. ?u=star&code=… (letters and numbers are safest in a link) */
+  app.get('/api/rescue/setcode', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try { const u = String(req.query.u || ''), code = String(req.query.code || ''); const done = await setCode(u, code);
+      if (!done) { res.status(404).json({ error: 'no account named ' + u }); return; }
+      const r = (await sql!`SELECT a.username, a.display, p.data FROM accounts a LEFT JOIN progress p ON p.account_id = a.id WHERE a.username = ${u.trim().toLowerCase()}`)[0] as any;
+      const songs: string[] = []; for (const k of Object.keys((r && r.data) || {})) { if (/mjk-sw$/.test(k)) for (const sg of ((jp(r.data[k]) || {}).songs || [])) songs.push(sg.title); }
+      res.json({ ok: true, account: r && r.username, signInName: r && r.username, codeLength: code.length, songs }); }
+    catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
   });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
