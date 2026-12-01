@@ -62,6 +62,8 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map((x) => clip(x, 140));
   const fit = b.mode === 'fit' && clip(b.current, 140).trim();
   const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
+const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an English sentence, and follow naturally from the line before it \u2014 a listener should get it the first time. A line that rhymes and fits the beat but doesn't make sense is worthless. Sense comes first, then rhyme, then syllable count: a slant rhyme or a syllable or two off is fine if it keeps the line natural. No random images, no words picked only because they rhyme, no word salad.`;
+  const CHECK = `Before answering, read each line out loud after the line above it. Drop any that sound odd, forced or unclear, and replace it. List the strongest line first.`;
   const prompt = fit ? [
     `You are a hit songwriter and vocal coach. Song: "${clip(b.title, 60) || 'untitled'}". ${story}\nLyrics so far:\n${sheet}`,
     `Rewrite line ${li + 1}: "${fit}" so it sings naturally on the melody's rhythm.`,
@@ -71,13 +73,16 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
     `- About ${syl} syllables (${Math.max(2, syl - 1)}\u2013${syl + 1}).`,
     rhyme ? `- Keep it ending on a word that rhymes with "${rhyme}".` : `- Keep the same end word if you can, since it may carry the rhyme.`,
     styleLine,
+    SENSE,
     `- Original words only.`,
     avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
+    CHECK,
     `Write 6 different versions. Reply with JSON only: {"lines":["...","..."]}`,
   ].filter(Boolean).join('\n') : [
     `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}". Section: ${clip(b.section, 20) || 'Verse'}. ${story}`,
     `Lyrics so far:\n${sheet}`,
     `Write 6 different options for line ${li + 1}. Rules:`,
+    SENSE,
     `- About ${syl} syllables each (${Math.max(2, syl - 1)}–${syl + 1}).`,
     rhyme ? `- End on a word that rhymes with "${rhyme}" (perfect rhyme preferred, a close slant rhyme is ok). Don't end on "${rhyme}" itself.` : `- No rhyme needed; end on a strong, singable word.`,
     b.stress ? `- Match the stress of the line above (CAPITALS are stressed): ${clip(b.stress, 160)}. Stressed syllables in the same places so it sings to the same melody.` : '',
@@ -86,6 +91,7 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
     `- Original words only — never borrow lines from existing songs.`,
     `- Give 6 different takes within that style (different angles on the moment, not the same line reworded).`,
     avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
+    CHECK,
     `Reply with JSON only: {"lines":["...","..."]}`,
   ].filter(Boolean).join('\n');
 
