@@ -211,6 +211,18 @@ export function rescueRoutes(app: Express) {
     } catch (e: any) { out.errors.push(String(e && e.message || e)); }
     res.json(out);
   });
+  /* raw: hand over the raw disk pages (table + overflow) as a download so the old song rows can be rebuilt offline */
+  app.get('/api/rescue/raw', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    const t = String(req.query.t || 'song_vault'); if (!['progress', 'song_vault'].includes(t)) { res.status(400).send('bad t'); return; }
+    const out: any = { table: t, pages: [], toast: [], errors: [] };
+    try {
+      const tn = String((await sql!.unsafe(`SELECT reltoastrelid::regclass::text AS tn FROM pg_class WHERE oid = '${t}'::regclass`))[0].tn);
+      for (const [rel, key] of [[t, 'pages'], [tn, 'toast']]) { const n = Number((await sql!.unsafe(`SELECT (pg_relation_size('${rel}') / 8192)::int AS n`))[0].n);
+        for (let b = 0; b < n; b++) { try { out[key].push(Buffer.from((await sql!.unsafe(`SELECT get_raw_page('${rel}', ${b}) AS p`))[0].p).toString('base64')); } catch (e: any) { out[key].push(''); out.errors.push(rel + ' ' + b + ': ' + e.message); } } }
+    } catch (e: any) { out.errors.push(String(e && e.message || e)); }
+    res.setHeader('Content-Disposition', `attachment; filename="mmu-rescue-${t}.json"`); res.json(out);
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
