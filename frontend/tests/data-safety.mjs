@@ -540,6 +540,20 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Long playback stays clean: after 25 s of looping melody + chords + groove, finished notes are unhooked from the speakers (no pile-up that makes iPhone crackle and fade out), and notes still play", async () => {
+    const ctx = await fresh();
+    await ctx.addInitScript(() => { window.__all = new Set(); const C = AudioNode.prototype.connect, D = AudioNode.prototype.disconnect;
+      AudioNode.prototype.connect = function (t) { if (t instanceof AudioNode) { (this.__outs = this.__outs || new Set()).add(t); window.__all.add(this); } return C.apply(this, arguments); };
+      AudioNode.prototype.disconnect = function (t) { if (this.__outs) { if (t instanceof AudioNode) this.__outs.delete(t); else this.__outs.clear(); } return D.apply(this, arguments); };
+      window.__reach = () => { const memo = new Map(); const r = (n) => { if (n instanceof AudioDestinationNode) return true; if (memo.has(n)) return memo.get(n); memo.set(n, false); let ok = false; if (n.__outs) for (const x of n.__outs) if (r(x)) { ok = true; break; } memo.set(n, ok); return ok; }; let c = 0; window.__all.forEach((n) => { if (r(n)) c++; }); return c; }; });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud", "Let the ghosts all fade away", "The past it won't let me go"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg); await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSetLoop(sg, 0, 3); swSave(); swDraw(); });
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(8000); const a = await pg.evaluate(() => __reach()); await pg.waitForTimeout(17000); const b2 = await pg.evaluate(() => __reach());
+    const playing = await pg.evaluate(() => !!SW.stopT); await pg.locator("#swPlay").click();
+    assert(playing && b2 < 120 && b2 - a < 40, "audio nodes piling up: " + a + " → " + b2 + " (playing " + playing + ")");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Suggest holds: by genre it picks the words to stretch (content words on open, singable vowels, never small words) — R&B holds longer and carries the last word, Hip-hop / Rapped only the last word; per line with Undo, and ✨ Holds does the whole section with Undo", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
