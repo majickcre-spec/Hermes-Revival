@@ -543,7 +543,7 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("📖 All melodies opens every line's melody at once, stays open when you tap a line, and is remembered after a reload", async () => {
+  await S.test("📖 All melodies opens every line's melody at once (with a loop on: only the looped lines), stays open when you tap a line, and is remembered after a reload", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", "and I'm alone"], { bpm: 120, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
@@ -553,6 +553,12 @@ export async function run() {
     await pg.reload(); await pg.waitForTimeout(400); await open(pg);
     const n = await pg.evaluate(async () => { SW.lib = false; swDraw(); await new Promise((z) => setTimeout(z, 100)); return document.querySelectorAll(".sw-rollbox").length; });
     assert(n === 4, "All melodies not remembered " + n);
+    /* with a loop on, only the looped lines open — the practice focus */
+    const lp = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const sg = swSong(); swSetLoop(sg, 1, 2); swSave(); swDraw(); await w(100);
+      const open = () => [...document.querySelectorAll(".sw-line")].map((e) => !!e.querySelector(".sw-rollbox")); const out = { loop: open() };
+      document.querySelector('.sw-line[data-l="0"] .sw-t').focus(); await w(80); out.tap0 = open(); document.querySelector('.sw-line[data-l="2"] .sw-t').focus(); await w(80); out.tap2 = open();
+      swData().loop = 0; swSave(); swDraw(); await w(100); out.off = open(); return out; });
+    assert(JSON.stringify(lp.loop) === "[false,true,true,false]" && JSON.stringify(lp.tap0) === "[true,true,true,false]" && JSON.stringify(lp.tap2) === "[false,true,true,false]" && lp.off.every(Boolean), "loop-only melodies " + JSON.stringify(lp));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
