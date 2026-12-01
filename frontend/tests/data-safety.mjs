@@ -2059,7 +2059,7 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-  await S.test("REAL TAPS: Majick Sleep — replaces Majick Journey I & II (Trav/Star only), loads all 8 sounds in E (tones locked to E3), the new slow piano floats (plays, rests, plays again), drum and piano fall away in deep sleep, and the end fades slowly", async () => {
+  await S.test("REAL TAPS: Majick Sleep — replaces Majick Journey I & II (Trav/Star only), loads all 8 sounds in E (tones locked to E3) with the approved warm pad, the new slow piano floats (plays, rests, plays again), drum and piano fall away in deep sleep, and the end fades slowly", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }, { id: "g1", name: "Gina", mode: "adult" }])); } });
     const openJ = async (who) => { await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText(who, { exact: true }).first().click(); await pg.waitForTimeout(500);
@@ -2075,6 +2075,7 @@ export async function run() {
     const st = await pg.evaluate(() => ({ st: MED.sampSt, car: MED.jSess && MED.jSess.carrier }));
     assert(Object.keys(st.st).length === 8 && st.st.lead === "on" && Object.values(st.st).every((v) => v === "on"), "not every sound loaded: " + JSON.stringify(st.st));
     assert(Math.abs(st.car - 164.81) < 0.01, "tones not locked to E: " + st.car);
+    { const pads = await pg.evaluate(() => JOURNEYS.find((j) => j.id === "majsleep").samples.filter((x) => x.key === "pad" || x.key === "sparkle").map((x) => x.url)); assert(pads.length === 2 && pads.every((u) => /maj-pad-warm-e\.mp3$/.test(u)), "Majick Sleep should use the approved warm pad: " + pads.join(",")); }
     assert(await pg.evaluate(() => MED.sampL.lead.fl && MED.sampL.lead.fl.plays === 0), "piano started straight away instead of floating in later");
     await pg.evaluate(() => { MED.sampL.lead.fl.next = ac().currentTime + 1; }); await pg.waitForTimeout(2600);
     const f1 = await pg.evaluate(() => ({ p: MED.sampL.lead.fl.plays, gap: MED.sampL.lead.fl.next - ac().currentTime }));
