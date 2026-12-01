@@ -30,6 +30,30 @@ export function rescueRoutes(app: Express) {
       res.json(out);
     } catch (e: any) { res.status(500).json({ error: String(e && e.message || e) }); }
   });
+  /* plain text: every copy of songs whose title or words match q, which account and player card it's under, and its lyrics */
+  app.get('/api/rescue/text', async (req: Request, res: Response) => {
+    if (!ok(req)) { res.status(404).send('Not found'); return; }
+    try {
+      const q = String(req.query.q || '').trim().toLowerCase(); if (q.length < 2 || !sql) { res.type('text/plain').send('Type ?q= with 2+ letters.'); return; }
+      const rows = await sql`SELECT a.username, p.data FROM accounts a JOIN progress p ON p.account_id = a.id`;
+      let out = '';
+      for (const r of rows as any[]) {
+        const d = r.data || {}, names: any = {}; (jp(d['majick-profiles']) || []).forEach((p: any) => { names[p.id] = p.name; });
+        for (const k of Object.keys(d)) {
+          const m = /^music-([^-]+)-set:mjk-sw$/.exec(k); if (!m) continue; const v = jp(d[k]); if (!v || !Array.isArray(v.songs)) continue;
+          for (const sg of v.songs) {
+            const txt = ((sg.title || '') + ' ' + JSON.stringify(sg.sections || [])).toLowerCase(); if (!txt.includes(q)) continue;
+            const byId: any = {}; (sg.sections || []).forEach((x: any) => { byId[x.id] = x; });
+            out += '==== ' + (sg.title || 'Untitled') + '  ·  account ' + r.username + '  ·  card "' + (names[m[1]] || m[1]) + '"  ·  changed ' + (sg.at ? new Date(Number(sg.at)).toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }) : '?') + '\n';
+            const count: any = {};
+            for (const x of sg.sections || []) { count[x.tag] = (count[x.tag] || 0) + 1; const src = x.same ? byId[x.same] : x; out += '\n[' + x.tag + (count[x.tag] > 1 ? ' ' + count[x.tag] : '') + (x.same ? ' (same as before)' : '') + ']\n'; for (const l of ((src && src.lines) || [])) if (l && l.t && l.t.trim()) out += l.t + '\n'; }
+            out += '\n';
+          }
+        }
+      }
+      res.type('text/plain; charset=utf-8').send(out || 'No song matches "' + q + '".');
+    } catch (e: any) { res.status(500).send(String(e && e.message || e)); }
+  });
   app.get('/api/rescue/find', async (req: Request, res: Response) => {
     if (!ok(req)) { res.status(404).json({ error: 'Not found' }); return; }
     try { const q = String(req.query.q || ''); res.json({ current: await findSongs(q), vault: await vaultFind(q), history: await versionsFind(q, null) }); }
