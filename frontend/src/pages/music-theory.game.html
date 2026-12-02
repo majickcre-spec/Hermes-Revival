@@ -4765,19 +4765,21 @@ function swFitPlan(song,r){const L=swMelNotesAll(song),all=L.flatMap(x=>x.ns);if
   const out=t=>L.map(x=>{const hiN=Math.max(...x.ns)+t,loN=Math.min(...x.ns)+t;return hiN>r.hi?{name:x.name,li:x.li,up:hiN-r.hi,n:hiN}:loN<r.lo?{name:x.name,li:x.li,dn:r.lo-loN,n:loN}:null;}).filter(Boolean);
   return {lo,hi,span:hi-lo,oct:{t:oct,fit:fit(oct),out:out(oct)},key:{t:key,dr:dr,root:(k0.root+dr+12)%12,minor:k0.minor,fit:fit(key),out:out(key)},now:{t:(song.vshift)||0,fit:fit((song.vshift)||0)}};}
 function swKeyLbl(root,minor){return SW_SHARPN[root]+(minor?" minor":" major");}
+/* 🎤 Fit to my voice — simple: 1) pick a key that suits your range (moves melody, chords and backing), 2) move the melody down/up an octave until it sounds where you sing */
+function swFitKeys(song,r){const L=swMelNotesAll(song),all=L.flatMap(x=>x.ns);if(!all.length)return null;const k0=swKey(song),sh=(song.vshift)||0;
+  const fit=t=>all.filter(m=>m+t>=r.lo&&m+t<=r.hi).length/all.length,bestOct=dr=>{let b=0,bf=-1;for(let o=-48;o<=24;o+=12){const f=fit(dr+o),c=Math.abs((Math.min(...all)+Math.max(...all))/2+dr+o-(r.lo+r.hi)/2);if(f*1000-c>bf){bf=f*1000-c;b=o;}}return b;};
+  const K=[];for(let dr=-6;dr<=5;dr++){const o=bestOct(dr);K.push({dr,root:(k0.root+dr+12)%12,minor:k0.minor,fit:fit(dr+o),oct:o});}
+  K.sort((a,b)=>b.fit-a.fit||Math.abs(a.dr)-Math.abs(b.dr));
+  const lo=Math.min(...all)+sh,hi=Math.max(...all)+sh,now=fit(sh);return {keys:K,lo,hi,now,k0};}
 function swFitVHTML(song){const r=voxRange();
-  if(!r)return '<div class="sw-sub" style="margin:4px 0">I need your range first: sing your lowest and highest notes once (about a minute).</div><button class="rchip sm sel" data-fitv="range">📏 Find my range</button>';
-  const P=swFitPlan(song,r);if(!P)return '<div class="sw-sub">Write some lines with a melody first.</div>';
-  const pct=f=>Math.round(f*100)+"%",nn=noteNameOct,o=P.oct,k=P.key,ln=x=>swEsc(x.name)+" line "+(x.li+1)+" · "+(x.up?x.up+" half step"+(x.up>1?"s":"")+" too high ("+nn(x.n)+")":x.dn+" half step"+(x.dn>1?"s":"")+" too low ("+nn(x.n)+")");
-  let h='<div class="sw-sub" style="margin:4px 0">You: <b>'+nn(r.lo)+'–'+nn(r.hi)+'</b> ('+(r.hi-r.lo)+' half steps). This melody: <b>'+nn(P.lo+P.now.t)+'–'+nn(P.hi+P.now.t)+'</b> ('+P.span+' half steps) · <b>'+pct(P.now.fit)+'</b> of its notes are in your range now.</div>';
-  if(P.span>r.hi-r.lo)h+='<div class="sw-sub" style="margin:4px 0;color:#f4b740">The melody spans more than your range, so no key fits every note. Pick the best fit, then reshape the lines listed below.</div>';
-  const opt=(id,lbl,f,why)=>'<button class="rchip sm'+(f>=0.999?" sel":"")+'" data-fitv="'+id+'" style="display:block;text-align:left;width:100%;margin:4px 0;white-space:normal">'+lbl+' · <b>'+pct(f)+' fit</b><br><small style="opacity:.75">'+why+'</small></button>';
-  if(o.t!==P.now.t)h+=opt("oct","🎤 Sing it "+(Math.abs(o.t-P.now.t)/12)+" octave"+(Math.abs(o.t-P.now.t)>12?"s":"")+(o.t<P.now.t?" lower":" higher"),o.fit,"Same key and chords. The melody guide, Coach and note names move to your octave.");
-  if(k.dr!==0&&k.fit>o.fit+0.04)h+=opt("key","🎹 Change key to "+swKeyLbl(k.root,k.minor),k.fit,"Melody, chords and backing all move "+Math.abs(k.dr)+" half step"+(Math.abs(k.dr)>1?"s":"")+(k.dr<0?" down":" up")+(k.t-k.dr!==P.now.t?", and the melody guide moves to your octave":"")+". Takes you've recorded stay as they are.");
-  if(o.t===P.now.t&&!(k.dr!==0&&k.fit>o.fit+0.04))h+='<div class="sw-sub" style="margin:4px 0">✅ This is already the best fit for your voice.</div>';
-  const best=k.dr!==0&&k.fit>o.fit+0.04?k:o;if(best.out.length)h+='<div class="sw-sub" style="margin:6px 0 2px">Still out of range after the best fit — change these melodies (tap the line\'s 🎵, sing it lower, or ✍️ Write by singing):</div><div class="sw-sub" style="opacity:.85">'+best.out.slice(0,6).map(ln).join("<br>")+(best.out.length>6?"<br>+"+(best.out.length-6)+" more":"")+'</div>';
-  if(SW.fitUndo&&SW.fitUndo.id===song.id)h+='<button class="rchip sm" data-fitv="undo" style="margin-top:6px">↩ Undo</button>';
-  return h;}
+  if(!r)return '<div class="sw-sub" style="margin:4px 0">Sing your lowest and highest notes once (about a minute).</div><button class="rchip sm sel" data-fitv="range">📏 Find my range</button>';
+  const P=swFitKeys(song,r);if(!P)return '<div class="sw-sub">Write a line with a melody first.</div>';const nn=noteNameOct;
+  const off=Math.round(((P.lo+P.hi)/2-(r.lo+r.hi)/2)/12);
+  const st=P.now>=0.85?'<b style="color:#4ecdc4">✓ fits your voice</b>':off>0?'<b style="color:#f4b740">'+off+' octave'+(off>1?'s':'')+' too high — tap ⬇</b>':off<0?'<b style="color:#f4b740">'+(-off)+' octave'+(off<-1?'s':'')+' too low — tap ⬆</b>':'<b style="color:#f4b740">a little '+((P.lo+P.hi)/2>(r.lo+r.hi)/2?'high':'low')+' — try the ★ key</b>';
+  const top=P.keys.slice(0,4),cur=P.keys.find(k=>k.dr===0);if(!top.some(k=>k.dr===0))top.push(cur);
+  return '<div class="sw-sub" style="margin:4px 0">You '+nn(r.lo)+'–'+nn(r.hi)+' · Melody '+nn(P.lo)+'–'+nn(P.hi)+' · '+st+'</div>'+
+   '<div class="sw-sub" style="margin:6px 0 2px">1 · Key</div><div class="rchips tight">'+top.map((k,i)=>'<button class="rchip sm'+(k.dr===0?' sel':'')+'" data-fitk="'+k.dr+'" style="min-height:40px">'+(i===0&&k.fit>cur.fit?'★ ':'')+SW_SHARPN[k.root]+(k.minor?'m':'')+'</button>').join('')+'</div>'+
+   '<div class="sw-sub" style="margin:8px 0 2px">2 · Melody octave</div><div class="rchips tight"><button class="rchip sm" data-fitv="dn" style="min-height:40px">⬇ Octave down</button><button class="rchip sm" data-fitv="up" style="min-height:40px">⬆ Octave up</button>'+(SW.fitUndo&&SW.fitUndo.id===song.id?'<button class="rchip sm" data-fitv="undo" style="min-height:40px">↩ Undo</button>':'')+'</div>';}
 /* 1 · a new song's first melody lands in your octave by itself (once; change it any time in 🎤 Fit to my voice) */
 function swAutoFit(song){if(!song.autoFit||song.vshift!=null)return;const r=voxRange();if(!r)return;const P=swFitPlan(song,r);if(!P)return;
   delete song.autoFit;if(P.oct.t)song.vshift=P.oct.t;swSave();}
@@ -4787,19 +4789,18 @@ function swFitBanner(song){try{const r=voxRange(),st='margin:2px 0 8px;padding:8
   if(!r){if(load(mk("voice","rangeAsk"),0)||!swMelNotesAll(song).length)return "";
     return '<div id="swFitBan" style="'+st+'background:rgba(78,205,196,.1);border:1px solid rgba(78,205,196,.35)"><span style="flex:1 1 100%">🎤 Want melodies to fit your voice? Sing your lowest and highest notes once (about a minute).</span><button class="rchip sm sel" data-fitb="range">📏 Find my range</button><button class="rchip sm" data-fitb="skip">Skip</button></div>';}
   if(song.fitHush)return "";const P=swFitPlan(song,r);if(!P||P.now.fit>=0.8)return "";const best=Math.max(P.oct.fit,P.key.fit);if(best<P.now.fit+0.1)return "";
-  return '<div id="swFitBan" style="'+st+'background:rgba(244,183,64,.1);border:1px solid rgba(244,183,64,.4)"><span style="flex:1 1 100%">🎤 Only <b>'+Math.round(P.now.fit*100)+'%</b> of this melody is in your range ('+noteNameOct(r.lo)+'–'+noteNameOct(r.hi)+'). A fix gets it to '+Math.round(best*100)+'%.</span><button class="rchip sm sel" data-fitb="fit">Fit it</button><button class="rchip sm" data-fitb="hush">Not now</button></div>';}catch(e){return "";}}
+  return '<div id="swFitBan" style="'+st+'background:rgba(244,183,64,.1);border:1px solid rgba(244,183,64,.4)"><span style="flex:1 1 100%">🎤 This melody sits outside your voice.</span><button class="rchip sm sel" data-fitb="fit">Fit it</button><button class="rchip sm" data-fitb="hush">Not now</button></div>';}catch(e){return "";}}
 function swFitBanWire(song){view.querySelectorAll("[data-fitb]").forEach(b=>b.onclick=()=>{const a=b.dataset.fitb;
   if(a==="range"){swStopPlay();bkStop();renderVoxRange(()=>{renderIdeaLab();});return;}
   if(a==="skip"){save(mk("voice","rangeAsk"),1);swDraw();return;}
   if(a==="hush"){song.fitHush=true;swSave();swDraw();return;}
   if(a==="fit"){SW.fitOpen=true;const bs=$("#bkSet");if(bs)bs.open=true;swDraw();setTimeout(()=>{const f=$("#swFitV");if(f)try{f.scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}},80);}});}
-function swFitVWire(song){view.querySelectorAll("[data-fitv]").forEach(b=>b.onclick=()=>{const a=b.dataset.fitv;
+function swFitVWire(song){const keep=()=>{const k0=swKey(song);SW.fitUndo={id:song.id,root:k0.root,minor:k0.minor,vs:(song.vshift)||0};};
+  view.querySelectorAll("[data-fitv]").forEach(b=>b.onclick=()=>{const a=b.dataset.fitv;
   if(a==="range"){swStopPlay();bkStop();SW.fitOpen=true;renderVoxRange(()=>{renderIdeaLab();});return;}
   if(a==="undo"){const U=SW.fitUndo;if(U&&U.id===song.id){const k=swKey(song);if(k.root!==U.root||k.minor!==U.minor)swSetKey(song,U.root,U.minor);song.vshift=U.vs;if(!song.vshift)delete song.vshift;SW.fitUndo=null;swSave();swStopPlay();swDraw();}return;}
-  const P=swFitPlan(song,voxRange());if(!P)return;const k0=swKey(song);SW.fitUndo={id:song.id,root:k0.root,minor:k0.minor,vs:(song.vshift)||0};
-  if(a==="oct")song.vshift=P.oct.t;
-  if(a==="key"){swSetKey(song,P.key.root,P.key.minor);song.vshift=P.key.t-P.key.dr;}
-  if(!song.vshift)delete song.vshift;swSave();swStopPlay();swDraw();});}
+  keep();song.vshift=((song.vshift)||0)+(a==="dn"?-12:12);if(!song.vshift)delete song.vshift;delete song.autoFit;swSave();swStopPlay();swDraw();});
+  view.querySelectorAll("[data-fitk]").forEach(b=>b.onclick=()=>{const dr=+b.dataset.fitk;if(!dr)return;const k0=swKey(song);keep();swSetKey(song,(k0.root+dr+12)%12,k0.minor);delete song.autoFit;swSave();swStopPlay();swDraw();});}
 function swAccSty(){const a=swData().acc||"block";return a==="band"?"block":a;}
 function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();SW.noFollow=false;swFollowWatch();bkStop();if(!opt.rec)swLoudFix();unlockAudio();if(opt.full4)SW.full4=true;const D=swData(),song=swSong(),steps=swSteps(),s16=swS16(),bar=16*s16,band=false,MX=swMixHeard(),MXR=swMix(),recC=opt.rec?swRecPass(song,secs,opt.pick):[],ru=(opt.rec&&opt.runUp&&swLinesOf(song,opt.runUp.sec)[opt.runUp.li]&&(swLinesOf(song,opt.runUp.sec)[opt.runUp.li].t.trim()||swTakeFor(song,swTT(song,opt.runUp.sec),opt.runUp.li)))?opt.runUp:null,recMode=ru?"runup":(opt.rec&&recC.length)?"chords":"count",lead=ru?steps*s16:((MX.clk>0.001||band||opt.rec)&&!opt.noLead)?bar*(opt.rec?(recMode==="chords"?recC.length:2):1):0;if(opt.rec)SW._recL=[];SW.lastLines=[];let off=lead,any=false;const ev=[],seq=lead?new Array(Math.max(1,Math.round(lead/bar))).fill(null):[],pick=opt.pick;
   const pass=()=>secs.forEach(sec=>{const ls=swLinesOf(song,sec);/* no melody picked yet still plays the chords, click, groove and lyric timing (and records every line) — just no melody notes */const gOn=!!(song.guide&&song.guide.on);ls.forEach((ln,li)=>{if(pick&&!pick(sec,li))return;if(!ln.t.trim()&&!pick&&!gOn&&!swTakeFor(song,swTT(song,sec),li))return;any=true;const at=off;

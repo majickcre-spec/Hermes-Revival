@@ -500,22 +500,30 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
-  await S.test("🎤 Fit to my voice (song settings): without a range it sends you to Range Finder; with one (bass F2–F#3) it shows your range vs. the melody, moves the melody to your octave (guide, Coach and note names follow), lists lines still out of range, and ↩ Undo puts it back", async () => {
+  await S.test("🎤 Fit to my voice, simple (song settings): without a range → Find my range; with one (bass F2–F#3) one short line says where the melody sits ('N octaves too high — tap ⬇'), suggested keys are one tap (★ = best), ⬇ Octave down moves the melody guide/notes 12 lower per tap until it fits, ↩ Undo puts it back — by real taps", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud", "Let the ghosts all fade away", "The past it won't let me go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
     await open(pg);
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); await w(100); const out = {};
-      document.querySelector("#bkSet summary").click(); await w(100); const fs = () => document.querySelector("#swFitV summary"); fs().click(); await w(150);
-      out.noRange = !!document.querySelector('[data-fitv="range"]');
-      save(mk("voice", "range"), { lo: 41, hi: 54, type: "Bass" }); swDraw(); await w(100); if (!document.getElementById("swFitV").open) { fs().click(); await w(150); }
-      const box = document.getElementById("swFitV"); out.txt = box.textContent; const all0 = swMelNotesAll(swSong()).flatMap((x) => x.ns); out.mel0 = [Math.min(...all0), Math.max(...all0)];
-      const ob = box.querySelector('[data-fitv="oct"]'); out.octBtn = ob && ob.textContent; if (ob) ob.click(); await w(150);
-      out.vs = swSong().vshift; const ns = swLineNotes(swSong(), "Verse", 0, swSong().sections[0].lines[0].t).map((n) => n.midi); out.line0 = [Math.min(...ns), Math.max(...ns)];
-      out.after = document.getElementById("swFitV").textContent; const ub = document.querySelector('[data-fitv="undo"]'); out.undoBtn = !!ub; if (ub) ub.click(); await w(150); out.vsBack = swSong().vshift || 0; return out; });
-    assert(r.noRange, "no Find my range button without a range");
-    assert(/You: F2–F[#♯]3/.test(r.txt) && /This melody/.test(r.txt), "range vs melody text: " + r.txt.slice(0, 300));
-    assert(r.octBtn && /lower/.test(r.octBtn) && r.vs < 0 && r.vs % 12 === 0, "octave move " + JSON.stringify(r));
-    assert(r.line0[0] >= r.mel0[0] + r.vs - 0.01 && r.line0[1] <= 60, "line notes didn't move to the low octave " + JSON.stringify(r));
-    assert(r.undoBtn && r.vsBack === 0, "undo " + JSON.stringify(r));
+    await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
+    await pg.locator("#bkSet > summary").click(); await pg.locator("#swFitV summary").click(); await pg.waitForTimeout(150);
+    const noRange = await pg.locator('[data-fitv="range"]').count();
+    await pg.evaluate(() => { save(mk("voice", "range"), { lo: 41, hi: 54, type: "Bass" }); swDraw(); }); await pg.waitForTimeout(100);
+    if (!(await pg.evaluate(() => document.getElementById("swFitV").open))) await pg.locator("#swFitV summary").click();
+    const txt0 = await pg.locator("#swFitV").innerText(), mel0 = await pg.evaluate(() => { const a = swMelNotesAll(swSong()).flatMap((x) => x.ns); return [Math.min(...a), Math.max(...a)]; });
+    const words = txt0.split(/\s+/).length;
+    if (process.env.SHOT) { await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(300); await pg.locator("#swFitV").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/fit-before.png" }); }
+    let taps = 0; while (taps < 5 && !/fits your voice/.test(await pg.locator("#swFitV").innerText()) && /too high/.test(await pg.locator("#swFitV").innerText())) { await pg.locator('[data-fitv="dn"]').click(); await pg.waitForTimeout(120); taps++; }
+    const after = await pg.evaluate(() => { const s = swSong(), ns = swLineNotes(s, "Verse", 0, s.sections[0].lines[0].t).map((n) => n.midi); return { vs: s.vshift, lo: Math.min(...ns), hi: Math.max(...ns), txt: document.getElementById("swFitV").innerText }; });
+    if (process.env.SHOT) { await pg.locator("#swFitV").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/fit-after.png" }); await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(300); await pg.locator("#swFitV").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/fit-land.png" }); await pg.setViewportSize({ width: 390, height: 844 }); }
+    const keys = await pg.locator("#swFitV [data-fitk]").allInnerTexts(), k0 = await pg.evaluate(() => swKey(swSong()).root);
+    const star = pg.locator("#swFitV [data-fitk]").filter({ hasText: "★" }); const hasStar = await star.count(); if (hasStar) { await star.first().click(); await pg.waitForTimeout(150); }
+    const k1 = await pg.evaluate(() => swKey(swSong()).root);
+    await pg.locator('[data-fitv="undo"]').click(); await pg.waitForTimeout(150); const back = await pg.evaluate(() => ({ root: swKey(swSong()).root, vs: swSong().vshift || 0 }));
+    assert(noRange, "no Find my range button without a range");
+    assert(/You F2–F[#♯]3 · Melody .*too high — tap ⬇/.test(txt0) && words < 40, "short status line: " + txt0);
+    assert(taps >= 1 && after.vs === -12 * taps && after.hi <= 60 && /fits your voice/.test(after.txt), "octave down didn't bring the melody into the voice: " + JSON.stringify({ taps, after, mel0 }));
+    assert(keys.length >= 3 && keys.length <= 5, "suggested keys: " + JSON.stringify(keys));
+    assert(!hasStar || k1 !== k0, "★ key didn't change the key " + JSON.stringify({ keys, k0, k1 }));
+    assert(back.root === k0, "undo didn't put the key back " + JSON.stringify(back));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
@@ -526,14 +534,14 @@ export async function run() {
       const ban = () => (document.getElementById("swFitBan") || {}).textContent || "";
       out.ask = ban(); document.querySelector('[data-fitb="skip"]').click(); await w(100); out.afterSkip = ban(); swDraw(); await w(50); out.stillGone = ban();
       save(mk("voice", "range"), { lo: 41, hi: 54, type: "Bass" }); swDraw(); await w(100); out.warn = ban();
-      document.querySelector('[data-fitb="fit"]').click(); await w(200); out.panelOpen = !!(document.getElementById("swFitV") || {}).open && !!document.querySelector('[data-fitv="oct"],[data-fitv="key"]');
+      document.querySelector('[data-fitb="fit"]').click(); await w(200); out.panelOpen = !!(document.getElementById("swFitV") || {}).open && !!document.querySelector('[data-fitv="dn"]');
       document.querySelector('[data-fitb="hush"]').click(); await w(100); out.hushed = ban();
       /* a brand-new song */
       document.getElementById("swLibBtn").click(); await w(200); document.getElementById("swLibNew").click(); await w(200);
       const ns = swSong(); ns.setup = true; ns.sections = [{ id: "n1", tag: "Verse", same: null, lines: [{ t: "Here comes the morning light" }, { t: "and I am ready now" }] }]; ns.prog = { Verse: 1 }; ns.mel.Verse = swCand(ns, "Verse", 0); swSave(); swDraw(); await w(100);
       const m = swLineNotes(swSong(), "Verse", 0, "Here comes the morning light").map((n) => n.midi); out.newSong = { vs: swSong().vshift, lo: Math.min(...m), hi: Math.max(...m), auto: swSong().autoFit, ban: ban() }; return out; });
     assert(/Find my range/.test(r.ask) && !r.afterSkip && !r.stillGone, "one-time ask " + JSON.stringify(r));
-    assert(/Only \d+%/.test(r.warn) && /Fit it/.test(r.warn), "out-of-range note " + JSON.stringify(r));
+    assert(/outside your voice/.test(r.warn) && /Fit it/.test(r.warn), "out-of-range note " + JSON.stringify(r));
     assert(r.panelOpen, "Fit it should open the Fit to my voice choices");
     assert(!r.hushed, "Not now should hide it for this song");
     assert(r.newSong.vs < 0 && r.newSong.vs % 12 === 0 && r.newSong.hi <= 60 && r.newSong.auto === undefined, "new song not placed in your octave " + JSON.stringify(r.newSong));
