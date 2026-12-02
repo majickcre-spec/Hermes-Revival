@@ -526,6 +526,18 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Chords play the way a player voices them: song playback (▶ by real tap) puts one low bass note — the chord's root, below the chord — under every chord, like the backing track", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg);
+    await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); window.__ev = []; const o = swRun; swRun = function (ev) { window.__ev = window.__ev.concat(ev); return o.apply(this, arguments); }; });
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(400); await pg.locator("#swPlay").click().catch(() => {});
+    const r = await pg.evaluate(() => { const ch = __ev.filter((e) => e.layer === "ch" && e.k === "n"), bars = {}; ch.forEach((e) => { const k = e.at.toFixed(2); (bars[k] = bars[k] || []).push(e.midi); });
+      const song = swSong(), out = Object.values(bars).filter((m) => m.length >= 3).map((m) => { const lo = Math.min(...m), up = m.filter((x) => x !== lo); return { lo, minUp: Math.min(...up), n: m.length }; }); return { out, n: ch.length }; });
+    assert(r.out.length >= 2, "no chords played " + JSON.stringify(r));
+    assert(r.out.every((b) => b.n === 4 && b.lo <= 52 && b.minUp - b.lo >= 5), "each chord needs one low bass note under it " + JSON.stringify(r.out.slice(0, 4)));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Range, automatically: no range → asked once under the title (Skip = never again); with a range, an old song that sits badly says so with 'Fit it' (one tap fits it, Undo puts it back; Not now hides it for that song); a new song's first melody lands in your octave by itself", async () => {
     const ctx = await fresh(); const old = song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud"], { bpm: 90, prog: { Verse: 1 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old], cur: "a1" } }); await open(pg);
