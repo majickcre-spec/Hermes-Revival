@@ -4774,12 +4774,12 @@ function swFitKeys(song,r){const L=swMelNotesAll(song),all=L.flatMap(x=>x.ns);if
 function swFitVHTML(song){const r=voxRange();
   if(!r)return '<div class="sw-sub" style="margin:4px 0">Sing your lowest and highest notes once (about a minute).</div><button class="rchip sm sel" data-fitv="range">📏 Find my range</button>';
   const P=swFitKeys(song,r);if(!P)return '<div class="sw-sub">Write a line with a melody first.</div>';const nn=noteNameOct;
-  const off=Math.round(((P.lo+P.hi)/2-(r.lo+r.hi)/2)/12);
-  const st=P.now>=0.85?'<b style="color:#4ecdc4">✓ fits your voice</b>':off>0?'<b style="color:#f4b740">'+off+' octave'+(off>1?'s':'')+' too high — tap ⬇</b>':off<0?'<b style="color:#f4b740">'+(-off)+' octave'+(off<-1?'s':'')+' too low — tap ⬆</b>':'<b style="color:#f4b740">a little '+((P.lo+P.hi)/2>(r.lo+r.hi)/2?'high':'low')+' — try the ★ key</b>';
-  const top=P.keys.slice(0,4),cur=P.keys.find(k=>k.dr===0);if(!top.some(k=>k.dr===0))top.push(cur);
+  const cur=P.keys.find(k=>k.dr===0),fitsNow=P.now>=0.85,top=P.keys.slice(0,4);if(!top.some(k=>k.dr===0))top.push(cur);
+  const st=fitsNow?'<b style="color:#4ecdc4">✓ fits your voice</b>':'<b style="color:#f4b740">not in your voice yet — tap a key</b>';
   return '<div class="sw-sub" style="margin:4px 0">You '+nn(r.lo)+'–'+nn(r.hi)+' · Melody '+nn(P.lo)+'–'+nn(P.hi)+' · '+st+'</div>'+
-   '<div class="sw-sub" style="margin:6px 0 2px">1 · Key</div><div class="rchips tight">'+top.map((k,i)=>'<button class="rchip sm'+(k.dr===0?' sel':'')+'" data-fitk="'+k.dr+'" style="min-height:40px">'+(i===0&&k.fit>cur.fit?'★ ':'')+SW_SHARPN[k.root]+(k.minor?'m':'')+'</button>').join('')+'</div>'+
-   '<div class="sw-sub" style="margin:8px 0 2px">2 · Melody octave</div><div class="rchips tight"><button class="rchip sm" data-fitv="dn" style="min-height:40px">⬇ Octave down</button><button class="rchip sm" data-fitv="up" style="min-height:40px">⬆ Octave up</button>'+(SW.fitUndo&&SW.fitUndo.id===song.id?'<button class="rchip sm" data-fitv="undo" style="min-height:40px">↩ Undo</button>':'')+'</div>';}
+   '<div class="sw-sub" style="margin:6px 0 2px">Pick a key — the song moves into your voice</div><div class="rchips tight">'+top.map((k,i)=>{const on=k.dr===0&&fitsNow;
+     return '<button class="rchip sm'+(on?' sel':'')+'" data-fitk="'+k.dr+'" style="min-height:44px">'+(i===0?'★ ':'')+SW_SHARPN[k.root]+(k.minor?'m':'')+(k.dr===0?' <small style="opacity:.7">now</small>':'')+'</button>';}).join('')+
+   (SW.fitUndo&&SW.fitUndo.id===song.id?'<button class="rchip sm" data-fitv="undo" style="min-height:44px">↩ Undo</button>':'')+'</div>';}
 /* 1 · a new song's first melody lands in your octave by itself (once; change it any time in 🎤 Fit to my voice) */
 function swAutoFit(song){if(!song.autoFit||song.vshift!=null)return;const r=voxRange();if(!r)return;const P=swFitPlan(song,r);if(!P)return;
   delete song.autoFit;if(P.oct.t)song.vshift=P.oct.t;swSave();}
@@ -4794,13 +4794,14 @@ function swFitBanWire(song){view.querySelectorAll("[data-fitb]").forEach(b=>b.on
   if(a==="range"){swStopPlay();bkStop();renderVoxRange(()=>{renderIdeaLab();});return;}
   if(a==="skip"){save(mk("voice","rangeAsk"),1);swDraw();return;}
   if(a==="hush"){song.fitHush=true;swSave();swDraw();return;}
-  if(a==="fit"){SW.fitOpen=true;const bs=$("#bkSet");if(bs)bs.open=true;swDraw();setTimeout(()=>{const f=$("#swFitV");if(f)try{f.scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}},80);}});}
+  if(a==="fit"){const P=swFitKeys(song,voxRange());if(P){const K=P.keys[0],k0=swKey(song);SW.fitUndo={id:song.id,root:k0.root,minor:k0.minor,vs:(song.vshift)||0};if(K.dr)swSetKey(song,(k0.root+K.dr+12)%12,k0.minor);song.vshift=K.oct;if(!song.vshift)delete song.vshift;swSave();swStopPlay();}SW.fitOpen=true;const bs=$("#bkSet");if(bs)bs.open=true;swDraw();setTimeout(()=>{const f=$("#swFitV");if(f)try{f.scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}},80);}});}
 function swFitVWire(song){const keep=()=>{const k0=swKey(song);SW.fitUndo={id:song.id,root:k0.root,minor:k0.minor,vs:(song.vshift)||0};};
   view.querySelectorAll("[data-fitv]").forEach(b=>b.onclick=()=>{const a=b.dataset.fitv;
   if(a==="range"){swStopPlay();bkStop();SW.fitOpen=true;renderVoxRange(()=>{renderIdeaLab();});return;}
   if(a==="undo"){const U=SW.fitUndo;if(U&&U.id===song.id){const k=swKey(song);if(k.root!==U.root||k.minor!==U.minor)swSetKey(song,U.root,U.minor);song.vshift=U.vs;if(!song.vshift)delete song.vshift;SW.fitUndo=null;swSave();swStopPlay();swDraw();}return;}
   keep();song.vshift=((song.vshift)||0)+(a==="dn"?-12:12);if(!song.vshift)delete song.vshift;delete song.autoFit;swSave();swStopPlay();swDraw();});
-  view.querySelectorAll("[data-fitk]").forEach(b=>b.onclick=()=>{const dr=+b.dataset.fitk;if(!dr)return;const k0=swKey(song);keep();swSetKey(song,(k0.root+dr+12)%12,k0.minor);delete song.autoFit;swSave();swStopPlay();swDraw();});}
+  view.querySelectorAll("[data-fitk]").forEach(b=>b.onclick=()=>{const dr=+b.dataset.fitk,P=swFitKeys(song,voxRange());if(!P)return;const K=P.keys.find(k=>k.dr===dr);if(!K)return;const k0=swKey(song);keep();
+    if(dr)swSetKey(song,(k0.root+dr+12)%12,k0.minor);song.vshift=K.oct;if(!song.vshift)delete song.vshift;delete song.autoFit;swSave();swStopPlay();swDraw();});}
 function swAccSty(){const a=swData().acc||"block";return a==="band"?"block":a;}
 function swPlaySecs(secs,opt){opt=opt||{};swStopPlay();SW.noFollow=false;swFollowWatch();bkStop();if(!opt.rec)swLoudFix();unlockAudio();if(opt.full4)SW.full4=true;const D=swData(),song=swSong(),steps=swSteps(),s16=swS16(),bar=16*s16,band=false,MX=swMixHeard(),MXR=swMix(),recC=opt.rec?swRecPass(song,secs,opt.pick):[],ru=(opt.rec&&opt.runUp&&swLinesOf(song,opt.runUp.sec)[opt.runUp.li]&&(swLinesOf(song,opt.runUp.sec)[opt.runUp.li].t.trim()||swTakeFor(song,swTT(song,opt.runUp.sec),opt.runUp.li)))?opt.runUp:null,recMode=ru?"runup":(opt.rec&&recC.length)?"chords":"count",lead=ru?steps*s16:((MX.clk>0.001||band||opt.rec)&&!opt.noLead)?bar*(opt.rec?(recMode==="chords"?recC.length:2):1):0;if(opt.rec)SW._recL=[];SW.lastLines=[];let off=lead,any=false;const ev=[],seq=lead?new Array(Math.max(1,Math.round(lead/bar))).fill(null):[],pick=opt.pick;
   const pass=()=>secs.forEach(sec=>{const ls=swLinesOf(song,sec);/* no melody picked yet still plays the chords, click, groove and lyric timing (and records every line) — just no melody notes */const gOn=!!(song.guide&&song.guide.on);ls.forEach((ln,li)=>{if(pick&&!pick(sec,li))return;if(!ln.t.trim()&&!pick&&!gOn&&!swTakeFor(song,swTT(song,sec),li))return;any=true;const at=off;
