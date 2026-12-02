@@ -481,6 +481,41 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("iPhone: pressing Record doesn't make the music drop — the app's one output stage lifts playback by the amount iPhone turns it down while the mic is open (with a limiter), and goes back to normal as soon as the mic closes — by real taps", async () => {
+    const ctx = await b.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 844 } });
+    /* a stand-in microphone (the test browser has none): a quiet tone as the "voice" */
+    await ctx.addInitScript(() => { const md = navigator.mediaDevices; if (!md) return; md.getUserMedia = async (c) => { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(), d = a.createMediaStreamDestination(); g.gain.value = 0.05; o.connect(g); g.connect(d); o.start(); return d.stream; }; });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(600);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(800);
+    if (await pg.evaluate(() => SW.lib)) { await pg.getByText("Merlins").first().click(); await pg.waitForTimeout(700); }
+    const g = () => pg.evaluate(() => ({ out: AC && AC.__out ? +AC.__out.gain.value.toFixed(2) : null, lim: !!(AC && AC.__lim), live: micLive() }));
+    const idle = await g();
+    await pg.locator("#swRecB").click(); await pg.waitForTimeout(2200); const rec = await g();
+    await pg.locator("#swRecB").click(); await pg.waitForTimeout(1500); const stopped = await g();
+    /* ▶ Play closes the mic (iPhone goes back to music playback) — the lift goes with it */
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(1200); const after = await g(); await pg.locator("#swPlay").click().catch(() => {});
+    assert(rec.live && rec.out >= 1.6 && rec.lim, "while recording the level wasn't lifted: " + JSON.stringify({ idle, rec }));
+    assert(stopped.live ? stopped.out >= 1.6 : Math.abs(stopped.out - 1) < 0.05, "the lift must follow the mic (iPhone keeps playback down while it's open): " + JSON.stringify(stopped));
+    assert(!after.live && (after.out === null || Math.abs(after.out - 1) < 0.05), "after the mic closed the level didn't go back to normal: " + JSON.stringify(after));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("🎼 Show melodies: one tap opens the melody of every line in the loop you're practicing (no loop → the section you're in) without playing or recording; tap again closes them — by real taps", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud", "Let the ghosts all fade away", "The past it won't let me go"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg); await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
+    const open0 = await pg.locator(".sw-line .sw-rollbox").count(), lbl0 = await pg.locator("#swMelB").innerText();
+    await pg.locator("#swMelB").click(); await pg.waitForTimeout(250);
+    const r1 = await pg.evaluate(() => ({ rolls: document.querySelectorAll(".sw-line .sw-rollbox").length, lines: document.querySelectorAll(".sw-line").length, playing: !!SW.stopT || !!SW.vrec, lbl: document.getElementById("swMelB").textContent }));
+    if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/mel-on.png" });
+    await pg.locator("#swMelB").click(); await pg.waitForTimeout(250); const r2 = await pg.evaluate(() => ({ rolls: document.querySelectorAll(".sw-line .sw-rollbox").length, lbl: document.getElementById("swMelB").textContent }));
+    assert(open0 === 0 && /Show melodies/.test(lbl0), "melodies already open " + JSON.stringify({ open0, lbl0 }));
+    assert(r1.rolls >= 4 && !r1.playing && /Hide melodies/.test(r1.lbl), "Show melodies didn't open the section's melodies " + JSON.stringify(r1));
+    assert(r2.rolls === 0 && /Show melodies/.test(r2.lbl), "Hide melodies didn't close them " + JSON.stringify(r2));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("While recording, the controls shrink to Stop + the now-singing line, and every line being recorded (and the run-up line on Record line) keeps its melody open; after the take everything comes back", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by", "and we watch them go", "into the night"], { bpm: 160, prog: { Verse: 1 } })], cur: "a1" } });

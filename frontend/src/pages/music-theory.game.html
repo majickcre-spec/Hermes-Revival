@@ -1804,10 +1804,21 @@ var _silentEl=null;
    switch its hardware rate back and forth — the tone speeds up, slows down and crackles. So it's built here, at the engine's own rate. */
 function _silentWavURL(sr){try{sr=sr||48000;var n=Math.floor(sr*1),buf=new ArrayBuffer(44+n*2),v=new DataView(buf);function ws(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));}ws(0,"RIFF");v.setUint32(4,36+n*2,true);ws(8,"WAVE");ws(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,"data");v.setUint32(40,n*2,true);for(var i=0;i<n;i++)v.setInt16(44+i*2,(i%2)?1:-1,true);return URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));}catch(e){return "";}}
 /* iOS: play sound even when the ringer/silent switch is OFF (use the playback audio session like a music app) */
-var MIC_LIVE=[],MIC_PEND=0;(function(){try{var md=navigator.mediaDevices;if(md&&md.getUserMedia&&!md.__mjk){var g=md.getUserMedia.bind(md);md.getUserMedia=function(c){var au=!!(c&&c.audio);if(au){MIC_PEND++;try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}}return g(c).then(function(st){if(au)MIC_PEND=Math.max(0,MIC_PEND-1);if(au){window._micDirty=true;try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}MIC_LIVE.push(st);st.getTracks().forEach(function(t){t.addEventListener("ended",function(){setTimeout(audioPlaybackCategory,50);});});}return st;},function(err){if(au)MIC_PEND=Math.max(0,MIC_PEND-1);throw err;});};md.__mjk=1;}}catch(e){}})();
+var MIC_LIVE=[],MIC_PEND=0;(function(){try{var md=navigator.mediaDevices;if(md&&md.getUserMedia&&!md.__mjk){var g=md.getUserMedia.bind(md);md.getUserMedia=function(c){var au=!!(c&&c.audio);if(au){MIC_PEND++;try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}}return g(c).then(function(st){if(au)MIC_PEND=Math.max(0,MIC_PEND-1);if(au){window._micDirty=true;try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}MIC_LIVE.push(st);setTimeout(function(){try{outLevel();}catch(e){}},0);st.getTracks().forEach(function(t){t.addEventListener("ended",function(){setTimeout(audioPlaybackCategory,50);});});}return st;},function(err){if(au)MIC_PEND=Math.max(0,MIC_PEND-1);throw err;});};md.__mjk=1;}}catch(e){}})();
 (function(){try{var T=window.MediaStreamTrack&&MediaStreamTrack.prototype;if(T&&T.stop&&!T.__mjk){var o=T.stop;T.stop=function(){var r=o.apply(this,arguments);if(this.kind==="audio")setTimeout(audioPlaybackCategory,60);return r;};T.__mjk=1;}}catch(e){}})();
+/* one output stage for the whole app: every sound goes through it (a safety limiter on top), so the level can be lifted while recording.
+   iPhone turns playback down 30–50% whenever the mic is open (it does this to every app that plays and records); we lift it back by the same amount. */
+var REC_BOOST=1.7;
+function isIOSdev(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
+function acOut(a){if(!a||a!==AC)return null;if(!a.__out){var g=a.createGain(),lim=a.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;
+  _oConnect.call(g,lim);_oConnect.call(lim,a.destination);a.__out=g;a.__lim=lim;g.gain.value=outK();}return a.__out;}
+function outK(){return isIOSdev()&&micLive()?REC_BOOST:1;}
+function outLevel(){try{if(AC&&AC.__out)AC.__out.gain.setTargetAtTime(outK(),AC.currentTime,0.08);}catch(e){}}
+var _oConnect=AudioNode.prototype.connect,_oDisconnect=AudioNode.prototype.disconnect;
+(function(){try{AudioNode.prototype.connect=function(d){if(AC&&d===AC.destination&&this!==AC.__lim){var o=acOut(AC);if(o){var args=[].slice.call(arguments);args[0]=o;return _oConnect.apply(this,args);}}return _oConnect.apply(this,arguments);};
+  AudioNode.prototype.disconnect=function(d){if(AC&&d&&d===AC.destination&&AC.__out&&this!==AC.__lim){var args=[].slice.call(arguments);args[0]=AC.__out;try{return _oDisconnect.apply(this,args);}catch(e){return;}}return _oDisconnect.apply(this,arguments);};}catch(e){}})();
 function micLive(){if(MIC_PEND>0)return true;MIC_LIVE=MIC_LIVE.filter(function(st){return st.getAudioTracks().some(function(t){return t.readyState==="live";});});return MIC_LIVE.length>0;}
-function audioPlaybackCategory(){try{if(navigator.audioSession){if(!micLive()){if(navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}}}catch(e){}
+function audioPlaybackCategory(){outLevel();try{if(navigator.audioSession){if(!micLive()){if(navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}}}catch(e){}
   try{if(typeof BGK!=="undefined"&&BGK.el&&BGK.on){if(_silentEl&&!_silentEl.paused)_silentEl.pause();return;} /* the session's own player keeps iPhone awake — never two players at once */
     var sr=AC?AC.sampleRate:48000;if(_silentEl&&_silentEl._sr!==sr){try{_silentEl.pause();}catch(e){}_silentEl=null;}
     if(!_silentEl){_silentEl=new Audio(_silentWavURL(sr));_silentEl._sr=sr;_silentEl.loop=true;_silentEl.setAttribute("playsinline","");_silentEl.setAttribute("webkit-playsinline","");_silentEl.preload="auto";}if(_silentEl.paused)_silentEl.play().catch(function(){});}catch(e){}}
@@ -4196,7 +4207,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
     <div id="swSecs">${secHTML}</div>
     <div class="rchips tight" style="justify-content:center;margin:6px 0">${["Verse","Pre-Chorus","Chorus","Bridge","Outro"].map(t=>'<button class="rchip sm" data-add="'+t+'">+ '+t+'</button>').join("")}</div>
     <div id="swCtl"${SW.vrec?' class="sw-recing"':''}><div class="sw-tempo"><button id="swTm" aria-label="Slower">−</button><span id="swTv">${song.bpm||90} BPM</span><button id="swTp" aria-label="Faster">+</button><button id="swClk" class="${D.click?"sel":""}">Click ${D.click?"on":"off"}</button></div>
-    <div class="actions"><button class="btn" id="swPlay">${SW.stopT?"■ Stop":swPlayLbl()}</button><button class="btn ghost" id="swRecB">${SW.vrec?"■ Stop recording":swRecBtnLbl()}</button><button class="btn ghost" id="swJam">${JAM&&JAM.on?"■ Stop jam":"🎤 Jam"}</button><button class="btn ghost" id="swVoice" style="display:none">${SW.voiceQ?"■ Stop voice":"🎤 My voice"}</button></div>
+    <div class="actions"><button class="btn" id="swPlay">${SW.stopT?"■ Stop":swPlayLbl()}</button><button class="btn ghost" id="swRecB">${SW.vrec?"■ Stop recording":swRecBtnLbl()}</button><button class="btn ghost" id="swMelB" aria-pressed="${!!SW.mshow}">${SW.mshow?"🎼 Hide melodies":"🎼 Show melodies"}</button><button class="btn ghost" id="swJam">${JAM&&JAM.on?"■ Stop jam":"🎤 Jam"}</button><button class="btn ghost" id="swVoice" style="display:none">${SW.voiceQ?"■ Stop voice":"🎤 My voice"}</button></div>
     <div id="swBncTop"></div>
     ${swLoopRow(song,D)}
     ${swGuideRow(song)}
@@ -4268,7 +4279,7 @@ function swWire(D,song){
   if($("#swHear"))$("#swHear").onclick=()=>{const m=swMix();if(!(m.vox>0.05)){m.vox=0.8;swMixApply();}if(SW.stopT){SW.loopOn=false;swStopPlay();}swPlayMain();};if($("#swThrow"))$("#swThrow").onclick=swThrowLast;
   view.querySelectorAll("[data-mix]").forEach(r=>{const k=r.dataset.mix;r.oninput=()=>{const m=swMix();m[k]=r.value/100;if(k==="clk")D.click=m.clk>0;const l=r.nextElementSibling;if(l)l.textContent=+r.value?r.value+"%":"off";swMixApply();};r.onchange=()=>swSave();});
   
-  if($("#swBounce"))$("#swBounce").onclick=swBounce;swBncPaint();swLoopMark();
+  if($("#swBounce"))$("#swBounce").onclick=swBounce;swBncPaint();swLoopMark();if($("#swMelB"))$("#swMelB").onclick=swMelToggle;if(SW.mshow)swRecMark();
   const vb=$("#swVoice");if(vb)vb.onclick=()=>{if(SW.voiceQ||SW.takeAud){swStopPlay();swDraw();return;}
     const tags=[...new Set(song.sections.filter(x=>swTakeN(song,swTT(song,x))).map(x=>swTT(song,x)))];
     if(!tags.length){vb.textContent="No recordings yet — 🎤 Sing it in";setTimeout(()=>{if(vb.isConnected&&!SW.voiceQ)vb.textContent="🎤 My voice";},2200);return;}
@@ -4911,10 +4922,15 @@ function swLoopKeys(){const D=swData(),song=swSong(),L=D.loop;if(!L)return null;
   return keys;}
 function swRecMark(){const R=SW.vrec;const ctl=$("#swCtl");if(ctl)ctl.classList.toggle("sw-recing",!!R);view.querySelectorAll(".sw-line").forEach(e=>e.classList.toggle("recOn",!!(R&&R.keys&&R.keys.has(e.dataset.s+":"+e.dataset.l))));
   /* while you record, every line you're singing (and the run-up line) keeps its melody open, so you can read the song as you sing */
-  if(!R&&!SW.pshow)return;const song=swSong(),A=swAnchorGet();view.querySelectorAll(".sw-line").forEach(e=>{if(!swRecShows(e.dataset.s,+e.dataset.l))return;if(!e.classList.contains("on"))e.classList.add("op");
+  if(!R&&!SW.pshow&&!SW.mshow)return;const song=swSong(),A=swAnchorGet();view.querySelectorAll(".sw-line").forEach(e=>{if(!swRecShows(e.dataset.s,+e.dataset.l))return;if(!e.classList.contains("on"))e.classList.add("op");
     if(!e.querySelector(".sw-rollbox")){const sec=song.sections.find(x=>x.id===e.dataset.s),fe=e.querySelector(".sw-fit");if(sec&&fe){const h=swLineRoll(song,sec,+e.dataset.l);if(h)fe.insertAdjacentHTML("beforebegin",h);}}});swAnchorSet(A);}
 /* lines kept open while you record them, or while a loop / selected lines play */
-function swRecShows(sid,li){const R=SW.vrec,k=sid+":"+li;return !!((R&&R.show&&R.show.has(k))||(SW.pshow&&SW.pshow.has(k)));}
+function swRecShows(sid,li){const R=SW.vrec,k=sid+":"+li;return !!((R&&R.show&&R.show.has(k))||(SW.pshow&&SW.pshow.has(k))||(SW.mshow&&swMelKeys().has(k)));}
+/* 🎼 Show melodies: the lines of the loop you're practicing (no loop: the section you're in) keep their melody open — no need to press play or record */
+function swMelKeys(){const k=swLoopKeys();if(k&&k.size)return k;const song=swSong(),out=new Set(),sid=(SW.active&&SW.active.s)||(song.sections[0]&&song.sections[0].id),sec=song.sections.find(x=>x.id===sid);
+  if(sec)swLinesOf(song,sec).forEach((ln,li)=>{if(ln.t.trim())out.add(sec.id+":"+li);});return out;}
+function swMelToggle(){SW.mshow=!SW.mshow;const b=$("#swMelB");if(b){b.textContent=SW.mshow?"🎼 Hide melodies":"🎼 Show melodies";b.setAttribute("aria-pressed",SW.mshow);}
+  if(SW.mshow){swRecMark();return;}const A=swAnchorGet();view.querySelectorAll(".sw-line.op").forEach(e=>{if(swRecShows(e.dataset.s,+e.dataset.l))return;e.classList.remove("op");const rb=e.querySelector(".sw-rollbox");if(rb&&!e.classList.contains("on"))rb.remove();});swAnchorSet(A);}
 function swLoopMark(){const k=swLoopKeys();view.querySelectorAll(".sw-line").forEach(e=>e.classList.toggle("lp",!!(k&&k.has(e.dataset.s+":"+e.dataset.l))));}
 /* no words yet (picked the key and chords first): Play song plays your chords with the groove, so you can hear them before writing */
 function swHasWords(song){return song.sections.some(sec=>swLinesOf(song,sec).some(ln=>ln.t.trim()));}
