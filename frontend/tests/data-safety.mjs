@@ -627,6 +627,21 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("Change code: signed in, 'Change code' asks for the current and new code; a wrong current code says so and keeps you signed in; the right one saves (the server gets old + new) — by real taps", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); const sent = [];
+    await ctx.route(FAKE_API + "/api/auth/code", async (r) => { const b = JSON.parse(r.request().postData() || "{}"); sent.push(b); const ok = b.old === "1111";
+      await r.fulfill({ status: ok ? 200 : 403, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(ok ? { ok: true } : { error: "Your current code is not right." }) }); });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(900);
+    await pg.locator("#cloudCode").click(); await pg.locator("#ccOld").fill("9999"); await pg.locator("#ccNew").fill("2468"); await pg.locator("#ccSave").click(); await pg.waitForTimeout(500);
+    const wrong = await pg.locator("#ccFb").innerText(), stillIn = await pg.evaluate(() => !!acctTok());
+    await pg.locator("#ccOld").fill("1111"); await pg.locator("#ccSave").click(); await pg.waitForTimeout(500); const ok = await pg.locator("#codeForm").innerText();
+    assert(/not right/.test(wrong) && stillIn, "wrong current code: " + JSON.stringify({ wrong, stillIn }));
+    assert(/New code saved/.test(ok) && sent.length === 2 && sent[1].old === "1111" && sent[1].code === "2468", "saving: " + JSON.stringify({ ok, sent }));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("One person = one account: on Travis's phone, Star's card belongs to Star's account — signed in as travis only Trav shows and syncs; 'Switch account' → star shows only Star and only her songs reach her account; switching back brings Trav back; nothing is deleted from the phone", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis");
     /* pretend server with the real rules: each player belongs to one account; unowned ones are claimed on save; others' players are dropped */

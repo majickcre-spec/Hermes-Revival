@@ -5,7 +5,7 @@ import type { Express, Request, Response } from 'express';
 import { storage } from './storage.js';
 import { initTakes, listTakes, getTake, putTake, vaultSongs, vaultFind, TAKE_MAX } from './takes.js';
 import { versionsFind } from './takes.js';
-import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount } from './accounts.js';
+import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount, changeCode } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
 import { putSession, putEeg, listSessions, getSession, getEeg, claudeKey, accountForKey, mdIndex, mdReport, csvTimeline, csvRR, putHeartlog, setResearch, deleteMine, adminSummary, adminCsv, adminFull } from './sessions.js';
@@ -37,6 +37,11 @@ export function registerRoutes(app: Express) {
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try { const { username, code } = req.body || {}; res.json(await login(username, code)); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Could not sign in.' }); }
+  });
+  app.post('/api/auth/code', async (req: Request, res: Response) => {
+    const id = requireAuth(req, res); if (!id) return;
+    try { const { old, code } = req.body || {}; res.json(await changeCode(id, old, code)); }
+    catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Could not change the code.' }); }
   });
   app.get('/api/state', async (req: Request, res: Response) => {
     const id = requireAuth(req, res); if (!id) return;

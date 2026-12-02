@@ -113,6 +113,14 @@ export async function setCode(username: string, code: string): Promise<boolean> 
   if (sql) await sql`UPDATE accounts SET code_hash = ${hashCode(code)} WHERE id = ${acc.id}`; else acc.code_hash = hashCode(code);
   return true;
 }
+/* a signed-in person changes their own code (needs the current one) */
+export async function changeCode(id: string, oldCode: string, code: string) {
+  const acc = sql ? ((await sql`SELECT id, code_hash FROM accounts WHERE id = ${id}`)[0] as any) : null;
+  if (!acc) throw err(404, 'Account not found.');
+  if (!verifyCode(String(oldCode || ''), acc.code_hash)) throw err(403, 'Your current code is not right.');
+  if (!code || String(code).length < 4) throw err(400, 'New code must be at least 4 characters.');
+  await sql!`UPDATE accounts SET code_hash = ${hashCode(String(code))} WHERE id = ${id}`; return { ok: true };
+}
 export async function login(username: string, code: string) {
   const uname = (username || '').trim().toLowerCase();
   const acc = await findByUsername(uname);

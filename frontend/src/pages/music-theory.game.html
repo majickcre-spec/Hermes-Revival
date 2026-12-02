@@ -17753,7 +17753,7 @@ function acctSignIn(mode,u,c){var p=(mode==="register")?acctRegister(u,c):acctLo
 (function(){try{var s=document.createElement("style");s.textContent="#cloudBar{margin:20px auto 0;max-width:420px}.cloudnote{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.55}.cloudnote a{color:var(--muted)}.cloudtabs{display:flex;gap:6px;margin-bottom:10px}.ctab{flex:1;padding:.5rem;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--muted);cursor:pointer;font-size:.86rem}.ctab.sel{background:rgba(52,224,198,.18);color:#fff;border-color:rgba(52,224,198,.5)}";document.head.appendChild(s);}catch(e){}})();
 function renderCloudBar(){var el=$("#cloudBar");if(!el)return;
   if(!syncOn()){el.innerHTML='<div class="cloudnote">On the full site you can create an account to sync your players across devices.</div>';return;}
-  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};
+  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudCode">Change code</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};var cc0=$("#cloudCode");if(cc0)cc0.onclick=function(e){e.preventDefault();showCodeForm();};
     var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};
     if(!medAcc().admin)medRefresh().then(function(){if(medAcc().admin&&!$("#cloudUsage")&&!gate.hidden)renderCloudBar();});return;}
   el.innerHTML='<button class="btn ghost" id="cloudBtn" style="width:100%">☁ Sign In / Sign Up — sync your progress across devices</button><div id="cloudForm"></div>';
@@ -17772,6 +17772,15 @@ function renderMedAccess(){gate.hidden=true;home.hidden=true;view.hidden=false;w
   $("#maAdd").onclick=function(){var n=($("#maName").value||"").trim();if(n.length<2){fb.textContent="Type their account name.";return;}send(n,true);};
   $("#maName").onkeydown=function(e){if(e.key==="Enter")$("#maAdd").click();};
   _api("/api/admin/access",{}).then(function(j){if(j&&j.error){fb.textContent=j.error;return;}paint((j&&j.meditation)||[]);}).catch(function(){fb.textContent="Can't reach the server — check your internet.";});}
+/* change your own sign-in code: current code + new code (4+), right on the Who's playing screen */
+function showCodeForm(){var el=$("#cloudBar");if(!el||$("#codeForm"))return;el.insertAdjacentHTML("beforeend",'<div id="codeForm" class="cloudform" style="max-width:420px;margin:10px auto 0;display:flex;flex-direction:column;gap:8px">'+
+  '<label class="sw-sub" for="ccOld">Current code</label><input id="ccOld" type="password" autocomplete="current-password" style="min-height:44px;font-size:1.1rem;text-align:center">'+
+  '<label class="sw-sub" for="ccNew">New code — 4+ characters</label><input id="ccNew" type="password" autocomplete="new-password" style="min-height:44px;font-size:1.1rem;text-align:center">'+
+  '<div id="ccFb" class="sw-sub" style="min-height:1.2em;text-align:center"></div><div style="display:flex;gap:8px"><button class="btn ghost" id="ccCancel" style="flex:1">Cancel</button><button class="btn" id="ccSave" style="flex:2">Save new code</button></div></div>');
+  var fb=$("#ccFb");$("#ccOld").focus();$("#ccCancel").onclick=function(){var f=$("#codeForm");if(f)f.remove();};
+  $("#ccSave").onclick=function(){var o=$("#ccOld").value,n=$("#ccNew").value;if(n.length<4){fb.textContent="New code must be at least 4 characters.";return;}fb.textContent="Saving…";
+    _api("/api/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({old:o,code:n})}).then(function(){var f=$("#codeForm");if(f)f.innerHTML='<div class="sw-sub" style="text-align:center;color:#4ecdc4"><b>✓ New code saved.</b> Use it next time you sign in.</div>';setTimeout(function(){var f2=$("#codeForm");if(f2)f2.remove();},4000);})
+      .catch(function(e){fb.textContent=(e&&e.message)||"Couldn't change the code — check your internet and try again.";});};}
 function showCloudForm(){var f=$("#cloudForm");if(!f)return;var mode="login";
   function go(){var u=($("#caName").value||"").trim(),c=$("#caCode").value||"",fb=$("#caFb");
     if(u.length<2){fb.textContent="Enter an account name (2+ characters).";return;}
