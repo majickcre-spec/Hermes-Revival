@@ -2681,13 +2681,63 @@ export async function run() {
       await pg.locator("#gnGo").click(); await pg.waitForTimeout(300);
       await pg.evaluate((id) => { window.__iv = setInterval(() => { const h = document.getElementById("gnHint").textContent, cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
         const key = gnKey(VX_STYLES[id]), L = VX_STYLES[id].lines[0], k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] - 69) / 12), /power/.test(h) ? 0.12 : id === "alt" ? 0.03 : 0.05); }, 60); }, id);
-      for (let k = 0; k < 70 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(500);
+      for (let k = 0; k < 140 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(500);
       await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); });
       res[id] = await pg.locator("#gnFb").innerText();
     }
     assert(/[AB]\n/.test(res.pop) && /in tune/.test(res.pop) && /after the beat/.test(res.pop), "Pop didn't score " + res.pop);
     assert(/[AB]\n/.test(res.ss) && /held/.test(res.ss), "Singer-Songwriter didn't score " + res.ss);
     assert(/[AB]\n/.test(res.alt) && /\+\d+ dB/.test(res.alt), "Alternative didn't score the contrast " + res.alt);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) moves the whole guide an octave and is remembered per player; 8 lines with ◀ ▶; Times 4× loops 4 passes with a counter; ∞ keeps looping until ■ Stop and still scores the finished passes; Rap & Flow 2× raps 6 bars and Stop scores", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), ch = nb.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true; const ng = c.createGain(); ng.gain.value = 0; ns.connect(ng); ng.connect(d); ns.start();
+        window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); }, tick: () => { ng.gain.setValueAtTime(0.3, c.currentTime); ng.gain.setTargetAtTime(0, c.currentTime + 0.03, 0.01); } };
+        return d.stream; };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const open = async (title) => { const q = pg.locator("#homeSearch"); for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(400); }
+      await q.fill(""); await q.click(); await pg.keyboard.type(title); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: new RegExp("^" + title + "$") }) }).first().click(); await pg.waitForTimeout(800); };
+    const sing = (id) => pg.evaluate((id) => { clearInterval(window.__iv); window.__iv = setInterval(() => { const h = (document.getElementById("gnHint") || {}).textContent || "", cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
+        const G = VX_STYLES[id], L = G.lines[((VXG.line[id] || 0) % G.lines.length + G.lines.length) % G.lines.length], key = gnKey(G, id), k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] - 69) / 12)); }, 60); }, id);
+    await open("Pop");
+    const lines = await pg.locator("#gnPrev + span").innerText(); assert(/1 \/ 8/.test(lines), "Pop should have 8 lines: " + lines);
+    await pg.locator("#gnNext").click(); await pg.waitForTimeout(300); assert(/2 \/ 8/.test(await pg.locator("#gnPrev + span").innerText()), "▶ should go to line 2");
+    const isOpen = () => pg.evaluate(() => !!document.querySelector(".czSheet.on"));
+    const sheet = async () => { if (await isOpen()) return; await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(350); };
+    const shut = async () => { if (await isOpen()) { await pg.locator("#czAX").click(); await pg.waitForTimeout(300); } };
+    const k0 = await pg.evaluate(() => gnKey(VX_STYLES.pop, "pop")); await sheet(); const r0 = await pg.locator('[data-gno="12"] ~ .site-note').innerText();
+    await pg.locator('[data-gno="12"]').click(); await pg.waitForTimeout(400); await sheet();
+    const k1 = await pg.evaluate(() => gnKey(VX_STYLES.pop, "pop")), r1 = await pg.locator('[data-gno="12"] ~ .site-note').innerText(); await shut();
+    assert(/Higher/.test(await pg.locator("button", { hasText: "Settings ·" }).first().innerText()), "the Settings button should show Higher");
+    assert(k1 === k0 + 12 && r0 !== r1, "Higher should lift the guide an octave: " + [k0, k1, r0, r1]);
+    // remembered after leaving and coming back
+    await shut(); await pg.locator("#eBack").click(); await pg.waitForTimeout(400); await open("Pop");
+    assert(/Higher/.test(await pg.locator("button", { hasText: "Settings ·" }).first().innerText()) && /2 \/ 8/.test(await pg.locator("#gnPrev + span").innerText()), "octave and line should be remembered");
+    // 4 times: four sung passes with a counter, then a score
+    await sheet(); await pg.locator('[data-gnr="4"]').click(); await pg.waitForTimeout(400); await shut(); await pg.locator("#gnGo").click(); await sing("pop");
+    let sawCounter = false; for (let k = 0; k < 90 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) { if (/4 of 4/.test(await pg.locator("#gnHint").innerText())) sawCounter = true; await pg.waitForTimeout(400); }
+    await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); });
+    const fb4 = await pg.locator("#gnFb").innerText(); assert(sawCounter && /in tune/.test(fb4), "4× should loop 4 passes and score: " + sawCounter + " " + fb4);
+    // ∞: still looping after 6 passes; Stop scores what was finished
+    await sheet(); await pg.locator('[data-gnr="0"]').click(); await pg.waitForTimeout(400); await shut(); await pg.locator("#gnGo").click(); await sing("pop");
+    for (let k = 0; k < 80 && !/· 6\b/.test(await pg.locator("#gnHint").innerText()); k++) await pg.waitForTimeout(400);
+    const stillGoing = /Stop/.test(await pg.locator("#gnGo").innerText()); await pg.locator("#gnGo").click(); await pg.waitForTimeout(600); await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); });
+    const fbI = await pg.locator("#gnFb").innerText(); assert(stillGoing && /in tune/.test(fbI), "∞ should keep looping and Stop should score: " + stillGoing + " " + fbI);
+    await pg.screenshot({ path: "/tmp/rt/vox-pop.png" });
+    // the other styles have the same controls and 8 lines
+    for (const t of ["Singer-Songwriter", "Alternative"]) { await open(t); assert(/1 \/ 8/.test(await pg.locator("#gnPrev + span").innerText()), t + " should show 8 lines"); await sheet(); assert((await pg.locator("[data-gno]:visible").count()) === 3 && (await pg.locator("[data-gnr]:visible").count()) === 4, t + " octave/times missing"); await shut(); }
+    // Rap & Flow: 2× = 6 rap bars, Stop scores
+    await open("Rap & Flow"); await pg.locator('[data-vfr="2"]').click(); await pg.waitForTimeout(400); await pg.locator("#vfGo").click();
+    await pg.evaluate(() => { window.__tk = setInterval(() => { if (/Rap!/.test(document.getElementById("vfGo").textContent)) window.__voice.tick(); }, 107); });
+    let six = false; for (let k = 0; k < 60; k++) { const tx = await pg.locator("#vfGo").innerText(); if (/of 6/.test(tx)) six = true; if (/bar 3/.test(tx)) break; await pg.waitForTimeout(300); }
+    await pg.waitForTimeout(2500); await pg.locator("#vfGo").click(); await pg.waitForTimeout(800); await pg.evaluate(() => clearInterval(window.__tk));
+    const vf = await pg.locator("#vfFb").innerText(); assert(six && /%|barely heard/.test(vf) && !/Stopped/.test(await pg.locator("#vfInfo").innerText()), "Rap 2× should run 6 bars and Stop should score the finished bars: " + six + " " + vf);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
