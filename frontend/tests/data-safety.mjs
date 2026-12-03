@@ -637,6 +637,15 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("Fit-the-beat suggestions stay real sentences: every version keeps your meaningful words in the same order (only a pickup word added, a filler word dropped, or a contraction) — never 'Me where I went wrong tell'", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, {}); await open(pg);
+    const bad = await pg.evaluate(() => { const L = ["Tell me where I went wrong", "I am the one who walks alone", "The ghosts all fade away", "So let the heart sing out loud", "Now I rise I'm here to shine", "Where can I find you in this crowd", "I do not need anything", "The past it won't let me go"], fill = { a: 1, an: 1, the: 1, just: 1, really: 1, very: 1, so: 1, all: 1, now: 1, oh: 1, yeah: 1, well: 1, and: 1 },
+      norm = (t) => t.toLowerCase().replace(/[^a-z'\s]/g, "").replace(/\bi'm\b/g, "i am").replace(/\bdon't\b/g, "do not").replace(/\bwon't\b/g, "will not").replace(/\bcan't\b/g, "can not").replace(/\bit's\b/g, "it is").replace(/'cause/g, "").split(/\s+/).filter((w) => w && !fill[w]), out = [];
+      L.forEach((t) => { const o = norm(t); swLineVariants(t).forEach((v) => { const n = norm(v); if (n.join(" ") !== o.join(" ")) out.push(t + " → " + v); }); }); return out; });
+    assert(!bad.length, "these versions changed or reordered real words: " + JSON.stringify(bad.slice(0, 6)));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Range, automatically: no range → asked once under the title (Skip = never again); with a range, an old song that sits badly says so with 'Fit it' (one tap fits it, Undo puts it back; Not now hides it for that song); a new song's first melody lands in your octave by itself", async () => {
     const ctx = await fresh(); const old = song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud"], { bpm: 90, prog: { Verse: 1 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old], cur: "a1" } }); await open(pg);
