@@ -186,7 +186,7 @@ uniform vec2 R;uniform float T,B,M,Z,F,K,NP,PR;uniform vec3 PAL,PAL2;uniform vec
 vec3 ry(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
 vec3 rx(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
 uniform float YAW,PIT,FO,NF,MS,LZ,HB,HC,GS,CRY,GZ,AU,ROLL,WARP,KN,KF,IO,LV,FL,IO2,BRA,SIL,TP,TW,TR,TPA,TPB,CYW,CYS,CYA,CYV,CYC,FB,FR,FK,FL2,FA,FO2;
-uniform vec4 TM;uniform vec4 TF[6];uniform vec4 CY0,CY1;uniform float HCB,HV;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];uniform vec4 FV[8];uniform vec4 CYN;
+uniform vec4 TM;uniform vec4 TF[6];uniform vec4 CY0,CY1;uniform float HCB,HV;uniform vec3 CP;uniform vec3 AD;uniform vec3 FN[20];uniform vec4 FV[8];uniform vec4 CYN;uniform vec4 FX,FY;
 vec3 pal(float t,vec3 d){return .5+.5*cos(6.2831*(t+d));}
 /* the inner wall: a kaleidoscopic 3D fractal evaluated on the direction you look, so it surrounds you with no seams */
 vec3 wall(vec3 d,vec3 ph,float k,float sc){vec3 p=d*sc;p.xz=mat2(cos(T*.01),-sin(T*.01),sin(T*.01),cos(T*.01))*p.xz;
@@ -424,10 +424,28 @@ vec3 cyma(vec2 uv,float px){float R0=.43,r=length(uv);vec3 tint=tpal(CYC),tint2=
  col+=tint*.05*exp(-r*r*20.);return col;}
 /* FLOWER OF LIFE: one seed blooms ring by ring into nineteen and thirty-seven circles; where two circles overlap a petal opens */
 vec3 fpal(float t){return .55+.45*cos(6.2831*(t+vec3(.0,.12,.3)));}
-vec3 flower(vec2 uv,float px){float S=.078,r0=length(uv);vec2 p=trot(FR)*uv;float rad=S*FK,Rb=3.*S*FK+.004,clip=smoothstep(3.3,3.9,FB);
+/* a tiny Flower of Life lattice, turning the other way: flowers inside the flower */
+vec3 flMicro(vec2 p,float px,float S,float hue){float sc=S/3.2;vec2 f=trot(-FR*3.-T*.02)*p/sc,hx=vec2(1.,1.7320508);vec2 g1=mod(f,hx)-hx*.5,g2=mod(f-hx*.5,hx)-hx*.5;
+ float fol=min(abs(length(g1)-1.),abs(length(g2)-1.)),pf=px/sc;float ln=smoothstep(pf*1.6,0.,fol);float pulse=.6+.4*sin(T*1.3-length(p)*40.);
+ return mix(fpal(hue+.62),vec3(1.,.95,.85),.35)*ln*pulse*.85;}
+float sgD(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h);}
+/* Metatron's Cube: thirteen centres, every one joined to every other, drawn line by line; or golden spirals flowing out from the seed */
+vec3 flOver(vec2 uv,float px,float S,float Rb,float hue){vec3 col=vec3(0.);float ov=FY.y,r=length(uv);vec2 q=trot(FR)*uv;
+ if((FY.x<1.5||FY.x>3.5)&&r<2.*S*FK+.03){float ml=0.,gw=0.,pid=0.;
+  for(int i=0;i<13;i++){float fi=float(i),ai=(fi<6.5?fi-1.:fi-7.)*1.0471976,ri=i==0?0.:(i<7?S:2.*S)*FK;vec2 A=ri*vec2(cos(ai),sin(ai));
+   for(int j=0;j<13;j++){if(j<=i)continue;float fj=float(j),aj=(fj<6.5?fj-1.:fj-7.)*1.0471976,rj=(j<7?S:2.*S)*FK;vec2 B=rj*vec2(cos(aj),sin(aj));pid+=1.;
+    float rev=clamp(ov*95.-pid,0.,1.);if(rev<=0.)continue;float d=sgD(q,A,B);ml=max(ml,rev*smoothstep(px*1.3,0.,d-px*.2));gw=max(gw,rev*exp(-d/.006));}}
+  vec3 lc=mix(vec3(1.,.86,.55),fpal(hue+.5+.1*sin(T*.5)),.45);col+=lc*(ml*.75+gw*.22)*min(1.,ov*1.5);}
+ if(FY.x>1.5&&FY.x<2.5||FY.x>3.5){float b=.3063489,lr=log(max(r,.002)),a=atan(q.y,q.x);
+  float s1=(a+lr/b)*8./6.2831853-T*.12,s2=(a-lr/b)*13./6.2831853+T*.09;float w1=abs(fract(s1)-.5),w2=abs(fract(s2)-.5);
+  float lw=clamp(px*4.5/max(r,.01),.015,.22);float l=smoothstep(.5-lw,.5,w1)+.8*smoothstep(.5-lw,.5,w2);
+  float mask=smoothstep(.015,.05,r)*smoothstep(Rb+.24,Rb+.02,r)*ov;float flow=.6+.4*sin(lr*6.-T*2.);
+  col+=mix(fpal(hue+.75),vec3(.7,1.,.9),.3)*l*mask*flow*1.1;}
+ return col;}
+vec3 flower(vec2 uv,float px){float fit=max(1.,(.27+.29*FX.y)/.56);uv*=fit;px*=fit;float S=.078,r0=length(uv);vec2 p=trot(FR)*uv;float rad=S*FK,Rb=3.*S*FK+.004,clip=smoothstep(3.3,3.9,FB);
  float cnt=0.,lines=0.,grow=0.,halo=0.,cg=0.,cgl=0.,cgo=0.,chh=0.;vec2 c1=vec2(0.),c2=vec2(0.);
  for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++){float fi=float(i),fj=float(j),k=max(max(abs(fi),abs(fj)),abs(fi+fj));if(k>3.)continue;
-  vec2 c=S*vec2(fi+.5*fj,.8660254*fj);float sw=k<.5?0.:fract(atan(c.y,c.x)/6.2831853+1.);
+  vec2 c=S*vec2(fi+.5*fj,.8660254*fj);float sw=k<.5?0.:fract(FX.w*fract(atan(c.y,c.x)/6.2831853+1.)+FY.w+2.);
   float g=clamp((FB-k-sw*.5)/.5,0.,1.);g=g*g*(3.-2.*g);if(g<=0.)continue;
   vec2 cl=c;if(k>.5){c=trot(FA*(mod(k,2.)<.5?-1.:1.))*c;c+=S*.07*(k/3.)*g*vec2(sin(T*.53+fi*1.7+fj*2.3),cos(T*.47+fi*2.1-fj*1.3));}
   float rr=rad*(.15+.85*g)*(1.+.02*sin(T*.9+k*1.3+sw*9.)),d=length(p-c);float lw=smoothstep(px*1.3,0.,abs(d-rr)-px*.3)*g;
@@ -440,8 +458,9 @@ vec3 flower(vec2 uv,float px){float S=.078,r0=length(uv);vec2 p=trot(FR)*uv;floa
  vec3 col=vec3(0.);float hue=FO2+r0*.6;
  if(cnt>1.5&&cnt<2.5){vec2 du=c2-c1;float L=length(du);vec2 u=du/max(L,1e-4),m=(c1+c2)*.5;float hw=max(rad-L*.5,1e-4),hl=sqrt(max(rad*rad-L*L*.25,1e-6));
   float t=dot(p-m,u)/hw,a=length(p-m-u*dot(p-m,u))/hl;float body=pow(max(1.-t*t,0.),.6)*(1.-.55*a*a);
-  float vein=smoothstep(px*1.4,0.,abs(dot(p-m,u)))*(1.-a)*.55;col=fpal(hue+length(m)*.9)*(.22+.75*body)+vec3(1.,.95,.85)*vein*.5;}
- else if(cnt>2.5)col=fpal(hue+.5)*(.32+.2*sin(T*.7+r0*14.));else if(cnt>.5)col=fpal(hue+.25)*.07;
+  float vein=smoothstep(px*1.4,0.,abs(dot(p-m,u)))*(1.-a)*.55;col=fpal(hue+length(m)*.9)*(.22+.75*body)+vec3(1.,.95,.85)*vein*.5;
+  if(FY.x>2.5&&FY.y>.001){col+=flMicro(p,px,S,hue)*body*FY.y;}}
+ else if(cnt>2.5){col=fpal(hue+.5)*(.32+.2*sin(T*.7+r0*14.));if(FY.x>2.5&&FY.y>.001)col+=flMicro(p,px,S,hue)*.7*FY.y;}else if(cnt>.5)col=fpal(hue+.25)*.07;
  col=mix(col,mix(vec3(1.,.84,.5),vec3(1.),.3),lines*.62)+vec3(1.,.9,.7)*grow*.45;
  col+=fpal(hue+.35+.1*sin(T*.3))*halo*.14;
  vec3 gc=fpal(chh);col+=gc*cgl*.55+mix(gc,vec3(1.),.45)*cgo*1.1;
@@ -449,18 +468,19 @@ vec3 flower(vec2 uv,float px){float S=.078,r0=length(uv);vec2 p=trot(FR)*uv;floa
  float bo=clip;col+=vec3(1.,.85,.55)*bo*(smoothstep(px*1.3,0.,abs(r0-Rb)-px*.3)+.7*smoothstep(px*1.3,0.,abs(r0-Rb-.014)-px*.3));
  float op0=smoothstep(3.5,3.65,FB);if(op0>0.){float a=atan(uv.y,uv.x);
   /* two rings of pointed lotus petals: 12 in front, 24 longer ones behind; each opens in turn, sways and breathes like a living thing */
-  for(int L=1;L>=0;L--){float fl=float(L),N=12.*(fl+1.),s=6.2831853/N,ang=a-FR*(fl<.5?.5:-.5)+s*.5*fl,id=floor(ang/s+.5),aa=ang-id*s,idn=mod(id+N,N);
+  for(int L=1;L>=0;L--){float fl=float(L),N=FX.x*(fl+1.),s=6.2831853/N,ang=a-FR*(fl<.5?.5:-.5)+s*.5*fl,id=floor(ang/s+.5),aa=ang-id*s,idn=mod(id+N,N);
    float op=smoothstep(3.55+.28*idn/N+.1*fl,3.85+.28*idn/N+.1*fl,FB),ph=idn*2.399+fl*1.3;if(op<=0.)continue;
-   float r1=Rb+.016,ln=(.075+.035*fl)*op*(1.+.16*sin(T*.55+ph)+.1*sin(T*1.31+ph*1.7));
-   float t=(r0-r1)/(2.*ln);if(t<0.||t>1.)continue;aa+=t*t*s*(.06+.26*fl)*sin(T*.8+ph+t*2.6);
+   float r1=Rb+.016,ln=(.075+.035*fl)*FX.y*op*(1.+.16*sin(T*.55+ph)+.1*sin(T*1.31+ph*1.7));
+   float t=(r0-r1)/(2.*ln);if(t<0.||t>1.)continue;aa+=t*t*s*(.06+.26*fl)*FX.z*sin(T*.8+ph+t*2.6);
    float wd=(.55-.12*fl)*s*r1*1.75*pow(t,.42)*pow(1.-t,.85)*(1.+.08*fl*sin(T*1.7+ph+t*7.)),y=abs(aa*r0);
    float edge=smoothstep(px*1.4,0.,abs(y-wd)-px*.2)*op,fill=smoothstep(px,-px,y-wd)*op;float vein=smoothstep(px*1.2,0.,y)*fill*(1.-t);
    float flow=pow(.5+.5*sin(t*10.-T*2.4+ph),6.)*fill,tip=exp(-pow((t-.93)/.05,2.))*fill*fl;
-   float ac=a-aa+t*t*s*(.06+.26*fl)*sin(T*.8+ph+t*2.6);vec2 pcn=(r1+ln)*vec2(cos(ac),sin(ac));float pg=0.,ph2=0.;
+   float ac=a-aa+t*t*s*(.06+.26*fl)*FX.z*sin(T*.8+ph+t*2.6);vec2 pcn=(r1+ln)*vec2(cos(ac),sin(ac));float pg=0.,ph2=0.;
    for(int v=0;v<8;v++){if(length(FV[v].xy)<.24)continue;vec2 dv=pcn-FV[v].xy;float q=FV[v].z*exp(-dot(dv,dv)/.0016);if(q>pg){pg=q;ph2=FV[v].w;}}
    vec3 pc=fpal(hue+.3+fl*.18+.06*sin(T*.4+ph));col=mix(col,pc*(.12+.28*(1.-t))*(1.-.3*fl),fill*.9);
    col+=mix(vec3(1.,.86,.6),pc,.35)*edge*(.85-fl*.3)*(.8+.4*sin(T*1.1+ph))+vec3(1.,.92,.75)*vein*.35+mix(pc,vec3(.6,1.,.9),.4)*flow*(.12+.2*fl)+vec3(1.,.95,.85)*tip*.45;
    vec3 pgc=fpal(ph2);col+=pgc*pg*fill*.9+mix(pgc,vec3(1.),.5)*pg*edge*1.2;}}
+ if(FY.y>.001&&FY.x<2.5||FY.y>.001&&FY.x>3.5)col+=flOver(uv,px,S,Rb,hue);
  /* a finer flower, turned 30 degrees, drifts in and out over the first */
  if(FL2>0.){vec2 p2=trot(-FR*2.+.5235988)*uv;float S2=S/1.7320508,l2=0.;
   for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++){float fi=float(i),fj=float(j);if(max(max(abs(fi),abs(fj)),abs(fi+fj))>3.)continue;
@@ -526,7 +546,7 @@ if(!gl)$("nogl").classList.remove("hide");
 else{const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;};
   const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","TM","TF","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1","HCB","HV","CYN"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));U.FV=gl.getUniformLocation(pr,"FV[0]")||gl.getUniformLocation(pr,"FV");}
+  ["R","T","B","M","Z","K","NP","PR","PAL","YAW","PIT","PD","PC","FO","NF","MS","FN","MT","MC","RT","RL","MI","DZ","MAXD","LZ","AD","HB","HC","GS","CRY","GZ","AU","ROLL","WARP","KN","KF","IO","LV","FL","IO2","BRA","CP","SIL","TP","TW","TR","TPA","TPB","TM","TF","CYW","CYS","CYA","CYV","CYC","FB","FR","FK","FL2","FA","FO2","CY0","CY1","HCB","HV","CYN","FX","FY"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));U.FV=gl.getUniformLocation(pr,"FV[0]")||gl.getUniformLocation(pr,"FV");}
 
 /* reference orbit for the deep zoom, in double precision */
 const FX=gl&&gl.getExtension("OES_texture_float");let RTEX=null,RLEN=2;
@@ -819,11 +839,20 @@ function cyTick(dt){const C=S.cy;if(S.mt!==5){if(C.osc)cyStop();return;}
 const FLOWER={n:"Flower of Life",tag:"BLOOM",sh:"sphere",ms:0,mt:6,c:"#ffe0a8",pal:[.95,.75,.5],k:.7,h:"BLOOM",say:"One seed becomes seven, then nineteen, then thirty-seven. Breathe with it as each ring opens.",st:[]};
 const FSPD=[.5,1,2];S.fsi=1;S.fl={t:0,fb:0,fk:1,fa:0,fl2:0,fr:0,last:-1,ang:-1};
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+/* every cycle of the flower is a new expression; every visit gets its own seed, so a journey never plays out the same way twice */
+function flRng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function flExpr(F,cyc){const R=flRng((F.seed||1)*7919+cyc*104729),pick=a=>a[Math.floor(R()*a.length)];
+ if(!F.ord){const o=[1,2,3,4],r2=flRng(F.seed||1);for(let i=3;i>0;i--){const j=Math.floor(r2()*(i+1));[o[i],o[j]]=[o[j],o[i]];}F.ord=o;}
+ const first=cyc===0;return {n:first?12:pick([12,18,12,18]),len:first?1:.85+R()*.5,curl:first?1:.6+R()*1.3,dir:R()<.5?1:-1,off:R(),ov:first?0:F.ord[(cyc-1)%4],turn:first?1:pick([1,-1,2,-2]),hue:first?R()*.25:R(),
+  kOff:Math.floor((F.seed||0)%4),ins:first?3.5:pick([3.5,4,1,2.756]),down:!first&&R()<.5};}
+function flK(F,cyc){const ex=F.ex||{kOff:0};return FLK[(cyc+ex.kOff)%FLK.length];}
 function flTick(dt){if(S.mt!==6)return;const F=S.fl,k=FSPD[S.fsi]*(S.still?.2:1),br=S.br?S.br.v:.5;F.t+=dt*k;const P=72,t=F.t%P;
+ const cyc=Math.floor(F.t/P);if(F.ec!==cyc||!F.ex){F.ec=cyc;F.ex=flExpr(F,cyc);}const ex=F.ex;F.hue=(F.hue==null?ex.hue:F.hue)+(ex.hue-(F.hue==null?ex.hue:F.hue))*Math.min(1,dt*.15);
+ F.lenS=(F.lenS||ex.len)+(ex.len-(F.lenS||ex.len))*Math.min(1,dt*.4);F.ovs=ex.ov?ease((t-20)/10)*(1-ease((t-58)/11)):0;
  /* 0-26 s bloom · 26-42 petals swell, rings turn 60° · 42-56 the finer flower · 56-72 fold back to the seed */
  F.fb=t<26?4.2*ease(t/26):t<56?4.2:4.2-3.2*ease((t-56)/16);
  F.fk=1+(t>26&&t<42?.24*Math.sin(Math.PI*(t-26)/16):0)+.025*(br-.5);
- F.fa=Math.PI/3*ease((t-28)/12);if(t<26)F.fa=0;
+ F.fa=Math.PI/3*(F.ex?F.ex.turn:1)*ease((t-28)/12);if(t<26)F.fa=0;
  F.fl2=t>42&&t<56?Math.sin(Math.PI*(t-42)/14):0;F.fr+=dt*k*.012;
  flSound(t,F);}
 const FNOTE=[[50],[62,64,66,69,71,74],[69,71,74,76,78,81,74,76,78,81,83,86],[74,76,78,81,83,86,88,90,74,76,78,81,83,86,88,90,93,95]];
@@ -837,7 +866,7 @@ function flSound(t,F){if(RMon())return;const ring=Math.floor(F.fb),cyc=Math.floo
  if(F.played&&t>60)F.played=null;}
 function roomUni(){pvUni();if(S.mt===5){const C=S.cy,a=CYT[C.prev],b=CYT[C.i];gl.uniform4f(U.CY0,cyK(a[0]),a[2],a[3],a[4]);gl.uniform4f(U.CY1,cyK(b[0]),b[2],b[3],b[4]);
   gl.uniform1f(U.CYW,ease(C.w));gl.uniform1f(U.CYS,C.stir*.8);gl.uniform1f(U.CYA,C.amp*(.88+.12*Math.sin(performance.now()/1000*2.2))*(1+.35*(C.kick||0)));C.kick=Math.max(0,(C.kick||0)*.95);gl.uniform1f(U.CYV,C.view);gl.uniform1f(U.CYC,.52+.62*Math.log2(b[0]/110)/Math.log2(852/110));}
- if(S.mt===6){const F=S.fl;gl.uniform1f(U.FB,F.fb);gl.uniform1f(U.FR,F.fr);gl.uniform1f(U.FK,F.fk);gl.uniform1f(U.FL2,F.fl2);gl.uniform1f(U.FA,F.fa);gl.uniform1f(U.FO2,F.t*.004+.05);}}
+ if(S.mt===6){const F=S.fl;gl.uniform1f(U.FB,F.fb);gl.uniform1f(U.FR,F.fr);gl.uniform1f(U.FK,F.fk);gl.uniform1f(U.FL2,F.fl2);gl.uniform1f(U.FA,F.fa);gl.uniform1f(U.FO2,F.t*.004+.05+(F.hue||0));{const ex=F.ex||{n:12,len:1,curl:1,dir:1,off:0,ov:0};gl.uniform4f(U.FX,ex.n,F.lenS||ex.len,ex.curl,ex.dir);gl.uniform4f(U.FY,ex.ov,F.ovs||0,0,ex.off);}}}
 ROOMS.push(MILKY,CRYSTAL);if(S.room===-1)setRoom(-1);
 const ss=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
 const SCN=[[0,"hub"],[.15,"fold"],[.165,"fly"],[.38,"milky"],[.58,"crystal"],[.71,"infinity"],[.87,"light"],[.92,"home"]];
@@ -886,7 +915,7 @@ addEventListener("pointerdown",()=>{if(G.on)immerse(true);},true);
 
 document.querySelectorAll("[data-gl]").forEach(b=>b.onclick=()=>gStart(+b.dataset.gl));
 $("cyGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(CYMA);S.yaw=0;S.pit=0;S.vy=S.vp=0;S.cy.w=0;S.cy.stir=1;S.cy.amp=0;S.cy.next=performance.now()+30000;zl();cyStrip();};
-$("flGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(FLOWER);S.yaw=0;S.pit=0;S.vy=S.vp=0;S.fl.t=0;S.fl.played=null;zl();};
+$("flGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(FLOWER);S.yaw=0;S.pit=0;S.vy=S.vp=0;S.fl.t=0;S.fl.played=null;S.fl.seed=1+Math.floor(Math.random()*1e6);S.fl.ord=null;S.fl.ex=null;S.fl.ec=-1;S.fl.hue=null;S.fl.pp=null;S.fl.lenS=0;zl();};
 $("tunGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(TUNNEL);S.yaw=0;S.pit=0;S.vy=S.vp=0;zl();};
 document.querySelectorAll("[data-dj]").forEach(b=>b.onclick=()=>gStart(+b.dataset.dj,"deep"));
 $("sesX").onclick=()=>gStop();
@@ -1327,7 +1356,7 @@ function cyMusic(n,at,d){const C=S.cy,f0=CYT[C.i][0],m0=69+12*Math.log2(f0/440),
  if(sec==="settle"&&n%12===6&&Math.random()<.4)vHarm(f0*2,at,7,.018,Math.random()*6.28);}
 /* Flower of Life · Bloom — 6/8 (the hexagon's own rhythm); each petal sings as it opens; a new chord colour every cycle */
 const FLK=[{b:47,ch:[59,63,66,70,73],name:"B maj9"},{b:44,ch:[56,59,63,66,70],name:"G# m11"},{b:40,ch:[56,59,63,66,70],name:"E maj7#11"},{b:42,ch:[54,58,61,63,68],name:"F# sus"}];
-function flMusic(n,at,d){const F=S.fl;if(!F)return;const P=72,t=F.t%P,cyc=Math.floor(F.t/P),K=FLK[cyc%FLK.length],sec=t<26?"bloom":t<42?"turn":t<56?"lattice":"fold";
+function flMusic(n,at,d){const F=S.fl;if(!F)return;const P=72,t=F.t%P,cyc=Math.floor(F.t/P),K=flK(F,cyc),sec=t<26?"bloom":t<42?"turn":t<56?"lattice":"fold";
  if(sec!==RM.sec){RM.sec=sec;
   if(sec==="bloom"){rPad([K.b,K.b+7,K.ch[0]],at,26,.1,600);vSub(K.b-12,at,8,.15,{att:1,dk:4});vFM(K.b+12,at,8,.08,{r:2.756,i:1,dk:4,lp:3000,vis:6});}
   if(sec==="turn"){rPad([K.b].concat(K.ch),at,16,.16,1400);K.ch.forEach((m,i)=>vBow(m,at+i*.3,14,.03,{lp:2200,att:3,vis:4,pos:[(i/4-.5)*2.4,.1,2,0]}));nWash(K.b,1,at);}
@@ -1335,19 +1364,19 @@ function flMusic(n,at,d){const F=S.fl;if(!F)return;const P=72,t=F.t%P,cyc=Math.f
   if(sec==="fold"){rPad([K.b-12,K.b,K.ch[0]],at,16,.12,500);[...K.ch].reverse().forEach((m,i)=>vFM(m+12-i*0,at+i*1.4,3,.04,{r:1,i:.9,dk:1.6,lp:3500,vis:5,pos:[-i*PHI_A,.2,2,0]}));vFM(K.b,at+9,8,.07,{r:2.756,i:1,dk:4.5,lp:2500,vis:6});}}
  /* 6/8 pulse: felt drum on 1 and 4 while the flower turns and shimmers */
  if((sec==="turn"||sec==="lattice")&&(n%6===0||n%6===3))vDrum(at,n%6===0?.12:.06,n%6===0);
- if(sec==="lattice"&&Math.random()<.32){const m=K.ch[Math.floor(Math.random()*K.ch.length)]+24;vFM(m,at,1.5,.03,{r:3.5,i:1.1,dk:.9,lp:8000,vis:5,pos:[Math.random()*6.28,.4,2.2,0]});}}
+ if(sec==="lattice"&&Math.random()<.32){const m=K.ch[Math.floor(Math.random()*K.ch.length)]+24;vFM(m,at,1.5,.03,{r:(F.ex&&F.ex.ins)||3.5,i:1.1,dk:.9,lp:8000,vis:5,pos:[Math.random()*6.28,.4,2.2,0]});}}
 /* the petals: exactly when each opens, one harp note per petal, rising ring by ring through this cycle's chord */
-function flPetals(){const F=S.fl,c=SND.ctx;if(!F||!c)return;const t=F.t%72,cyc=Math.floor(F.t/72),K=FLK[cyc%FLK.length];if(t>=26){if(t>60)F.pp=null;return;}
- const N=[1,6,12,18];F.pp=F.pp||{};for(let r=0;r<4;r++){const n=N[r];for(let q=0;q<n;q++){const key=cyc*1000+r*100+q;if(F.pp[key])continue;const sw=r?q/n:0;if(F.fb<r+sw*.5+.15)continue;F.pp[key]=1;
-   const A=r?K.ch.map(m=>m+12*(r-1)):[K.b+12],m=A[q%A.length]+(r&&q>=A.length?12:0),az=r?(q/n)*6.2832-Math.PI:0,at=c.currentTime+.02;
+function flPetals(){const F=S.fl,c=SND.ctx;if(!F||!c)return;const t=F.t%72,cyc=Math.floor(F.t/72),K=flK(F,cyc),ex=F.ex||{dir:1,off:0,n:12,down:false};if(t>=26){if(t>60)F.pp=null;return;}
+ const N=[1,6,12,18];F.pp=F.pp||{};for(let r=0;r<4;r++){const n=N[r];for(let q=0;q<n;q++){const key=cyc*1000+r*100+q;if(F.pp[key])continue;const sw=r?((ex.dir*q/n+ex.off)%1+2)%1:0;if(F.fb<r+sw*.5+.15)continue;F.pp[key]=1;
+   const A=r?K.ch.map(m=>m+12*(r-1)):[K.b+12],qi=ex.down?n-1-q:q,m=A[qi%A.length]+(r&&qi>=A.length?12:0),az=r?(q/n)*6.2832-Math.PI:0,at=c.currentTime+.02;
    if(r===0)vFM(m,at,6,.09,{r:2.756,i:1,dk:3.5,lp:3000,vis:6,ring:0});else vFM(m,at,2,[0,.05,.04,.03][r],{r:1,i:.9,dk:[0,1.4,1.1,.9][r],lp:5000,ring:0,pos:[az,.12,2,0]});
    nRing(m,[1,.7,.6,.5][r],at,{rad:(r+.6)/4.2,dur:2.2});}}
  /* then the 12 front lotus petals open one after another around the ring, each with its own soft bell, and glows as it sings */
- for(let q=0;q<12;q++){const key=cyc*1000+400+q;if(F.pp[key])continue;if(F.fb<3.55+.28*q/12+.12)continue;F.pp[key]=1;const m=K.ch[q%K.ch.length]+24,at=c.currentTime+.02,a=q*.5235988+F.fr*.5;
+ const LN=ex.n||12;for(let q=0;q<LN;q++){const key=cyc*1000+400+q;if(F.pp[key])continue;if(F.fb<3.55+.28*q/LN+.12)continue;F.pp[key]=1;const m=K.ch[(ex.down?LN-1-q:q)%K.ch.length]+24,at=c.currentTime+.02,a=q*6.2831853/LN+F.fr*.5;
   vFM(m,at,2.5,.024,{r:3.5,i:.9,dk:1.3,lp:7000,ring:0,pos:[a,.25,2.2,0]});flVoice(.3*Math.cos(a),.3*Math.sin(a),.9,at,2.6,pcHue(m)+.05);}}
 function rmTick(){const on=RMon(),c=SND.ctx;if(!on){if(RM.mt){RM.mt=0;rStop();if(!G.on)SND.car=164.81;}return;}
  if(RM.mt!==S.mt){rStop();RM.mt=S.mt;RM.n=0;RM.next=c.currentTime+.1;}
- const d=S.mt===6?60/66/2:.5;if(S.mt===5){const f=CYT[S.cy.i][0];SND.car=f>300?f/4:f>150?f/2:f;}else{const K=FLK[Math.floor((S.fl.t||0)/72)%FLK.length];SND.car=mhz(K.b+12);}
+ const d=S.mt===6?60/66/2:.5;if(S.mt===5){const f=CYT[S.cy.i][0];SND.car=f>300?f/4:f>150?f/2:f;}else{const K=flK(S.fl,Math.floor((S.fl.t||0)/72));SND.car=mhz(K.b+12);}
  if(S.mt===6)flPetals();
  while(RM.next<c.currentTime+.25){if(S.mt===5)cyMusic(RM.n,RM.next,d);else flMusic(RM.n,RM.next,d);RM.n++;RM.next+=d;}}
 

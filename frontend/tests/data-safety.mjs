@@ -984,6 +984,17 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🌸 Realm Flower of Life (real taps): every visit gets its own seed; the first bloom is the plain flower (no extra layer), then each cycle brings a new expression", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#flGo"); await pg.waitForTimeout(1500);
+    const a = await pg.evaluate(() => ({ seed: __S.fl.seed, ov: __S.fl.ex && __S.fl.ex.ov, n: __S.fl.ex && __S.fl.ex.n, ord: __S.fl.ord }));
+    assert(a.seed > 0 && a.ov === 0 && a.n === 12, "first bloom should be the plain flower: " + JSON.stringify(a));
+    assert(JSON.stringify([...a.ord].sort()) === "[1,2,3,4]", "every new layer should come up across the next cycles: " + JSON.stringify(a.ord));
+    await pg.click("#back"); await pg.waitForTimeout(1200); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#flGo"); await pg.waitForTimeout(800);
+    assert((await pg.evaluate(() => __S.fl.seed)) !== a.seed, "a new visit should get a new seed");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("🎬 Realm Record clip (real taps): Record films the picture + sound into a video (at least 720p, has audio), ■ Stop shows it with Share / Save; locking the phone finishes the clip; Last clip reopens it; Delete removes it", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, acceptDownloads: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#recGo"); await pg.waitForTimeout(3000);
