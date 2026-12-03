@@ -1847,7 +1847,7 @@ export async function run() {
       save(mk("voice", "belt-" + dayKey()), 99); renderVoxBelt(); await until(() => document.getElementById("vbtBody")); out.beltCapped = /enough belting/.test(document.getElementById("vbtBody").textContent);
       openEar("tone"); await w(300); out.earRoute = /Vocal Training/.test((document.querySelector(".ttitle") || {}).textContent || "");
       return out; });
-    assert(r.door && r.hub === 16 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
+    assert(r.door && r.hub === 22 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
     assert(r.range === "45-67 Baritone" && r.shift === -12 && r.warmStart === 47, "range fit " + JSON.stringify(r));
     assert(r.weekly === 1, "weekly check not saved " + JSON.stringify(r));
     assert(r.flowGood >= 90 && r.flowOff <= 20 && r.beltCapped, "flow/belt " + JSON.stringify(r));
@@ -2702,7 +2702,7 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
     const open = async (title) => { const q = pg.locator("#homeSearch"); for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(400); }
-      await q.fill(""); await q.click(); await pg.keyboard.type(title); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: new RegExp("^" + title + "$") }) }).first().click(); await pg.waitForTimeout(800); };
+      await q.fill(""); await q.click(); await pg.keyboard.type(title); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: title }) }).first().click(); await pg.waitForTimeout(800); };
     const sing = (id) => pg.evaluate((id) => { clearInterval(window.__iv); window.__iv = setInterval(() => { const h = (document.getElementById("gnHint") || {}).textContent || "", cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
         const G = VX_STYLES[id], L = G.lines[((VXG.line[id] || 0) % G.lines.length + G.lines.length) % G.lines.length], key = gnKey(G, id), k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] - 69) / 12)); }, 60); }, id);
     await open("Pop");
@@ -2731,13 +2731,43 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     const fbI = await pg.locator("#gnFb").innerText(); assert(stillGoing && /in tune/.test(fbI), "∞ should keep looping and Stop should score: " + stillGoing + " " + fbI);
     await pg.screenshot({ path: "/tmp/rt/vox-pop.png" });
     // the other styles have the same controls and 8 lines
-    for (const t of ["Singer-Songwriter", "Alternative"]) { await open(t); assert(/1 \/ 8/.test(await pg.locator("#gnPrev + span").innerText()), t + " should show 8 lines"); await sheet(); assert((await pg.locator("[data-gno]:visible").count()) === 3 && (await pg.locator("[data-gnr]:visible").count()) === 4, t + " octave/times missing"); await shut(); }
+    for (const t of ["Singer-Songwriter", "Alternative", "R&B / Soul", "Rock", "Country", "Gospel", "Funk", "Reggae"]) { await open(t); assert(/1 \/ 8/.test(await pg.locator("#gnPrev + span").innerText()), t + " should show 8 lines"); await sheet(); assert((await pg.locator("[data-gno]:visible").count()) === 3 && (await pg.locator("[data-gnr]:visible").count()) === 4, t + " octave/times missing"); await shut(); }
     // Rap & Flow: 2× = 6 rap bars, Stop scores
     await open("Rap & Flow"); await pg.locator('[data-vfr="2"]').click(); await pg.waitForTimeout(400); await pg.locator("#vfGo").click();
     await pg.evaluate(() => { window.__tk = setInterval(() => { if (/Rap!/.test(document.getElementById("vfGo").textContent)) window.__voice.tick(); }, 107); });
     let six = false; for (let k = 0; k < 60; k++) { const tx = await pg.locator("#vfGo").innerText(); if (/of 6/.test(tx)) six = true; if (/bar 3/.test(tx)) break; await pg.waitForTimeout(300); }
     await pg.waitForTimeout(2500); await pg.locator("#vfGo").click(); await pg.waitForTimeout(800); await pg.evaluate(() => clearInterval(window.__tk));
     const vf = await pg.locator("#vfFb").innerText(); assert(six && /%|barely heard/.test(vf) && !/Stopped/.test(await pg.locator("#vfInfo").innerText()), "Rap 2× should run 6 bars and Stop should score the finished bars: " + six + " " + vf);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Sing in a style is honest — singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const open = async (title) => { const q = pg.locator("#homeSearch"); for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(400); }
+      await q.fill(""); await q.click(); await pg.keyboard.type(title); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: title }) }).first().click(); await pg.waitForTimeout(800); };
+    const once = async () => { await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(350); await pg.locator('[data-gnr="1"]').click(); await pg.waitForTimeout(300); await pg.locator("#czAX").click(); await pg.waitForTimeout(300); };
+    const run = async (id, mode) => { await pg.locator("#gnGo").click();
+      await pg.evaluate(([id, mode]) => { clearInterval(window.__iv); window.__iv = setInterval(() => { const h = (document.getElementById("gnHint") || {}).textContent || "", G = VX_STYLES[id], L = G.lines[0], key = gnKey(G, id);
+        if (/Listen/.test(h) && mode === "bleed") { const a = ac(), t0 = R.countEndTime, gp = RHYTHM_PATTERNS.find((p) => p.id === G.groove), e8 = (gp.kit ? 32 : 16) * rCellDur() / 8, now = a.currentTime - rLat(); let q = null;
+          L.n.forEach((n, i) => { const ct = t0 + L.st[i] * e8; if (now >= ct && now < ct + L.ln[i] * e8) q = key + n; }); window.__voice.sing(q == null ? 0 : 440 * Math.pow(2, (q - 69) / 12)); return; }
+        const cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
+        const k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] + (mode === "sharp" ? 4 : 0) - 69) / 12)); }, 50); }, [id, mode]);
+      for (let k = 0; k < 120 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(400);
+      await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); }); return pg.locator("#gnFb").innerText(); };
+    await open("Singer-Songwriter"); await once();
+    const sharp = await run("ss", "sharp"); assert(!/^(A|B)\n/.test(sharp) && /held ([0-9]|[1-3][0-9])%/.test(sharp), "4 notes sharp should not score A/B or a good hold: " + sharp);
+    await pg.evaluate(() => { window.rLat = () => 0.25; });
+    const good = await run("ss", "good"); assert(/^(A|B)\n/.test(good), "singing it right with speaker delay should still score well: " + good);
+    const bleed = await run("ss", "bleed"); assert(/speakers/.test(bleed), "the mic hearing the guide should be caught: " + bleed);
+    await pg.evaluate(() => { window.rLat = () => 0; });
+    await open("Reggae"); await once();
+    const rg = await run("reggae", "good"); assert(/behind the beat/.test(rg), "Reggae should score the laid-back feel: " + rg);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
