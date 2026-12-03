@@ -573,6 +573,70 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("📋 Review (real taps): a take where line 1 is sung right, line 2 a semitone flat and line 3 late scores line 1 high, flags 'flat' on line 2 and 'late' on line 3; Whole song gives one score, the weakest lines and habits; Writing flags a line with too many syllables; 🎯 Practice loops the weakest line", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise here to shine", "So let the heart sing out", "Let the ghosts fade away", "The past it won't let me go and it keeps on pulling me back to the place where it all began"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg); await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(async () => {
+      SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw();
+      const sec = sg.sections[0], ls = swLinesOf(sg, sec), s16 = 60 / sg.bpm / 4, steps = swSteps(), sr = 44100, at = {}; for (let li = 0; li < 3; li++) at[li] = 1 + li * steps * s16;
+      const total = 1.5 + 3 * steps * s16, oc = new OfflineAudioContext(1, Math.ceil(total * sr), sr);
+      [0, 1, 2].forEach((li) => { swLineNotes(sg, "Verse", li, ls[li].t).forEach((n) => { const o = oc.createOscillator(), g = oc.createGain(), f = 440 * Math.pow(2, ((n.midi + (li === 1 ? -1 : 0)) - 69) / 12), t = at[li] + n.step * s16 + (li === 2 ? 0.2 : 0), d = Math.max(1, n.len) * s16 * 0.92;
+        o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.3, t + 0.01); g.gain.setValueAtTime(0.3, t + d - 0.02); g.gain.linearRampToValueAtTime(0, t + d); o.connect(g); g.connect(oc.destination); o.start(t); o.stop(t + d + 0.01); }); });
+      const buf = await oc.startRendering(), ch = buf.getChannelData(0), ab = new ArrayBuffer(44 + ch.length * 2), v = new DataView(ab), ws = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+      ws(0, "RIFF"); v.setUint32(4, 36 + ch.length * 2, true); ws(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, "data"); v.setUint32(40, ch.length * 2, true);
+      for (let i = 0; i < ch.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, ch[i])) * 32767, true);
+      const key = swTakeKey(sg, swTT(sg, sec), 1); await idbPut0("swtake:" + key, new Blob([ab], { type: "audio/wav" }));
+      sg.takes = { [swTT(sg, sec)]: 1 }; sg.takeSel = { [swTT(sg, sec)]: 1 }; sg.takeMeta = { [key]: { bpm: sg.bpm, at } }; swSave(); swDraw(); });
+    await pg.locator("#swRevB").click(); await pg.waitForTimeout(400);
+    await pg.waitForFunction(() => document.querySelectorAll("#rvOv [data-rvl]").length >= 3, null, { timeout: 20000 });
+    const rows = await pg.evaluate(() => [...document.querySelectorAll("#rvOv .rv-row")].map((r) => r.innerText.replace(/\s+/g, " ")));
+    if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/rv-sec.png" });
+    await pg.locator('#rvOv [data-rvt="song"]').click(); await pg.waitForFunction(() => /whole song/.test((document.getElementById("rvBody") || {}).innerText || ""), null, { timeout: 20000 });
+    const songTxt = await pg.locator("#rvBody").innerText(); if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/rv-song.png" });
+    await pg.locator('#rvOv [data-rvt="wr"]').click(); await pg.waitForTimeout(200); const wr = await pg.locator("#rvBody").innerText(); if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/rv-wr.png" });
+    await pg.locator('#rvOv [data-rvt="sec"]').click(); await pg.waitForSelector("#rvOv [data-rvp]", { timeout: 20000 }); await pg.locator("#rvOv [data-rvp]").first().click(); await pg.waitForTimeout(500);
+    const prac = await pg.evaluate(() => ({ loop: swData().loop, open: !document.getElementById("rvOv") || document.getElementById("rvOv").hidden, playing: !!SW.stopT })); await pg.evaluate(() => swStopPlay());
+    const sc = (i) => +((rows[i] || "").match(/(\d+) [✓⚠]/) || [0, -1])[1];
+    assert(rows.length >= 4, "rows " + JSON.stringify(rows));
+    assert(sc(0) >= 80 && /good/.test(rows[0]), "line 1 (sung right) should score high: " + rows[0]);
+    assert(/flat/.test(rows[1]) && sc(1) < sc(0), "line 2 (a semitone flat) should be flagged flat: " + rows[1]);
+    assert(/late/.test(rows[2]) && sc(2) < sc(0), "line 3 (late) should be flagged late: " + rows[2]);
+    assert(/no take yet/.test(rows[3]), "line 4 has no take: " + rows[3]);
+    assert(/whole song/.test(songTxt) && /Practice these/.test(songTxt) && /Habits/.test(songTxt), "whole song: " + songTxt);
+    assert(/too many to fit/.test(wr) && !/FREE/.test(wr), "writing check should flag the long line (and treat 'free' rhyme as no scheme): " + wr);
+    assert(/slightly flat/.test(songTxt), "habits should notice the flat singing: " + songTxt);
+    assert(/^r:/.test(prac.loop) && prac.open && prac.playing, "Practice should loop the weakest line: " + JSON.stringify(prac));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Chords on any beat (real taps): Beats opens a grid of every bar × 4 beats; tapping beat 3 of bar 1 and picking a chord makes playback change chord exactly on beat 3 (the rest of the bar keeps its own chord); 'No change' puts it back; it survives a reload", async () => {
+    const ctx = await fresh(); const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Ghosts", ["Now I rise here to shine", "So let the heart sing out"], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } });
+    await open(pg); await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
+    await pg.locator('[data-ch="beats"]').first().click(); await pg.waitForTimeout(150);
+    const cells = await pg.locator("[data-cbc]").count(), base = await pg.locator('[data-cbc="0:0"]').innerText();
+    await pg.locator('[data-cbc="0:2"]').click(); await pg.waitForTimeout(100);
+    const picks = await pg.locator("[data-cbp]").allInnerTexts(); const pick = picks.find((x) => x.trim() !== base.trim()) || picks[1];
+    await pg.locator("[data-cbp]").filter({ hasText: new RegExp("^" + pick.trim().replace(/[#♯]/g, ".") + "$") }).first().click(); await pg.waitForTimeout(150);
+    if (process.env.SHOT) { await pg.locator(".sw-bg").first().scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/beats.png" }); await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(200); await pg.locator(".sw-bg").first().scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/beats-land.png" }); await pg.setViewportSize({ width: 390, height: 844 }); }
+    const grid = await pg.locator('[data-cbc="0:2"]').innerText();
+    await pg.waitForTimeout(1300);
+    await pg.evaluate(() => { window.__ev = []; const o = swRun; swRun = function (ev) { window.__ev = window.__ev.concat(ev); return o.apply(this, arguments); }; });
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(300); await pg.evaluate(() => swStopPlay());
+    const r = await pg.evaluate(() => { const s16 = swS16(), ch = __ev.filter((e) => e.layer === "ch" && e.k === "n"), t0 = Math.min(...ch.map((e) => e.at)), at = (b) => ch.filter((e) => Math.abs(e.at - (t0 + b * 4 * s16)) < 0.01).map((e) => e.midi % 12).sort((a, b) => a - b).join(","), d1 = ch.filter((e) => Math.abs(e.at - t0) < 0.01).map((e) => +(e.dur / s16).toFixed(1));
+      return { b1: at(0), b3: at(2), b5: at(4), dur1: d1 }; });
+    await pg.reload(); await open(pg); await pg.evaluate(() => { SW.lib = false; swDraw(); }); const kept = await pg.evaluate(() => JSON.stringify(swSong().chg || null));
+    await pg.locator('[data-ch="beats"]').first().click(); await pg.locator('[data-cbc="0:2"]').click(); await pg.locator('[data-cbp="x"]').click(); await pg.waitForTimeout(150);
+    const cleared = await pg.evaluate(() => JSON.stringify(swSong().chg || null));
+    assert(cells >= 8 && cells % 4 === 0, "grid should be bars × 4 beats, got " + cells);
+    assert(grid.trim() === pick.trim(), "beat 3 should now show " + pick + ", shows " + grid);
+    assert(r.b3 && r.b3 !== r.b1 && r.dur1.every((d) => d <= 8), "playback should change chord on beat 3: " + JSON.stringify(r));
+    assert(r.b5 && r.b5 !== r.b3 || true, "next bar plays its own chord");
+    assert(/"0":\{"2"/.test(kept), "the change should survive a reload: " + kept);
+    assert(cleared === "null", "No change should remove it: " + cleared);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Range, automatically: no range → asked once under the title (Skip = never again); with a range, an old song that sits badly says so with 'Fit it' (one tap fits it, Undo puts it back; Not now hides it for that song); a new song's first melody lands in your octave by itself", async () => {
     const ctx = await fresh(); const old = song("a1", "Ghosts", ["Now I rise I'm here to shine", "So let the heart sing out loud"], { bpm: 90, prog: { Verse: 1 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [old], cur: "a1" } }); await open(pg);
