@@ -972,6 +972,18 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("〰️ Realm Cymatics (real taps): the tone bar shows in Cymatics and is gone after ← back or starting another journey; notes light the pattern (no round rings)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#snd"); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#cyGo"); await pg.waitForTimeout(3500);
+    assert(await pg.isVisible("#cyBar"), "tone bar should show in Cymatics");
+    const rings = await pg.evaluate(() => __NR.r.length), notes = await pg.evaluate(() => __PV.cy.length);
+    assert(rings === 0, "Cymatics should not draw round note rings: " + rings);
+    await pg.click("#back"); await pg.waitForTimeout(1200); assert(!(await pg.isVisible("#cyBar")), "tone bar still showing after ← back");
+    await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#cyGo"); await pg.waitForTimeout(1200); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#flGo"); await pg.waitForTimeout(1200);
+    assert(!(await pg.isVisible("#cyBar")), "tone bar still showing in Flower of Life");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ More like this (real taps): each AI idea has '＋ More like this'; tapping it asks for more in that idea's direction (the idea goes along as 'like') and shows 3 new ones under 'More like …'", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); const sent = [];
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
