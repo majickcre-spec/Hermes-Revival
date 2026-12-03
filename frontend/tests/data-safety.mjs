@@ -984,6 +984,22 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🎬 Realm Record clip (real taps): Record films the picture + sound into a video (at least 720p, has audio), ■ Stop shows it with Share / Save; locking the phone finishes the clip; Last clip reopens it; Delete removes it", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, acceptDownloads: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#recGo"); await pg.waitForTimeout(3000);
+    assert(await pg.isVisible("#recBar") && await pg.evaluate(() => __SND.on), "recording should show the timer and turn sound on");
+    await pg.click("#recStop"); await pg.waitForTimeout(1500); assert(await pg.isVisible("#recDone"), "clip panel should open");
+    const m = await pg.evaluate(async () => { const v = document.getElementById("recV"); await new Promise((r) => { if (v.readyState >= 1) r(); else { v.onloadedmetadata = r; setTimeout(r, 3000); } }); let a = 0; try { const d = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await __REC.blob.arrayBuffer()); a = d.duration; } catch (e) {} return { w: v.videoWidth, h: v.videoHeight, a }; });
+    assert(Math.min(m.w, m.h) >= 718 && m.a > 1, "clip should be 720p+ with sound: " + JSON.stringify(m));
+    const [dl] = await Promise.all([pg.waitForEvent("download", { timeout: 4000 }).catch(() => null), pg.click("#recShare")]); assert(dl && /^realm-.*\.(mp4|webm)$/.test(dl.suggestedFilename()), "Share / Save should hand over the file");
+    await pg.click("#recAgain"); await pg.waitForTimeout(2000); await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); }); await pg.waitForTimeout(1500);
+    assert(!(await pg.evaluate(() => __REC.on)) && await pg.isVisible("#recDone"), "locking the phone should finish and keep the clip");
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); });
+    await pg.click("#recClose"); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#recLast"); assert(await pg.isVisible("#recDone"), "Last clip should reopen it");
+    await pg.click("#recDel"); assert(!(await pg.evaluate(() => !!__REC.blob)) && !(await pg.isVisible("#recDone")), "Delete should remove the clip");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ More like this (real taps): each AI idea has '＋ More like this'; tapping it asks for more in that idea's direction (the idea goes along as 'like') and shows 3 new ones under 'More like …'", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); const sent = [];
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
