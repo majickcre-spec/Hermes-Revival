@@ -30,6 +30,7 @@ export type LineReq = {
   genre?: string;                          // e.g. Pop, R&B / Soul, Hip-hop
   delivery?: 'sing' | 'rap' | 'speak';     // how this part is performed
   avoid?: string[];                        // ideas already shown
+  like?: string;                           // 'More like this': an idea the singer liked — write more in that direction
   mode?: 'next' | 'fit';                   // 'fit' = rewrite the current line to sit on the beat
   pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
 };
@@ -61,6 +62,7 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
   const styleLine = (STYLE[String(b.style || '')] || STYLE.talk) + (genre ? `\n- Genre: ${genre}. Use the word choice and phrasing that fits ${genre}.` : '') + (DELIV[String(b.delivery || '')] ? '\n' + DELIV[String(b.delivery)] : '');
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map((x) => clip(x, 140));
   const fit = b.mode === 'fit' && clip(b.current, 140).trim();
+  const like = clip(b.like, 140).trim();
   const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
 const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an English sentence, and follow naturally from the line before it \u2014 a listener should get it the first time. A line that rhymes and fits the beat but doesn't make sense is worthless. Sense comes first, then rhyme, then syllable count: a slant rhyme or a syllable or two off is fine if it keeps the line natural. No random images, no words picked only because they rhyme, no word salad.`;
   const CHECK = `Before answering, read each line out loud after the line above it. Drop any that sound odd, forced or unclear, and replace it. List the strongest line first.`;
@@ -82,7 +84,7 @@ const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an
     `You are a hit songwriter helping a singer-songwriter finish a line. Song: "${clip(b.title, 60) || 'untitled'}". Section: ${clip(b.section, 20) || 'Verse'}. ${story}`,
     `Lyrics so far:\n${sheet}`,
     `Write 6 different options for line ${li + 1}. Rules:`,
-    `- These are fresh ideas for this spot: ignore whatever is written on this line now; go from the song idea, what this section is about, and the other lines.`,
+    like ? `- The singer liked this idea for the line: "${like}". Write more in that same direction — the same image or subject, the same feeling and angle, the same kind of phrasing — each in different words. Not the same line with one word changed, and never the liked line itself.` : `- These are fresh ideas for this spot: ignore whatever is written on this line now; go from the song idea, what this section is about, and the other lines.`,
     SENSE,
     `- About ${syl} syllables each (${Math.max(2, syl - 1)}–${syl + 1}).`,
     rhyme ? `- End on a word that rhymes with "${rhyme}" (perfect rhyme preferred, a close slant rhyme is ok). Don't end on "${rhyme}" itself.` : `- No rhyme needed; end on a strong, singable word.`,
@@ -90,7 +92,7 @@ const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an
     styleLine,
     `- Continue the story and feeling of the lines above; keep the same point of view.`,
     `- Original words only — never borrow lines from existing songs.`,
-    `- Give 6 different takes within that style (different angles on the moment, not the same line reworded).`,
+    like ? `- Give 6 different lines that a fan of "${like}" would also love.` : `- Give 6 different takes within that style (different angles on the moment, not the same line reworded).`,
     avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
     CHECK,
     `Reply with JSON only: {"lines":["...","..."]}`,

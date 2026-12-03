@@ -972,6 +972,27 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("✨ More like this (real taps): each AI idea has '＋ More like this'; tapping it asks for more in that idea's direction (the idea goes along as 'like') and shows 3 new ones under 'More like …'", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); const sent = [];
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) });
+      const b = JSON.parse(r.request().postData() || "{}"); sent.push(b);
+      const lines = b.like ? ["the echo calls back down the hall", "your footsteps fading through the hall", "a shadow moving down the hall", "the clock ticks slow along the wall"] : ["nobody hears me when I call", "the quiet in this empty hall", "and still I feel so very small", "I wonder if you think of me"];
+      return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all", "the night is long", ""], { bpm: 90, prog: { Verse: 1 } })], cur: "a1" } }, "Trav");
+    await open(pg); await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(() => { SW.lib = false; window.swDM = (q) => Promise.resolve(/rel_rhy=all/.test(q) ? ["call", "hall", "small", "fall", "wall"].map((word) => ({ word })) : []); const sg = swSong(); sg.rhyme = { Verse: "ABCB" }; swSave(); SW.active = { s: sg.sections[0].id, l: 3 }; swDraw(); });
+    await pg.locator('.sw-line[data-l="3"] [data-a="ideas"]').click(); await pg.waitForTimeout(300); await pg.locator(".sw-ai [data-ai]").first().click();
+    await pg.waitForSelector(".sw-ai [data-alk]", { timeout: 8000 }); const n1 = await pg.locator(".sw-ai [data-alk]").count(), liked = await pg.locator(".sw-ai .sw-pfv span").nth(1).evaluate((e) => e.firstChild.textContent.trim());
+    await pg.locator('.sw-ai [data-alk="1"]').click(); await pg.waitForFunction(() => /More like/.test((document.querySelector(".sw-ai h5") || {}).textContent || ""), null, { timeout: 8000 });
+    const h = await pg.locator(".sw-ai h5").innerText(), shown = await pg.evaluate(() => [...document.querySelectorAll(".sw-ai .sw-pfv span")].map((e) => e.firstChild.textContent.trim()));
+    if (process.env.SHOT) { await pg.locator(".sw-ai").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/shots/like.png" }); }
+    assert(n1 === 3, "each idea needs More like this: " + n1);
+    assert(sent.length === 2 && !sent[0].like && sent[1].like === liked, "the liked idea should be sent as 'like': " + JSON.stringify(sent.map((x) => x.like)));
+    assert(/More like/i.test(h) && h.toLowerCase().includes(liked.slice(0, 10).toLowerCase()) && shown.length === 3 && shown.every((x) => /hall|wall/.test(x)), "new ideas in that direction should show: " + JSON.stringify({ h, shown }));
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("✨ Line ideas: sends the song + rhyme + syllable aim, shows the 3 best (rhyming first) with ▶ and Use; lyrics change only on Use and Undo puts them back; signed out / server down says so plainly", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); let sent = null, down = false;
     let nosrv = false; await ctx.exposeFunction("__down", (v) => { down = v; }); await ctx.exposeFunction("__nosrv", (v) => { nosrv = v; });
