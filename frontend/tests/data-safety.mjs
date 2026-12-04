@@ -2771,6 +2771,50 @@ await S.test("REAL TAPS: Sing in a style is honest — singing 4 notes sharp is 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫘 Beans for practice: Star's card earns even in adult mode (others in adult mode don't unless switched on); repeat practice pays every day with a daily limit per kind and per day; Lyric Lab pays for new lines (not for deleting and retyping), melodies, takes, ideas and reviews; a Sing in a style run pays by grade; a solid day is about 100–170 beans", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "st1", name: "Star", mode: "adult" }, { id: "dad", name: "Trav", mode: "adult" }])); }
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800);
+    // a grown-up's adult card: no beans by default
+    await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    const dad = await pg.evaluate(() => ({ on: beansOn(), got: earn("style", 8, 48), chip: !document.getElementById("beanChipM").hidden }));
+    assert(!dad.on && dad.got === 0 && !dad.chip, "an adult card should not earn by default: " + JSON.stringify(dad));
+    await pg.evaluate(() => { localStorage.removeItem("majick-active"); location.reload(); }); await pg.waitForTimeout(900);
+    await pg.locator("#profiles").getByText("Star", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const st = await pg.evaluate(() => { const b0 = getBeans(); const r = { on: beansOn(), chip: !document.getElementById("beanChipM").hidden };
+      r.capKind = [earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8), earn("idea", 1, 8)].reduce((a, x) => a + x, 0);
+      // a typical day
+      r.day = earn("class", 40, 40) + earn("warmup", 12, 12) + earn("style", 8, 48) + earn("style", 6, 48) + earn("style", 6, 48) + earn("lines", 2 * 6, 24) + earn("melody", 3, 18) + earn("melody", 3, 18) + earn("take", 3, 30) + earn("take", 3, 30) + earn("review", 5, 20) + earn("flow", 6, 36);
+      r.flood = 0; for (let i = 0; i < 80; i++) r.flood += earn("style", 8, 48) + earn("take", 3, 30) + earn("flow", 6, 36) + earn("lines", 24, 24) + earn("review", 5, 20) + earn("melody", 4, 18);
+      r.total = getBeans() - b0; r.dayTot = earnGet().tot; return r; });
+    assert(st.on && st.chip, "Star's card should earn in adult mode: " + JSON.stringify(st));
+    assert(st.capKind === 8, "a kind should stop at its daily limit: " + st.capKind);
+    assert(st.day >= 100 && st.day <= 170, "a solid day should be about 100–170 beans: " + st.day);
+    assert(st.dayTot <= 170 && st.total === st.dayTot, "a day should top out at 170: " + JSON.stringify(st));
+    // tomorrow it pays again
+    const tomorrow = await pg.evaluate(() => { const e = earnGet(); e.d = "1999-1-1"; save("majick-p-" + activeId() + "-earn", e); return earn("style", 8, 48); });
+    assert(tomorrow === 8, "practice should pay again the next day: " + tomorrow);
+    // Lyric Lab new lines: pays once per new line, not for deleting and retyping
+    const lines = await pg.evaluate(() => { const e = earnGet(); e.tot = 0; e.k = {}; save("majick-p-" + activeId() + "-earn", e);
+      const song = { id: "sx", sections: [{ id: "a", tag: "Verse", lines: [{ t: "the river runs below" }] }] }; const S0 = getBeans();
+      swLinePay(song); song.sections[0].lines.push({ t: "and I can hear it call" }, { t: "every night I wait" }); swLinePay(song); const a = getBeans() - S0;
+      song.sections[0].lines.pop(); swLinePay(song); song.sections[0].lines.push({ t: "every night I wait" }); swLinePay(song); return { first: a, retype: getBeans() - S0 - a }; });
+    assert(lines.first === 4 && lines.retype === 0, "new lines pay 2 each, retyping pays nothing: " + JSON.stringify(lines));
+    // a real Sing in a style run pays and says so
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Pop"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Pop$/ }) }).first().click(); await pg.waitForTimeout(800);
+    await pg.locator("button", { hasText: "Settings ·" }).first().click(); await pg.waitForTimeout(350); await pg.locator('[data-gnr="1"]').click(); await pg.waitForTimeout(300); await pg.locator("#czAX").click(); await pg.waitForTimeout(300);
+    const before = await pg.evaluate(() => getBeans()); await pg.locator("#gnGo").click();
+    await pg.evaluate(() => { window.__iv = setInterval(() => { const h = document.getElementById("gnHint").textContent, cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
+      const G = VX_STYLES.pop, L = G.lines[((VXG.line.pop || 0) % 8 + 8) % 8], key = gnKey(G, "pop"), k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] - 69) / 12)); }, 50); });
+    for (let k = 0; k < 100 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(400);
+    await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); });
+    const fb = await pg.locator("#gnFb").innerText(), after = await pg.evaluate(() => getBeans());
+    assert(after > before && /🫘/.test(fb), "a style run should pay and show it: " + (after - before) + " " + fb);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: Scale Runs 'Wait for me' — the run holds on a note until you sing it (replaying the piano), then moves on; the lane shows your voice", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
