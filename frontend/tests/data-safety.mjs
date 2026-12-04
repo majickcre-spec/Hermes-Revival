@@ -2832,7 +2832,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
       await pg.route(/youtube\.com/, (r) => r.abort());
       await pg.addInitScript((yt) => {
         if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k1", name: "Sky", mode: "kid" }])); }
-        if (yt) window.YT = { Player: function (el, o) { const self = this; let st = -1, base = o.playerVars && o.playerVars.start || 0, t0 = 0, pos = base; const DUR = 22;
+        if (yt) window.YT = { Player: function (el, o) { const self = this; let st = -1, base = o.playerVars && o.playerVars.start || 0, t0 = 0, pos = base; const DUR = 16;
           const now = () => st === 1 ? Math.min(DUR, pos + (performance.now() - t0) / 1000) : pos;
           self.getCurrentTime = () => now(); self.getPlayerState = () => st; self.seekTo = (t) => { pos = t; t0 = performance.now(); };
           self.playVideo = () => { if (st !== 1) { t0 = performance.now(); st = 1; } }; self.pauseVideo = () => { if (st === 1) { pos = now(); st = 2; } }; self.destroy = () => { st = -1; };
@@ -2848,6 +2848,13 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     // singers + a song
     await pg.locator("#kkNew").fill("Guest"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
     assert((await pg.locator(".kk-sg").count()) === 2, "two singers");
+    // find a song: YouTube opens searching the karaoke channel for it; Paste & add uses the copied link and the searched name
+    await pg.locator("#kkQ").fill("Ocean Eyes"); await pg.evaluate(() => { window.open = (u) => { window.__opened = u; return null; }; }); await pg.locator('[data-kf="sk"]').click(); const pu = await pg.evaluate(() => window.__opened || "");
+    assert(/youtube\.com\/results\?search_query=Ocean%20Eyes%20Sing%20King%20karaoke/.test(pu), "Sing King search should open: " + pu);
+    await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://www.youtube.com/watch?v=Q1w2E3r4T5y"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
+    assert(/Ocean Eyes/.test(await pg.locator("#kkSongs").innerText()), "Paste & add should add the song with the searched name");
+    await pg.locator("#kkPaste").click(); await pg.waitForTimeout(300); assert(/already on your list/.test(await pg.locator("#kkMsg").innerText()), "the same link twice should be caught");
+    await pg.evaluate(() => { KK.songs = KK.songs.filter((s) => s.yt !== "Q1w2E3r4T5y"); kkSave(); renderKaraoke(); }); await pg.waitForTimeout(300);
     await pg.locator("#kkLink").fill("not a link"); await pg.locator("#kkAdd").click(); assert(/doesn't look like/.test(await pg.locator("#kkMsg").innerText()), "bad link message");
     await pg.locator("#kkLink").fill("https://youtu.be/abcdefghijk"); await pg.locator("#kkTitle").fill("Test Song"); await pg.locator("#kkAdd").click(); await pg.waitForTimeout(300);
     // import a melody (UltraStar): 4 notes per line, 3 lines, from 2 s
