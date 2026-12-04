@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="4405044496c0";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="ddf483525177";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -900,6 +900,16 @@ function newId(){return "u"+Date.now().toString(36)+Math.random().toString(36).s
 function activeProfile(){return getProfiles().find(x=>x.id===activeId())||null;}
 function activeMode(){const p=activeProfile();return (p&&p.mode)||"kid";}
 function isAdult(){return activeMode()==="adult";}
+/* beans & prizes are separate from kid/adult look: kid cards and Star's card earn by default; p.beans true/false overrides */
+function beansOn(){const p=activeProfile();if(!p)return false;if(p.beans===true)return true;if(p.beans===false)return false;try{if(fsIsStar(p))return true;}catch(e){}return !isAdult();}
+/* repeatable practice beans: each kind has a daily limit, and a day tops out at EARN_DAY so nothing can be farmed */
+var EARN_DAY=170;
+function earnDay(){const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
+function earnGet(){const id=activeId();let e=id?load("majick-p-"+id+"-earn",null):null;if(!e||e.d!==earnDay())e={d:earnDay(),k:{},tot:0};return e;}
+function earn(kind,n,cap){const id=activeId();if(!id||!beansOn()||!(n>0))return 0;const e=earnGet(),had=e.k[kind]||0;let g=Math.min(n,Math.max(0,(cap||n)-had),Math.max(0,EARN_DAY-e.tot));if(g<=0)return 0;
+  e.k[kind]=had+g;e.tot+=g;save("majick-p-"+id+"-earn",e);addBeans(g);try{beanChip();}catch(x){}try{beanToast(g);}catch(x){}return g;}
+function beanToast(n){let t=document.getElementById("beanToast");if(!t){t=document.createElement("div");t.id="beanToast";t.style.cssText="position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9500;padding:8px 16px;border-radius:999px;background:rgba(20,14,36,.94);border:1px solid #f4b740;color:#ffd89a;font:700 15px system-ui;pointer-events:none;transition:opacity .4s";document.body.appendChild(t);}
+  t.textContent="+"+n+" 🫘";t.style.opacity="1";clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity="0";},1600);}
 function setProfileMode(m){const ps=getProfiles(),p=ps.find(x=>x.id===activeId());if(p){p.mode=m;setProfiles(ps);}}
 function modeToggleHTML(cur){return `<div class="modeline">Rewards: <button class="modemini${cur==="kid"?" sel":""}" data-m="kid">Kid 🫘</button><button class="modemini${cur==="adult"?" sel":""}" data-m="adult">Adult 📈</button></div>`;}
 /* custom share links: ?for=Name&focus=guitar,voice (injected by the wrapper, or on the URL) */
@@ -1136,7 +1146,7 @@ function metUI(soft){var f=document.getElementById("metFab");if(f){f.classList.t
   f.onclick=function(){unlockAudio();MET.open=!MET.open;metUI();};metUI();}catch(e){}})();
 
 function beanChip(){const c=$("#beanChipM");if(!c)return;
-  if(activeId()&&!isAdult()){c.hidden=false;c.style.cursor="pointer";c.title="Open the Bean Shop";c.onclick=function(){if(activeId()&&!isAdult())renderMusicShop();};$("#beanNumM").textContent=getBeans();}else c.hidden=true;}
+  if(activeId()&&beansOn()){c.hidden=false;c.style.cursor="pointer";c.title="Open the Bean Shop";c.onclick=function(){if(activeId()&&beansOn())renderMusicShop();};$("#beanNumM").textContent=getBeans();}else c.hidden=true;}
 /* ===== BEAN SHOP — shared economy with Star's Heads (same catalog, goals, claims, beans) ===== */
 (function(){try{var s=document.createElement("style");s.textContent=
 ".mshop .cats{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}"+
@@ -1202,7 +1212,7 @@ function renderMusicShop(){
   if(cats.indexOf(mShopCat)<0)mShopCat="all";
   var beans=getBeans();
   view.innerHTML='<div class="play-top"><button class="back" id="shBack">←</button><span class="ttitle">🫘 The Bean Shop</span></div>'+
-    '<div class="panel mshop"><div class="intro">Save your Beans toward something you want, then <b>claim</b> it — a grown-up makes it real. Your beans are shared with Star’s Heads, so everything you earn there counts here too.</div>'+
+    '<div class="panel mshop"><div class="intro">Save your Beans toward something you want, then <b>claim</b> it — a grown-up makes it real. Your beans are shared with Star’s Heads, so everything you earn there counts here too.</div><div class="site-note" style="margin:-4px 0 10px">🫘 Earn every day: your music class, warm-ups, every song line, melody, take and Review in Lyric Lab, every style and rap run — up to '+EARN_DAY+' a day. Today: <b>'+earnGet().tot+'</b>.</div>'+
     '<div class="rrow2"><span class="rlab">You have</span><span class="rchip sm sel" style="cursor:default">🫘 '+beans+'</span></div>'+
     '<div class="cats" id="mCats"></div><div class="items" id="mItems"></div><div id="mTray"></div><div class="guardian" id="mGuard"></div></div>';
   $("#shBack").onclick=goHome;
@@ -2257,7 +2267,7 @@ function renderWarmups(){if(toneRAF)cancelAnimationFrame(toneRAF);warmStop();hom
     msg+="<div class=\"site-note\" style=\"margin-top:8px\">"+tips.join(" ")+"</div>";
     fb.className="feedback "+(grd==="A"||grd==="B"?"good":"try");fb.innerHTML=msg;
     var key=mk("warm",WARM.scale+"-best");var prev=load(key,999);if(avg<prev)save(key,Math.round(avg));
-    if((grd==="A"||grd==="B")&&activeId()&&!isAdult()){addBeans(4);beanChip();}
+    if((grd==="A"||grd==="B")&&activeId()&&beansOn()){addBeans(4);beanChip();}
     var cur=$("#wmCur");if(cur)cur.textContent="✓";
     try{VD.res.runs=grd;voxLog("runs",Math.round(avg));}catch(e){}
     if(WARM.next){var nx=WARM.next,g2=$("#wmGo");if(g2){var nb=document.createElement("button");nb.className="btn";nb.textContent="Next step ▶";nb.onclick=function(){WARM.back=null;WARM.next=null;nx();};g2.parentNode.appendChild(nb);}}}
@@ -2301,7 +2311,7 @@ function renderVoxLong(){voxScreen();var G=ltGoals(),st=load(mk("voice","long"),
       var tip=held<goal?"Take a fuller, lower breath before you start, then let the air out slowly — like a slow leak.":sd>25?"Good length. Now make it steadier: keep the air flowing evenly and the jaw relaxed.":inn<65?"Good length. Listen to the piano first and tune to it before it fades.":"Strong, steady and in tune.";
       fb.className="feedback "+(pass?"good":"try");fb.innerHTML='<div style="font-size:1.6rem;font-weight:800;text-align:center">'+(pass?"✓ ":"")+held.toFixed(1)+' s</div><div style="text-align:center">'+tip+(first&&st.lv<G.length-1?" <b>Level "+(st.lv+2)+" unlocked.</b>":"")+'</div>';
       if(pass&&st.lv<G.length-1){var nb=document.createElement("button");nb.className="btn";nb.textContent="Next level ▶";nb.onclick=function(){st.lv++;keep();draw();};go.parentNode.appendChild(nb);}
-      if(pass&&activeId()&&!isAdult()){try{addBeans(3);beanChip();}catch(e){}}}
+      if(pass&&activeId()&&beansOn()){try{addBeans(3);beanChip();}catch(e){}}}
     go.disabled=false;go.textContent="■ Stop";go.onclick=finish;
     playSing(target-voxShift(),6);H.innerHTML="Listen, then join in on <b>"+VW[st.vowel]+"</b>…";
     (function loop(){if(g!==gen||done)return;var now=performance.now(),dt=Math.min(100,now-last);last=now;var m=now-t0>500?voxPitch():-1;
@@ -2336,7 +2346,7 @@ var VOX_TYPES=[["Bass",40,64],["Baritone",45,69],["Tenor",48,72],["Alto",53,77],
 function voxKid(){try{return !isAdult();}catch(e){return false;}}
 function voxRange(){return load(mk("voice","range"),null);}
 function voxType(lo,hi){var best=null,bs=-1e9;VOX_TYPES.forEach(function(t){var ov=Math.min(hi,t[2])-Math.max(lo,t[1]),s=ov-0.5*Math.abs((lo+hi)/2-(t[1]+t[2])/2);if(s>bs){bs=s;best=t[0];}});return best;}
-function voxCenter(){var r=voxRange();return r?Math.round((r.lo+r.hi)/2):(voxKid()?65:57);}
+function voxCenter(){var r=voxRange();var hi=voxKid();try{if(!hi&&fsIsStar(activeProfile()))hi=true;}catch(e){}return r?Math.round((r.lo+r.hi)/2):(hi?65:57);}
 /* one octave shift for the whole app's sung guide, so melodies keep their shape but land in your voice */
 function voxShift(){var r=voxRange();if(!r)return 0;var c=(r.lo+r.hi)/2,k=Math.round((c-66)/12);return k*12;}
 function voxPreload(){try{sfLoadInst("oohs");sfLoadInst("choir");}catch(e){}}
@@ -2432,7 +2442,7 @@ function renderVoxRange(after){voxScreen();var kid=voxKid(),st={step:"low",low:n
       '<div class="site-note" style="margin-top:8px">'+(kid?"Great job! Your songs and warm-ups will now use notes that fit you.":"Saved. The guide voice, warm-ups, vibrato and belting now sit inside this range. Ranges grow with practice — retest every week or two.")+'</div>'+
       '<div class="actions" style="justify-content:center;margin-top:8px"><button class="btn" id="vrDone">'+(after?"Next ▶":"Done")+'</button><button class="btn ghost" id="vrAgain">Retest</button></div>';
     voxLadSet("vrLad2",{band:[lo,hi],lo:lo,hi:hi});$("#vrDone").onclick=function(){(after||toneMenu)();};$("#vrAgain").onclick=function(){st={step:"low",low:null,high:null,rec:[]};draw();};
-    if(activeId()&&!isAdult()){addBeans(3);beanChip();}}
+    if(activeId()&&beansOn()){addBeans(3);beanChip();}}
   draw();}
 
 /* ---------- 🌅 DAILY WARM-UP: breath → hiss → siren → scale runs → hold ---------- */
@@ -2451,10 +2461,10 @@ function renderVoxDaily(i,weekly){if(i===0){VD.res={};VD.weekly=!!weekly;}var S=
   ({breath:vdBreath,hiss:vdHiss,siren:vdSiren,hold:vdHold})[s.id]($("#vdBody"),next);}
 function vdDone(){voxScreen();var R=VD.res,wk=VD.weekly;var lines=[];
   if(R.hiss)lines.push("🐍 Hiss: <b>"+R.hiss.s.toFixed(1)+" s</b>, "+R.hiss.even+"% even");if(R.siren)lines.push("🎢 Siren covered <b>"+R.siren+"%</b> of your range");if(R.runs)lines.push("🎶 Scale runs: <b>"+R.runs+"</b>");if(R.hold)lines.push("🎯 Hold: <b>±"+R.hold.sd+"</b> cents wobble, "+R.hold.in+"% in tune");
-  voxLog(wk?"weekly":"daily",R);if(wk){var W=load(mk("voice","weekly"),[]);W.push({t:Date.now(),r:voxRange(),res:R});save(mk("voice","weekly"),W);}
+  voxLog(wk?"weekly":"daily",R);try{earn(wk?"weekly":"warmup",wk?30:12,wk?30:12);}catch(e){}if(wk){var W=load(mk("voice","weekly"),[]);W.push({t:Date.now(),r:voxRange(),res:R});save(mk("voice","weekly"),W);}
   view.innerHTML=voxTop(wk?"🗓 Weekly check":"🌅 Daily Warm-Up")+'<div class="panel" style="text-align:center"><div style="font-size:2.4rem">✨</div><div class="q">'+(wk?"Weekly check saved":"Warmed up and ready")+'</div><div class="vxSay" style="text-align:left;margin-top:8px">'+(lines.length?lines.join("<br>"):"All done.")+'</div><div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" id="vdOk">Done</button>'+(wk?'<button class="btn ghost" id="vdProg">My Voice</button>':'')+'</div></div>';
   $("#eBack").onclick=toneMenu;$("#vdOk").onclick=toneMenu;if(wk)$("#vdProg").onclick=renderVoxProgress;
-  if(activeId()&&!isAdult()){addBeans(5);beanChip();}}
+  if(activeId()&&beansOn()){addBeans(5);beanChip();}}
 function vdBreath(box,next){var kid=voxKid(),rounds=kid?2:3,ph=[["Breathe in",4,1],["Hold",4,1],["Breathe out slowly",8,0]];
   box.innerHTML='<div class="vxSay">Fill up low in your belly, not your shoulders. In for 4, hold for 4, out for 8. <b>'+rounds+' rounds.</b></div><div class="vxBreath"><div class="vxCirc" id="vbC"></div><div class="vxBT"><b id="vbT">Ready</b><span id="vbN"></span></div></div><div class="actions" style="justify-content:center"><button class="btn" id="vbGo">▶ Start</button></div>';
   $("#vbGo").onclick=function(){var b=$("#vbGo");b.disabled=true;b.textContent="🌬 Breathing…";var r=0,p=0;VOX.on=true;
@@ -2707,7 +2717,8 @@ function gnScore(id,G,ns,fb,hint,bleed){var MT=G.metric||"beat";var heard=ns.fil
     tip=db<2?"Both passes sounded the same — go <b>really soft</b> the first time, then open up with breath support the second.":db<4?"There's a lift — make the gap bigger: softer verse, fuller second pass.":"Real contrast — soft and close, then big. That's the "+G.title+" build.";}
   var grd=inTune>=80&&focusOK?"A":inTune>=65&&focusOK?"B":inTune>=50?"C":"Keep going";
   fb.className="feedback "+(grd==="A"||grd==="B"?"good":"try");
-  fb.innerHTML='<div style="font-size:2rem;font-weight:800;text-align:center">'+grd+'</div><div style="text-align:center"><b>'+inTune+'%</b> of notes in tune · '+focusTxt+'</div><div class="site-note" style="margin-top:8px">'+tip+'</div>'+(bleed?'<div class="site-note" style="margin-top:6px">🔈 I could hear the guide melody through the speakers, so I muted it while you sang to score only your voice. 🎧 Headphones let you keep the guide on.</div>':'');
+  var gb=earn("style",grd==="A"?8:grd==="B"?6:grd==="C"?3:1,48);
+  fb.innerHTML='<div style="font-size:2rem;font-weight:800;text-align:center">'+grd+'</div><div style="text-align:center"><b>'+inTune+'%</b> of notes in tune · '+focusTxt+'</div><div class="site-note" style="margin-top:8px">'+tip+'</div>'+(gb?'<div class="bean-note">+'+gb+' 🫘</div>':'')+(bleed?'<div class="site-note" style="margin-top:6px">🔈 I could hear the guide melody through the speakers, so I muted it while you sang to score only your voice. 🎧 Headphones let you keep the guide on.</div>':'');
   hint.innerHTML="Focus: <b>"+G.focus+"</b>";try{voxLog(id,inTune);}catch(e){}
   try{var k=mk("voice","genre-"+id),best=load(k,0);if(inTune>best)save(k,inTune);}catch(e){}}
 /* ---------- 🎙️ RAP & FLOW ---------- */
@@ -2767,7 +2778,7 @@ function vfScore(exp,ons,lat){var b=$("#vfGo"),fb=$("#vfFb");if(b){b.disabled=fa
   voxLog("flow",{pct:pct,mode:VF.mode,groove:VF.groove});voxBest("flow-"+VF.mode,pct);
   if(!fb)return;if(cov<25){fb.className="feedback try";fb.innerHTML="I barely heard the syllables. Rap a bit louder and closer to the mic (headphones help).";return;}
   fb.className="feedback "+(pct>=70?"good":"try");fb.innerHTML='<div style="font-size:1.8rem;font-weight:800;text-align:center">'+pct+'%</div><div style="text-align:center">in the pocket · '+cov+'% of syllables heard</div><div class="site-note" style="margin-top:6px">'+(Math.abs(bias)<0.025?"Centered right on the grid.":bias>0?"You’re <b>dragging</b> a little — lean forward into each syllable.":"You’re <b>rushing</b> a little — sit back and let the beat come to you.")+(pct>=80&&VF.mode==="pocket"?" Ready for Double-time.":"")+'</div>';
-  if(pct>=70&&activeId()&&!isAdult()){addBeans(3);beanChip();}}
+  earn("flow",pct>=70?6:2,36);}
 
 /* ---------- 📈 MY VOICE + weekly check ---------- */
 function renderVoxProgress(){voxScreen();var r=voxRange(),H=load(mk("voice","rangeHist"),[]),W=load(mk("voice","weekly"),[]),B=function(k){return load(mk("voice","best-"+k),null);};
@@ -3034,7 +3045,7 @@ function toneDynamics(){
     fb.className="feedback "+(good?"good":"try");
     fb.innerHTML=pitchMsg+driftMsg+volMsg+bandMsg;
     var key=mk("tone","dyn-"+VOX.level+"-best");var prev=load(key,999);if(avgAbs<prev)save(key,Math.round(avgAbs));
-    if(good&&activeId()&&!isAdult()){addBeans(3);beanChip();}
+    if(good&&activeId()&&beansOn()){addBeans(3);beanChip();}
   }
   draw();
 }
@@ -3764,7 +3775,9 @@ function swSong(){const D=swData();let s=D.songs.find(x=>x.id===D.cur);if(!s){s=
 function swSig(s){try{return JSON.stringify(s,function(k,v){return SW_SIGSKIP[k]?undefined:v;});}catch(e){return "";}}
 var SW_SIGSKIP={at:1,tk:1,autoFit:1};
 function swSigAll(D){SW._sig={};(D&&D.songs||[]).forEach(function(x){SW._sig[x.id]=swSig(x);});}
-function swSave(){try{var D=SW.data;if(!D||!D.songs)return;if(SW.dataPid&&SW.dataPid!==((typeof activeId==="function"?activeId():null)||"guest"))return;/* never write one player's list into another's */var s=D.songs.find(x=>x.id===D.cur);if(s){SW._sig=SW._sig||{};var sg=swSig(s);if(SW._sig[s.id]!==sg){s.at=Date.now();SW._sig[s.id]=sg;}}D.del=D.del||{};Object.keys(SW.deleted||{}).forEach(function(i){if(!D.del[i])D.del[i]=Date.now();});
+function swLinePay(s){try{if(!s||!s.sections||!beansOn())return;var n=0;s.sections.forEach(function(sec){(swLinesOf(s,sec)||[]).forEach(function(l){var t=(l&&(l.t!=null?l.t:l))||"";if(String(t).trim().split(/\s+/).length>=3)n++;});});
+  var K="majick-p-"+activeId()+"-lineHwm",H=load(K,{});if(H[s.id]==null){H[s.id]=n;save(K,H);return;}if(n>H[s.id]){var add=n-H[s.id];H[s.id]=n;save(K,H);earn("lines",2*add,24);}}catch(e){}}
+function swSave(){try{var D=SW.data;if(!D||!D.songs)return;if(SW.dataPid&&SW.dataPid!==((typeof activeId==="function"?activeId():null)||"guest"))return;/* never write one player's list into another's */var s=D.songs.find(x=>x.id===D.cur);swLinePay(s);if(s){SW._sig=SW._sig||{};var sg=swSig(s);if(SW._sig[s.id]!==sg){s.at=Date.now();SW._sig[s.id]=sg;}}D.del=D.del||{};Object.keys(SW.deleted||{}).forEach(function(i){if(!D.del[i])D.del[i]=Date.now();});
       var disk0=load("mjk-sw",null);if(disk0&&disk0.del)Object.keys(disk0.del).forEach(function(i){if(!D.del[i]||disk0.del[i]>D.del[i])D.del[i]=disk0.del[i];});
       D.songs=D.songs.filter(function(x){return !(D.del[x.id]&&D.del[x.id]>=(x.at||0));});if(!D.songs.length)D.songs.push(swNewSong(""));if(!D.songs.find(function(x){return x.id===D.cur;}))D.cur=D.songs[0].id;
       var del=Object.assign({},D.del,SW.deleted||{});
@@ -4180,7 +4193,7 @@ function swRecTake(){const song=swSong(),D=swData(),b=$("#swRecB");if(SW.vrec){S
         const blob=new Blob([buf],{type:"audio/wav"}),dur=n2/sr,byTag={};
         lines.forEach(L=>{const off=T0+L.at-R.t0+lat-trim;if(off<0||off>dur-0.2)return;const sec=song.sections.find(x=>x.id===L.sec);if(!sec)return;(byTag[swTT(song,sec)]=byTag[swTT(song,sec)]||{})[L.li]=+off.toFixed(4);});
         const tags=Object.keys(byTag);song.takes=song.takes||{};song.takeSel=song.takeSel||{};song.takeMeta=song.takeMeta||{};SW.takeBlob=SW.takeBlob||{};
-        SW.nudgeMs=0;SW.lastRec=[];tags.forEach(tag=>{const tn=(+song.takes[tag]||0)+1,key=swTakeKey(song,tag,tn);SW.lastRec.push({song:song.id,tag:tag,tn:tn});song.takes[tag]=tn;song.takeSel[tag]=tn;song.takeMeta[key]={bpm:song.bpm||90,at:byTag[tag]};SW.takeBlob[key]=blob;idbPut("swtake:"+key,blob).catch(()=>{});
+        try{earn("take",3,30);}catch(e){}SW.nudgeMs=0;SW.lastRec=[];tags.forEach(tag=>{const tn=(+song.takes[tag]||0)+1,key=swTakeKey(song,tag,tn);SW.lastRec.push({song:song.id,tag:tag,tn:tn});song.takes[tag]=tn;song.takeSel[tag]=tn;song.takeMeta[key]={bpm:song.bpm||90,at:byTag[tag]};SW.takeBlob[key]=blob;idbPut("swtake:"+key,blob).catch(()=>{});
           song.lineTake=song.lineTake||{};const ltg=song.lineTake[tag]=song.lineTake[tag]||{};Object.keys(byTag[tag]).forEach(li=>{ltg[li]=tn;});});
         SW.recNote=tags.length?"✓ "+SW.lastRec.map(r=>{const sc=song.sections.find(x=>x.tag===r.tag&&[...k].some(z=>z.startsWith(x.id+":")))||song.sections.find(x=>swTT(song,x)===r.tag);return "Take "+r.tn+" saved on "+swScopeLbl(song,new Set(Object.keys(byTag[r.tag]).map(li=>sc.id+":"+li)));}).join(" · ")+".":"Nothing recorded — try again.";swSave();swDraw();swAfterMic();});};
     if(b)b.textContent="■ Stop recording";const m=$("#swRecMsg");if(m)m.innerHTML='<span class="swCount">Get ready…</span> 🎧 Headphones keep the music out of your take.';
@@ -4667,7 +4680,7 @@ function renderReview(){const song=swSong();let ov=document.getElementById("rvOv
       (weak.length?'<div class="sw-sub" style="margin:4px 0">Practice these</div><div class="rv-list">'+weak.map(r=>'<button class="rv-row" data-rvp="'+r.li+'" data-rvps="'+r.sec.id+'"><span class="rv-t">'+swEsc(r.t)+'</span><span class="rv-s" style="color:'+rvCol(r.score)+'">'+r.score+'</span><span class="rv-i">'+swEsc(r.issue||r.sec.tag)+' · 🎯</span></button>').join("")+'</div>':'')+
       '<div class="sw-sub" style="margin:10px 0 4px">Habits</div>'+hb.map(h=>'<div style="margin:2px 0">• '+swEsc(h)+'</div>').join("")+(rng?'<div class="sw-sub" style="margin:10px 0 0">'+swEsc(rng)+'</div>':''));
     rvWire(song,null,[]);})();}
-function rvWire(song,sec,R){const ov=document.getElementById("rvOv");if(!ov)return;
+function rvWire(song,sec,R){try{if(R&&!R._paid){R._paid=1;earn("review",5,20);}}catch(e){}const ov=document.getElementById("rvOv");if(!ov)return;
   ov.querySelectorAll("[data-rvs]").forEach(b=>b.onclick=()=>{RV.sec=b.dataset.rvs;renderReview();});
   ov.querySelectorAll("[data-rvl]").forEach(b=>b.onclick=()=>{const r=R.find(x=>x.li===+b.dataset.rvl);if(r&&!r.none)rvHear(song,sec,r);});
   ov.querySelectorAll("[data-rvp]").forEach(b=>b.onclick=()=>{const s=b.dataset.rvps?song.sections.find(x=>x.id===b.dataset.rvps):sec;if(s)rvPractice(song,s,+b.dataset.rvp);});}
@@ -4768,7 +4781,7 @@ const song=swSong(),tag=sec.tag,tt=swTT(song,sec),msg=el.querySelector(".sw-mp .
   if(/^pick:\d+$/.test(a||"")){SW.pi[tag]=+a.slice(5);swDraw();swMelListen(song,sec);return;}
   if(a==="prev"||a==="next"){SW.pi[tag]=Math.max(0,i+(a==="next"?1:-1));swDraw();swMelListen(song,sec);return;}
   if(a==="listen"){swMelListen(song,sec);return;}
-  if(a==="use"){const c=swCand(song,tag,i);song.mel[tag]=c;SW.mp=null;swSave();swStopPlay();swDraw();return;}
+  if(a==="use"){const c=swCand(song,tag,i);song.mel[tag]=c;try{earn("melody",3,18);}catch(e){}SW.mp=null;swSave();swStopPlay();swDraw();return;}
   if(a==="sing"){swSingMel(song,sec,say);}
   if(a==="singsec"){swSingSec(song,sec);}}
 /* ---- step-sequencer view: where each note sits (pitch × time) and how long it lasts; gold = a note of the chord under it ---- */
@@ -4922,7 +4935,7 @@ function swJamMelody(){const J=JAM,song=swSong(),sec=song.sections.find(x=>x.id=
   const bars=[];for(let k=0;k<lpr;k++){const nn=ns.filter(n=>{let b=Math.floor(n.step/S);if(n.step-b*S>=S-2)b++;return b===k;}).map(n=>({midi:n.midi,step:n.step-k*S,len:Math.max(1,Math.min(n.len,S-(n.step-k*S)))})).filter(n=>n.step>=-4&&n.step<S);bars.push(nn);}
   if(!bars.some(b=>b.length)){if(m)m.textContent="I couldn't pick out notes in round "+(r-(JAM.recR||0)+1)+" — try another, or sing it a little louder.";return;}
   swSnap(song,"Melody from jam");const A=bars.find(b=>b.length),B=bars.filter(b=>b.length)[1]||A;
-  song.sung=song.sung||{};song.sung[sec.tag]={a:A,b:B,n:A.length,S:S,src:"sung"};song.mel[sec.tag]=Object.assign({},song.sung[sec.tag],{label:"Your sung melody (jam round "+(r-(JAM.recR||0)+1)+")"});
+  try{earn("melody",4,18);}catch(e){}song.sung=song.sung||{};song.sung[sec.tag]={a:A,b:B,n:A.length,S:S,src:"sung"};song.mel[sec.tag]=Object.assign({},song.sung[sec.tag],{label:"Your sung melody (jam round "+(r-(JAM.recR||0)+1)+")"});
   song.lnotes=song.lnotes||{};const ls=swLinesOf(song,sec);bars.forEach((b,k)=>{const ln=ls[k];if(b.length&&ln&&ln.t.trim())song.lnotes[sec.tag+"|"+ln.t.trim()]={S:S,n:b};});
   swSave();JAM=null;swDraw();swUndoToast();try{unlockAudio();swPlayNotes(A,0.15);}catch(e){}}
 
@@ -5759,7 +5772,7 @@ function swAiLines(song,sec,li,box,W,aim,above,like){const el=box.querySelector(
     el.innerHTML='<h5 style="margin:0 0 4px">✨ '+(like?'More like “'+swEsc(like)+'”':'Ideas for line '+(li+1))+'</h5>'+best.map((o,k)=>'<div class="sw-pfv"><span>'+swEsc(o.t)+' <small style="opacity:.7">('+o.n+' syl'+(o.f?' · '+Math.round(o.f.score*100)+'% on the beat':'')+(W&&haveRh&&!o.rh?' · near rhyme':'')+')</small> <button class="sw-like" data-alk="'+k+'">＋ More like this</button></span><button data-av="'+k+'" aria-label="Hear this idea">▶</button><button data-au="'+k+'">Use</button></div>').join("")+
       '<div style="display:flex;gap:6px;margin-top:4px"><button class="rchip sm" data-ai="1">✨ More ideas</button></div>';
     el.querySelectorAll("[data-av]").forEach(b=>b.onclick=()=>swHearText(song,sec,li,best[+b.dataset.av].t));
-    el.querySelectorAll("[data-au]").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{swSnap(song,"Line "+(li+1)+" changed");ln.t=best[+b.dataset.au].t;swSave();SW.ideas=null;SW.active={s:sec.id,l:li};swStopPlay();swDraw();swUndoToast();};});
+    el.querySelectorAll("[data-au]").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{swSnap(song,"Line "+(li+1)+" changed");ln.t=best[+b.dataset.au].t;try{earn("idea",1,8);}catch(e){}swSave();SW.ideas=null;SW.active={s:sec.id,l:li};swStopPlay();swDraw();swUndoToast();};});
     el.querySelectorAll("[data-alk]").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>swAiLines(song,sec,li,box,W,aim,above,best[+b.dataset.alk].t);});
     el.querySelector("[data-ai]").onclick=()=>swAiLines(song,sec,li,box,W,aim,above);})
   .catch(e=>{if(!el.isConnected)return;const m=String(e&&e.message||"");msg(/Failed to fetch|NetworkError|Load failed|not valid JSON|Something went wrong/i.test(m)?"Line ideas need the app's server, and it isn't reachable right now.":swEsc(m));});}
@@ -8680,7 +8693,7 @@ function earGame(cfg){
   }
   function run(){let i=0,correct=0,cur=null,answered=false;const rounds=8,opts=cfg.levels[level],my=++EARGEN,mine=()=>my===EARGEN&&!view.hidden&&!!document.getElementById("egChoices");
     function nq(){answered=false;const root=48+Math.floor(Math.random()*12);const key=opts[Math.floor(Math.random()*opts.length)];cur={root,key};draw();setTimeout(()=>{if(mine())cfg.play(cur.root,cfg.defs[cur.key].iv);},250);}
-    function pick(k){if(answered)return;answered=true;const ok=k===cur.key;if(ok&&activeId()&&!isAdult()){addBeans(1);beanChip();}if(ok)correct++;
+    function pick(k){if(answered)return;answered=true;const ok=k===cur.key;if(ok&&activeId()&&beansOn()){addBeans(1);beanChip();}if(ok)correct++;
       const def=cfg.defs[cur.key];const label=def.name+(def.desc?' <span style="opacity:.72;font-weight:400">— '+def.desc+'</span>':'');
       const fb=$("#egFb");if(fb){fb.className="feedback "+(ok?"good":"try");fb.innerHTML=ok?"✓ "+label:"✗ That was "+label;}
       document.querySelectorAll(".egopt").forEach(b=>{const bk=b.getAttribute("data-k");if(bk===cur.key)b.classList.add("sel");else if(bk===k&&!ok)b.style.opacity=".5";b.disabled=true;});
@@ -8697,7 +8710,7 @@ function earGame(cfg){
       const ch=$("#egChoices");opts.forEach(k=>{const b=document.createElement("button");b.className="choice egopt";b.setAttribute("data-k",k);b.textContent=cfg.defs[k].name;b.onclick=()=>pick(k);ch.appendChild(b);});
       if(cfg.key==="chord"||cfg.key==="scale"){var mb=[],mt=null;MIN.cb=function(m){if(answered)return;mb.push(m);clearTimeout(mt);mt=setTimeout(function(){var ns=mb.slice().sort(function(a,b){return a-b;});mb=[];if(ns.length<3||answered)return;var base=ns[0],sig=JSON.stringify(ns.map(function(x){return x-base;}));var hit=opts.filter(function(k){return JSON.stringify(cfg.defs[k].iv.slice().sort(function(a,b){return a-b;}))===sig;})[0];var fb=$("#egFb");if(hit!=null){var bt=document.querySelector('.egopt[data-k="'+hit+'"]');if(bt)bt.click();}else if(fb){fb.className="feedback try";fb.textContent="Heard "+ns.map(function(x){return NOTE_NAMES[((x%12)+12)%12];}).join(" ")+" \u2014 that shape isn\u2019t one of the choices.";}},cfg.key==="chord"?450:900);};}else MIN.cb=null;}
     function done(){MIN.cb=null;const prev=load(mk("ear",cfg.key+"-l"+level+"-best"),0);if(correct>prev)save(mk("ear",cfg.key+"-l"+level+"-best"),correct);
-      let bonus=0;if(correct>=6&&!load(mk("ear",cfg.key+"-l"+level+"-paid"),false)){if(activeId()&&!isAdult()){addBeans(10);bonus=10;}save(mk("ear",cfg.key+"-l"+level+"-paid"),true);}
+      let bonus=0;if(correct>=6&&!load(mk("ear",cfg.key+"-l"+level+"-paid"),false)){if(activeId()&&beansOn()){addBeans(10);bonus=10;}save(mk("ear",cfg.key+"-l"+level+"-paid"),true);}
       view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">'+cfg.title+'</span></div><div class="panel" style="text-align:center"><div class="q">You got <b>'+correct+'/'+rounds+'</b>!</div>'+(bonus?'<div class="bean-note">+'+bonus+' 🫘 level bonus</div>':"")+(correct>=6&&level<cfg.levels.length-1?'<div class="intro" style="margin-top:10px">Great ear — try the next level!</div>':"")+'<div class="actions" style="justify-content:center"><button class="btn" id="egAgain">Again</button><button class="btn ghost" id="egLvls">Levels</button></div></div>';
       $("#eBack").onclick=back;$("#egAgain").onclick=run;$("#egLvls").onclick=levels;if(correct>=6)burst($(".panel"),12);beanChip();}
     nq();
@@ -8718,7 +8731,7 @@ function renderNoteEar(lvlIn){
   /* sideways phone: the keyboard is the answer pad, so keep all of it on screen */
   function nidFit(){if(innerWidth>innerHeight&&innerHeight<560)setTimeout(function(){var k=document.getElementById("neBox");if(!k||!mine())return;var r=k.getBoundingClientRect();if(r.bottom>innerHeight-4)window.scrollTo({top:window.scrollY+r.bottom-innerHeight+8});},60);}
   function newQ(){answered=false;var prev=target;do{target=LV.notes[Math.floor(Math.random()*LV.notes.length)];}while(LV.notes.length>2&&target===prev);draw();MIN.cb=function(m){if(answered)return;var mm=m;if(m<low||m>low+oct*12){var pcs=((((m%12)-(low%12))%12)+12)%12,cand=[low+pcs,low+pcs+12,low+pcs+24].filter(function(x){return x<=low+oct*12;});mm=cand.indexOf(target)>=0?target:cand[0];}guess(mm,view.querySelector('[data-m="'+mm+'"]'));};setTimeout(()=>{if(mine())playTone(midiToFreq(target),0,1.4);},200);}
-  function guess(m,el){if(answered)return;answered=true;const ok=(m===target);if(ok){correct++;if(activeId()&&!isAdult()){addBeans(1);beanChip();}}
+  function guess(m,el){if(answered)return;answered=true;const ok=(m===target);if(ok){correct++;if(activeId()&&beansOn()){addBeans(1);beanChip();}}
     const ce=view.querySelector('[data-m="'+target+'"]');if(ce)ce.classList.add("on");if(!ok&&el)el.style.opacity=".5";
     const fb=$("#neFb");if(fb){fb.className="feedback "+(ok?"good":"try");fb.innerHTML=ok?"✓ Yes — "+noteNameOct(target):"✗ That was "+noteNameOct(target)+" (you tapped "+noteNameOct(m)+")";}
     i++;setTimeout(()=>{if(!mine())return;if(i>=rounds)done();else newQ();},1150);}
@@ -9619,7 +9632,7 @@ function renderModule1(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=tr
     {q:"The three A sections usually share the same…",opts:["words","melody","nothing"],a:1},
     {q:"What does the last A section do?",opts:["a brand-new idea","returns home / resolves","speeds up"],a:1}
   ];
-  function finish(){if(dn("done"))return;sv("done");if(!isAdult()&&activeId()&&!load(K("paid"),false)){addBeans(60);save(K("paid"),true);try{beanChip();}catch(e){}}draw();}
+  function finish(){if(dn("done"))return;sv("done");if(beansOn()&&activeId()&&!load(K("paid"),false)){addBeans(60);save(K("paid"),true);try{beanChip();}catch(e){}}draw();}
   function quiz(){var box=$("#m1q");if(!box)return;var ans={};
     function paint(){box.innerHTML="";QUIZ.forEach(function(item,i){var d=document.createElement("div");d.style.margin="8px 0";d.innerHTML='<div style="margin-bottom:4px">'+(i+1)+'. '+esc(item.q)+'</div>';var row=document.createElement("div");row.className="rchips tight";item.opts.forEach(function(o,oi){var btn=document.createElement("button");btn.className="rchip sm"+(ans[i]===oi&&oi===item.a?" sel":"");btn.textContent=o;if(ans[i]!=null&&ans[i]===oi&&oi!==item.a)btn.style.opacity=".5";btn.onclick=function(){ans[i]=oi;if(QUIZ.every(function(it,j){return ans[j]===it.a;})){sv("understand");draw();}else paint();};row.appendChild(btn);});d.appendChild(row);box.appendChild(d);});}
     paint();}
@@ -9664,7 +9677,7 @@ var _sessIv=null;
 function sessStartTicker(){if(_sessIv)clearInterval(_sessIv);_sessIv=setInterval(function(){sessChip();try{medRemTick();}catch(e){}},1000);sessChip();try{medRemTick();}catch(e){}}
 function startSession(id){var d=sessDef(id);if(!d)return;sessSet({id:d.id,len:d.len,focus:d.focus,title:d.title,startedAt:Date.now()});sessChip();try{d.go();}catch(e){}}
 function finishSession(ok){var st=sessGet();sessClear();sessChip();if(ok&&st){var mins=(Date.now()-(st.startedAt||Date.now()))/60000,full=mins>=st.len*0.8,lg=load(mk("sess","log"),[]);lg.unshift({t:Date.now(),title:st.title,focus:st.focus,planned:st.len,minutes:Math.round(mins*10)/10,complete:full});save(mk("sess","log"),lg.slice(0,500));
-  if(!full){try{alert("Logged "+Math.round(mins)+" of "+st.len+" minutes. A session counts toward your streak once you\u2019ve done at least 80% of it.");}catch(e){}return;}var c=load(mk("sess","count"),0)+1;save(mk("sess","count"),c);if(!isAdult()&&activeId()){var bn=st.len>=45?40:(st.len>=15?20:10);addBeans(bn);try{beanChip();}catch(e){}}}}
+  if(!full){try{alert("Logged "+Math.round(mins)+" of "+st.len+" minutes. A session counts toward your streak once you\u2019ve done at least 80% of it.");}catch(e){}return;}var c=load(mk("sess","count"),0)+1;save(mk("sess","count"),c);if(beansOn()&&activeId()){var bn=st.len>=45?40:(st.len>=15?20:10);addBeans(bn);try{beanChip();}catch(e){}}}}
 function sessPanel(){var st=sessGet();if(!st){renderSessions();return;}var over=sessRemain(st)<=0;home.hidden=true;view.hidden=false;window.scrollTo(0,0);teardown=function(){};
   view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⏱ '+esc(st.title)+'</span></div><div class="panel">'+
     '<div class="intro"><b>'+esc(st.focus)+' · '+st.len+' min</b><br>'+(over?'⏰ Time’s up — nice work! Finish to log it.':'Time left: <b>'+sessFmt(sessRemain(st))+'</b>. Keep going — the timer follows you into the tools.')+'</div>'+
@@ -9751,7 +9764,7 @@ function fsNext(){const st0=fsState();if(!st0)return;const sid=fsStep(st0).id;if
 function fsBack(){const st=fsState();if(!st||st.i===0)return;st.i--;st.el=0;st.paused=false;st.coached=false;st.showed=false;st.rated=false;st.ck=0;st.ph=0;fsSave(st);fsGo(st);}
 function fsFinish(st,counted){const mins=Math.round(((st.tot||0)+(counted?0:(st.el||0)))/60);const full=st.steps.length>=FS_STEPS.length-1;
   const ch=fsCHand(),cr=fsCRec(ch),pm=fsPmel();const lg=fsLog();lg.unshift({t:Date.now(),day:st.day,topic:"Music class",steps:st.steps.slice(),minutes:mins,calm:st.calm,complete:full,cls:{c:{hand:ch,best:cr.best||0},iv:fsIvNext(),nid:nidNext(),mel:pm?{id:pm.id,hand:pm.hand}:null}});save(mk("fs","log"),lg.slice(0,200));
-  if(full){save(mk("fs","count"),(load(mk("fs","count"),0)||0)+1);if(!isAdult()&&activeId()){try{addBeans(20);beanChip();}catch(e){}}}
+  if(full){save(mk("fs","count"),(load(mk("fs","count"),0)||0)+1);if(beansOn()&&activeId()){try{earn("class",40,40);beanChip();}catch(e){}}}
   save(mk("fs","state"),null);if(full)save(mk("fs","pick"),null);fsBar();stStopSafe();renderFsDone(full,mins,st);}
 function stStopSafe(){try{stStop();}catch(e){}try{melStop();}catch(e){}}
 function fsTop(title){return '<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">'+title+'</span></div>';}
@@ -9766,7 +9779,7 @@ function fsLogFor(pid){try{return JSON.parse(localStorage.getItem("music-"+pid+"
 function fsHistHtml(lg){if(!lg.length)return '<div class="site-note">No sessions yet.</div>';const d=t=>new Date(t).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
   return '<div class="fs-hist">'+lg.slice(0,10).map(r=>'<div>'+(r.complete?"✅":"◐")+' <b>'+d(r.t)+'</b> · '+r.minutes+' min · '+esc(r.topic)+(r.score?' · theory '+r.score.ok+'/'+r.score.n:'')+(r.stars?' · ⭐ '+r.stars:'')+(r.feel?' · melody felt '+r.feel:'')+(r.tempo&&!r.cls?' · '+r.tempo.ch+'/'+r.tempo.mel+' bpm':'')+(r.cls?' · C scale ♩'+r.cls.c.best+' ('+r.cls.c.hand+') · intervals L'+r.cls.iv+' · note ID L'+r.cls.nid:'')+(r.calm!=null?' · calm '+r.calm:'')+' · '+r.steps.length+'/'+FS_STEPS.length+' steps</div>').join("")+'</div>';}
 /* front and center on the home screen: Star sees her session first; a parent sees a small card with her last session */
-function fsIsStar(p){if(!p)return false;if(fsNameIsStar(p.name))return true;try{if(p.id===activeId()&&/^\s*star\s*$/i.test(localStorage.getItem("majick-acct")||""))return true;}catch(e){}return false;}
+function fsIsStar(p){if(!p)return false;if(fsNameIsStar(p.name))return true;try{if(p.id===activeId()&&/^\s*star\b/i.test(localStorage.getItem("majick-acct")||""))return true;}catch(e){}return false;}
 function fsHeroPaint(){const el=document.getElementById("fsHero");try{if(fsIsStar(activeProfile())||fsStar())delete MJK_HIDE["Star's Focus Session"];else MJK_HIDE["Star's Focus Session"]=1;}catch(e){}if(!el)return;const me=activeProfile(),isStar=fsIsStar(me),star=fsStar(),st=fsState(),going=st&&!st.done;
   if(!isStar&&!star&&!going){el.innerHTML="";return;}
   const D=FS_DAYS[going?st.day:fsDay()];
@@ -9798,7 +9811,7 @@ function renderFocusSession(){if(toneRAF)cancelAnimationFrame(toneRAF);if(teardo
   if($("#fsStop"))$("#fsStop").onclick=()=>{const x=fsState();if(x)fsFinish(x);};}
 function renderFsDone(full,mins,st){if(teardown){try{teardown();}catch(e){}}home.hidden=true;view.hidden=false;window.scrollTo(0,0);teardown=null;
   view.innerHTML=fsCss()+fsTop("🌟 Session done")+'<div class="panel" style="text-align:center"><div class="fs-big">'+(full?"🌟 You did it!":"Nice work")+'</div>'+
-    '<div class="fs-learn">'+mins+' minutes · '+esc(FS_DAYS[st.day].t)+(st.score?' · theory '+st.score.ok+'/'+st.score.n:'')+(full&&!isAdult()?' · +20 beans 🫘':'')+'</div>'+
+    '<div class="fs-learn">'+mins+' minutes · '+esc(FS_DAYS[st.day].t)+(st.score?' · theory '+st.score.ok+'/'+st.score.n:'')+(full&&beansOn()?' · +40 beans 🫘':'')+'</div>'+
     '<div class="actions" style="justify-content:center"><button class="btn" id="fsHome">Done</button></div></div>';
   $("#eBack").onclick=goHome;$("#fsHome").onclick=renderFocusSession;}
 /* --- Step 1: glowing circle + soft clicks. Settle 1 min → box breathing 4·4·4·4 for 3 min → count breaths 1–10 for 2 min --- */
@@ -9944,7 +9957,7 @@ function renderFsFree(){if(teardown){try{teardown();}catch(e){}}teardown=null;ho
 (function(){try{const s=document.createElement("style");s.textContent="#fsBar{position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:6px;padding:4px 5px 4px 8px;border-radius:999px;background:rgba(20,14,36,.92);border:1px solid rgba(244,183,64,.5);box-shadow:0 4px 14px rgba(0,0,0,.45);font:800 .8rem system-ui;color:#fff;max-width:96vw;white-space:nowrap}#fsBar button{background:none;border:0;color:#fff;font:800 .85rem system-ui;padding:8px 8px;min-height:44px;min-width:44px}#fsBar b{color:#f4b740;min-width:2.6em;text-align:center}#fsBar .nx{background:#f4b740;color:#120c20;border-radius:999px;padding:6px 12px}#fsBar.up .nx{animation:fsPulse 1s ease-in-out infinite}@keyframes fsPulse{50%{transform:scale(1.08);box-shadow:0 0 0 6px rgba(244,183,64,.25)}}#fsbOpen{overflow:hidden;text-overflow:ellipsis;max-width:46vw}.fs-hero{display:flex;align-items:center;gap:14px;width:100%;margin:6px 0 14px;padding:18px 18px;border-radius:22px;border:2px solid rgba(244,183,64,.7);background:linear-gradient(135deg,rgba(244,183,64,.22),rgba(127,240,214,.10));color:#fff;text-align:left;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}.fs-hero .fs-hi{font-size:2.4rem}.fs-hero .fs-ht{flex:1;display:flex;flex-direction:column;gap:4px}.fs-hero b{font:900 1.25rem system-ui}.fs-hero small{font:700 .85rem system-ui;color:var(--muted)}.fs-hero .fs-hb{background:#f4b740;color:#120c20;font:900 1rem system-ui;padding:12px 18px;border-radius:999px;white-space:nowrap}.fs-hero.sm{padding:12px 14px;border-width:1px}.fs-hero.sm .fs-hi{font-size:1.6rem}.fs-hero.sm b{font-size:1rem}.fs-hero.sm .fs-hb{padding:8px 14px;font-size:.85rem}@media (orientation:landscape) and (max-height:520px){#fsBar{top:calc(4px + env(safe-area-inset-top));bottom:auto;padding:2px 3px 2px 6px;opacity:.94}#fsBar .fsn{display:none}#fsBar button{min-height:44px;padding:4px 8px}body.fs-on .wrap>.top{display:none}}body.fs-on #view{padding-bottom:84px}body.fs-kid #stTest,body.fs-kid #melTest,body.fs-kid #melScores,body.fs-kid #czABtn,body.fs-kid #stSumm{display:none!important}";document.head.appendChild(s);}catch(e){}
   setTimeout(()=>{try{const st=fsState();if(st&&!st.done){fsEnsureTicker();fsBar();}}catch(e){}},800);})();
 function renderSessionsDone(st){home.hidden=true;view.hidden=false;window.scrollTo(0,0);teardown=function(){};
-  var kid=!isAdult()&&activeId();
+  var kid=beansOn()&&activeId();
   view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">✓ Session logged</span></div><div class="panel" style="text-align:center">'+
     '<div class="q">Nice — '+esc(st.title)+' done! 🎉</div>'+(kid?'<div class="bean-note">+'+(st.len>=45?40:(st.len>=15?20:10))+' 🫠</div>':'<div class="site-note" style="margin-top:6px">Logged to your progress.</div>')+
     '<div class="actions" style="justify-content:center"><button class="btn" id="sessMore">More sessions</button><button class="btn ghost" id="sessHome">Home</button></div></div>';
@@ -9953,7 +9966,7 @@ function renderSessionsDone(st){home.hidden=true;view.hidden=false;window.scroll
 function renderSessions(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=true;view.hidden=false;window.scrollTo(0,0);teardown=function(){};
   var st=sessGet();
   var h='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⏱ Practice Sessions</span></div><div class="panel">';
-  h+='<div class="intro">Pick how long you’ve got. The timer follows you into the Lyric Lab and back, so you can just practice. '+(!isAdult()?'Finish a session to earn beans 🫠.':'Finish to log it to your progress.')+'</div>';
+  h+='<div class="intro">Pick how long you’ve got. The timer follows you into the Lyric Lab and back, so you can just practice. '+(beansOn()?'Finish a session to earn beans 🫠.':'Finish to log it to your progress.')+'</div>';
   if(st){h+='<div class="idea-fb" style="margin-bottom:8px"><b>In progress:</b> '+esc(st.title)+' · '+(sessRemain(st)>0?sessFmt(sessRemain(st))+' left':'time’s up')+' <button class="rchip sm" id="sessOpen" style="margin-left:6px">Open</button></div>';}
   h+='<div class="grid"><button class="card" id="fsCard"><span class="ic">🌟</span><h3>Star\'s Focus Session · 20 min</h3><span class="blurb">Breathe &amp; focus, music theory, then ukulele — one easy flow.</span></button>';
   SESSIONS.forEach(function(s){h+='<button class="card" data-s="'+s.id+'"><span class="ic">'+s.icon+'</span><h3>'+esc(s.title)+' · '+s.len+' min</h3><span class="blurb">'+esc(s.goal)+'</span><span class="done-pill" style="color:var(--muted);border-color:var(--line);background:transparent">'+esc(s.focus)+'</span></button>';});
@@ -10232,7 +10245,7 @@ function renderHandpan(){try{sfLoadInst("handpan");}catch(e){}try{hpkLoad();}cat
     const N=crExpected.length,pct=Math.round(100*hit/N),fb=$("#crFb");
     if(fb){fb.style.display="";fb.innerHTML=(pct>=80?"🔥 ":pct>=50?"👍 ":"🎵 ")+"You matched <b>"+hit+"/"+N+"</b> notes"+(detected.length?" · I heard "+detected.length:"")+". "+(pct>=80?"Beautiful — try a longer phrase.":pct>=50?"Close — tap Call to hear it again.":"Give it another go, follow the notes above.");}
     const st=$("#crStatus");if(st)st.textContent="Call again, or ＋ for a new phrase";
-    if(pct>=70&&activeId()&&!isAdult()){addBeans(4);beanChip();}}
+    if(pct>=70&&activeId()&&beansOn()){addBeans(4);beanChip();}}
   function noteInfo(f){const m=69+12*Math.log2(f/440),r=Math.round(m),cents=Math.round((m-r)*100);return {midi:r,name:NOTE_NAMES[((r%12)+12)%12]+(Math.floor(r/12)-1),cents,f};}
   function updTuner(d){const n=$("#tnNote");if(!n)return;n.textContent=d.name;n.style.color=Math.abs(d.cents)<=6?"#7cf2a0":"#ff9f5c";
     const ind=$("#tnInd");if(ind)ind.style.left=(50+Math.max(-50,Math.min(50,d.cents)))+"%";
@@ -10555,7 +10568,7 @@ function renderStrumming(inst){
     var avg=errs.length?errs.reduce(function(a,b){return a+b;},0)/errs.length:0;
     var key=mk("strum",SM.patId+"-best"),best=load(key,0);if(acc>best){save(key,acc);best=acc;}
     var msg="";
-    if(acc>=85&&Math.abs(avg)<0.045){msg="🔥 Clean and steady — try bumping the tempo up a notch.";if(activeId()&&!isAdult())addBeans(2);}
+    if(acc>=85&&Math.abs(avg)<0.045){msg="🔥 Clean and steady — try bumping the tempo up a notch.";if(activeId()&&beansOn())addBeans(2);}
     else if(acc<55){msg="Keep your strumming hand swinging in constant eighths — even on the empty slots. That non-stop motion is the fix.";}
     else if(avg<-0.05){msg="You’re a little ahead of the beat (rushing). Let the click come to you — relax into it.";}
     else if(avg>0.05){msg="You’re a touch behind (dragging). Lean into the downbeats and push the tempo.";}
@@ -10767,7 +10780,7 @@ function mStaffSVG(midi,inst){var cfg=METHOD[inst],base=cfg.clef==="bass"?18:30;
   return s+'</svg>';}
 function mPlayNote(midi){unlockAudio();playTone(midiToFreq(midi),0,1.1);}
 function mDone(id){return load(mk("method",id+"-done"),false);}
-function mSetDone(id){if(!mDone(id)){save(mk("method",id+"-done"),true);if(activeId()&&!isAdult())addBeans(8);}}
+function mSetDone(id){if(!mDone(id)){save(mk("method",id+"-done"),true);if(activeId()&&beansOn())addBeans(8);}}
 var MTHD_TUNE={timers:[]};
 function mStopTune(){MTHD_TUNE.timers.forEach(function(t){clearTimeout(t);});MTHD_TUNE.timers=[];}
 function renderMethod(inst){inst=inst||"guitar";var C=METHOD[inst];if(!C)return;if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=true;view.hidden=false;window.scrollTo(0,0);teardown=function(){mStopTune();};
@@ -11459,7 +11472,7 @@ function melScoresHTML(){const all=melStats(),rows=Object.keys(all).map(function
   return rows.map(function(x){return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0"><b>'+esc(x.t)+'</b>'+(x.m==="test"?' <span style="color:var(--gold);font-size:.75rem">TEST</span>':'')+'<div class="site-note" style="margin:0;font-size:.76rem">Best '+x.best+' pts · '+x.bestAcc+'% · '+x.tries+' tr'+(x.tries===1?"y":"ies")+(x.bestBpm?' · '+x.bestBpm+' BPM':'')+'</div></div>'+melSpark(x.hist)+'</div>';}).join("");}
 function melFinish(){melStop();const r=document.getElementById("melRes");if(!r)return;if(MEL.mode==="watch"){r.innerHTML='<div class="feedback">That’s <b>'+esc(MEL.song.name)+'</b>. Now try <b>👆 Tap the neck</b> or <b>🎸 My instrument</b> to play it yourself.</div>';return;}
   const N=MEL.notes.length,acc=N?Math.round(100*MEL.hits/N):0,stars=acc>=90?3:acc>=75?2:acc>=50?1:0,key=mk("mel",MEL.song.id+"-"+MEL.inst+"-"+(MEL.test?"test":MEL.mode)),bestOld=load(key,0),rec=MEL.score>bestOld;if(rec)save(key,MEL.score);const stH=melRecordRun(acc);const wasTest=MEL.test;MEL.test=false;{const tb=document.getElementById("melTest");if(tb)tb.textContent="🎯 Test";}
-  if(stars>=2&&activeId()&&!isAdult()){addBeans(stars*2);beanChip();}
+  if(stars>=2&&activeId()&&beansOn()){addBeans(stars*2);beanChip();}
   r.innerHTML='<div class="panel" style="text-align:center;margin-top:8px"><div style="font-size:1.6rem">'+("★".repeat(stars)+"☆".repeat(3-stars))+'</div><div style="font:900 1.3rem system-ui">'+MEL.score+' pts'+(rec?' <span style="color:var(--gold);font-size:.85rem">NEW BEST</span>':'')+'</div>'+(wasTest?'<div style="color:var(--gold);font-weight:800;font-size:.8rem">TEST · '+(acc>=90?"Passed with honors":acc>=75?"Passed":"Not yet — practice and test again")+'</div>':'')+'<div style="color:var(--muted)">'+MEL.hits+'/'+N+' notes · '+MEL.perf+' perfect · best streak '+MEL.top+' · '+acc+'%</div><div class="site-note" style="margin:4px 0 0">🏆 Best '+stH.best+' · Try #'+stH.tries+'</div>'+melSpark(stH.hist)+'<div style="margin-top:4px;color:var(--muted)">'+(acc>=90?"Locked in. Bump the BPM up 5.":acc>=60?"Nice — loop it a few times, then speed up.":"Slow it down 10–20 BPM and turn on 🔈 Guide notes.")+'</div></div>';}
 function melNeckHint(now){if(MEL.test&&MEL.running){if(FB.hl||FB.ghost||!MEL._tNotesOff){FB.ghost=null;FB.hl=null;if(!MEL._tNotesOff){MEL._tNotesOff=1;MEL._sn=FB.showNotes;FB.showNotes=false;}fbPaint();}return;}if(MEL._tNotesOff){MEL._tNotesOff=0;FB.showNotes=MEL._sn;MEL.nextKey=null;}let nx=null,nx2=null;for(let i=0;i<MEL.notes.length;i++){const n=MEL.notes[i];if(n.j&&n.j!=="miss")continue;if(melT(n.b)>=now-0.12){if(!nx)nx=n;else{nx2=n;break;}}}
   const key=nx?(nx.s+":"+nx.f+":"+(nx2?nx2.s+":"+nx2.f:"")):"";if(key===MEL.nextKey)return;MEL.nextKey=key;
@@ -11792,7 +11805,7 @@ function strProg(inst){
     const N=expected.length,pct=Math.round(100*hit/N),errMs=hit?Math.round(1000*errSum/hit):0;
     const st=$("#prgStatus");if(st)st.textContent="Tap “Play it back” to try again";
     const fb=$("#prgFb");if(fb){fb.style.display="";fb.innerHTML=(pct>=75?"🔥 ":pct>=50?"👍 ":"🎸 ")+"You landed <b>"+hit+"/"+N+"</b> chord changes in time"+(hit?" (avg "+errMs+" ms off)":"")+". "+(pct>=75?"Tight! Try a faster tempo.":pct>=50?"Close — watch the downbeats.":"Strum right on each chord as the row lights up.");}
-    if(pct>=70&&activeId()&&!isAdult()){addBeans(6);beanChip();}
+    if(pct>=70&&activeId()&&beansOn()){addBeans(6);beanChip();}
   }
   const LETTER_PC={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
   function chordRootMidi(name){const pc=LETTER_PC[name[0]];if(pc==null)return null;return (inst==="ukulele"?60:48)+pc;}
@@ -11826,7 +11839,7 @@ function strProg(inst){
     let hit=0;expected.forEach((e,i)=>{if(detected[i]!=null){const d=(((detected[i]-e.midi)%12)+12)%12;if(d<=1||d>=11)hit++;}});
     const N=expected.length,pct=Math.round(100*hit/N),st=$("#prgStatus");if(st)st.textContent="Tap “Pick it back” to try again";
     const fb=$("#prgFb");if(fb){fb.style.display="";fb.innerHTML=(pct>=75?"🔥 ":pct>=50?"👍 ":"🎯 ")+"You picked <b>"+hit+"/"+N+"</b> right roots"+(detected.length?" · I heard "+detected.length:"")+". "+(pct>=75?"Great — ear and hands agree!":pct>=50?"Close — match the pitch shown above.":"Pick the root of each chord as it lights up.");}
-    if(pct>=70&&activeId()&&!isAdult()){addBeans(8);beanChip();}
+    if(pct>=70&&activeId()&&beansOn()){addBeans(8);beanChip();}
   }
   function draw(){
     const P=PROGS[pi];PRG.lbo=Object.assign({n:0,s:0},load("mjk-prglb-"+P.name,{n:0,s:0}));if(PRG.lbo.n>=P.chords.length)PRG.lbo.n=0;PRG.chords=PRG.lbo.n?P.chords.slice(PRG.lbo.s,PRG.lbo.s+PRG.lbo.n):P.chords;PRG.onName=P.name.replace(/\W/g,"");
