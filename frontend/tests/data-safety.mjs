@@ -995,6 +995,36 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🫀 Realm Heart sync (real taps, pretend Bluetooth strap): Connect reads real heart packets with several beats each, skips odd beats so HRV stays believable, coherence rises with slow breathing, a dropout reconnects by itself, Disconnect turns it off", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      const L = {}; let chL = null, iv = null, T = 0, n = 0; const W = { conns: 0 };
+      const emit = () => { const rr = []; let acc = 0; while (acc < 1) { const x = 60 / (70 + 7 * Math.sin(2 * Math.PI * T / 10)); n++; const v = n % 17 === 0 ? x * 2 : n % 23 === 0 ? x * .45 : x; rr.push(v); acc += x; T += x; }
+        const buf = new ArrayBuffer(2 + rr.length * 2), dv = new DataView(buf); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / rr[rr.length - 1])); rr.forEach((x, i) => dv.setUint16(2 + i * 2, Math.round(x * 1024), true)); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, startNotifications: async () => { clearInterval(iv); iv = setInterval(emit, 1000); } };
+      const dev = { name: "Strap (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); },
+        gatt: { connected: false, connect: async () => { W.conns++; dev.gatt.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }; }, disconnect: () => { clearInterval(iv); dev.gatt.connected = false; (L.gattserverdisconnected || []).forEach((f) => f()); } } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev } });
+      window.__bt = { drop: () => { clearInterval(iv); dev.gatt.connected = false; (L.gattserverdisconnected || []).forEach((f) => f()); }, W };
+    });
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#hrBtn"); await pg.waitForTimeout(3000);
+    assert(await pg.isVisible("#hrv") && /receiving/.test(await pg.locator("#hrStat").innerText()), "the dashboard should show it receiving");
+    assert((await pg.locator("#hrBtn").innerText()) === "Disconnect", "button should offer Disconnect");
+    await pg.waitForTimeout(42000);
+    const a = await pg.evaluate(() => ({ cs: __hr.cs, art: __hr.art, rm: __hr.rm, rmT: document.getElementById("hrRm").textContent, foot: document.getElementById("hrFoot").textContent, beats: __hr.rrs.length }));
+    assert(a.art > 0 && /odd beats skipped/.test(a.foot), "odd beats should be skipped and said: " + JSON.stringify(a));
+    assert(a.rm > 15 && a.rm < 150 && parseInt(a.rmT) < 150, "HRV should stay believable with odd beats in the stream: " + JSON.stringify(a));
+    assert(a.cs > .5, "slow, even breathing should read as coherent: " + JSON.stringify(a));
+    const n0 = await pg.evaluate(() => { __bt.drop(); return __hr.n; }); await pg.waitForTimeout(500);
+    assert(/reconnect/i.test(await pg.locator("#hrStat").innerText() + await pg.locator("#hrNote").innerText()), "a dropout should say it's reconnecting");
+    await pg.waitForTimeout(3500);
+    const r = await pg.evaluate(() => ({ on: __hr.on, n: __hr.n, conns: __bt.W.conns }));
+    assert(r.on && r.n > n0 && r.conns >= 2, "it should reconnect by itself and keep reading: " + JSON.stringify(r));
+    await pg.click("#hrBtn"); await pg.waitForTimeout(600);
+    assert(!(await pg.isVisible("#hrv")) && (await pg.locator("#hrBtn").innerText()) === "Connect" && !(await pg.evaluate(() => __hr.on)), "Disconnect should turn it off");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("💛 Realm Joy (real taps): add a photo of someone you love (kept on this device after reload), start with a heart sensor, it walks Arrive → Remember (photo shows) → Rise → Release → Glow, locking the phone pauses it, the report shows coherence by phase and is saved, Done goes home; ← back mid-way stops it cleanly; removing a photo has Undo", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900);
@@ -2787,12 +2817,14 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("REAL TAPS: Sing in a style is honest — singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
+await S.test("REAL TAPS: Sing in a style is honest — staying silent while the phone speaker plays the music is never scored (no fake % in tune), singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
       navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
-        window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; };
+        const o2 = c.createOscillator(); o2.type = "sawtooth"; const g2 = c.createGain(); g2.gain.value = 0; o2.connect(g2); g2.connect(d); o2.start();
+        window.__voice = { sing: (f, lv) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(lv || 0.05, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); },
+          spk: (f, lv) => { if (f) { o2.frequency.setValueAtTime(f, c.currentTime); g2.gain.setTargetAtTime(lv, c.currentTime, 0.02); } else g2.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; };
     });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
     const open = async (title) => { const q = pg.locator("#homeSearch"); for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(400); }
@@ -2801,11 +2833,16 @@ await S.test("REAL TAPS: Sing in a style is honest — singing 4 notes sharp is 
     const run = async (id, mode) => { await pg.locator("#gnGo").click();
       await pg.evaluate(([id, mode]) => { clearInterval(window.__iv); window.__iv = setInterval(() => { const h = (document.getElementById("gnHint") || {}).textContent || "", G = VX_STYLES[id], L = G.lines[0], key = gnKey(G, id);
         if (/Listen/.test(h) && mode === "bleed") { const a = ac(), t0 = R.countEndTime, gp = RHYTHM_PATTERNS.find((p) => p.id === G.groove), e8 = (gp.kit ? 32 : 16) * rCellDur() / 8, now = a.currentTime - rLat(); let q = null;
-          L.n.forEach((n, i) => { const ct = t0 + L.st[i] * e8; if (now >= ct && now < ct + L.ln[i] * e8) q = key + n; }); window.__voice.sing(q == null ? 0 : 440 * Math.pow(2, (q - 69) / 12)); return; }
+          L.n.forEach((n, i) => { const ct = t0 + L.st[i] * e8; if (now >= ct && now < ct + L.ln[i] * e8) q = key + n; }); window.__voice.sing(q == null ? 0 : 440 * Math.pow(2, (q - 69) / 12), 0.022); return; }
+        if (mode === "silent") { const a = ac(), t0 = R.countEndTime, gp = RHYTHM_PATTERNS.find((p) => p.id === G.groove), e8 = (gp.kit ? 32 : 16) * rCellDur() / 8, now = a.currentTime - rLat(), r = ((now - t0) % (16 * e8) + 16 * e8) % (16 * e8); let q = null;
+          L.n.forEach((n, i) => { const ct = L.st[i] * e8; if (r >= ct && r < ct + L.ln[i] * e8) q = key + n; }); const listen = /Listen/.test(h);
+          window.__voice.sing(0); window.__voice.spk(q == null ? 0 : 440 * Math.pow(2, (q - (listen ? 0 : 12) - 69) / 12), listen ? 0.03 : 0.02); return; }
         const cur = document.querySelector("#gnCur b"); if (!cur || /Listen|Count/.test(h)) { window.__voice.sing(0); return; }
         const k = L.sy.indexOf(cur.textContent); window.__voice.sing(440 * Math.pow(2, (key + L.n[Math.max(0, k)] + (mode === "sharp" ? 4 : 0) - 69) / 12)); }, 50); }, [id, mode]);
       for (let k = 0; k < 120 && !/Again/.test(await pg.locator("#gnGo").innerText()); k++) await pg.waitForTimeout(400);
-      await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); }); return pg.locator("#gnFb").innerText(); };
+      await pg.evaluate(() => { clearInterval(window.__iv); window.__voice.sing(0); window.__voice.spk(0); }); return pg.locator("#gnFb").innerText(); };
+    await open("Country"); await once();
+    const silent = await run("country", "silent"); assert(!/in tune/.test(silent) && /hear/.test(silent), "silence with the speaker playing should not be scored: " + silent);
     await open("Singer-Songwriter"); await once();
     const sharp = await run("ss", "sharp"); assert(!/^(A|B)\n/.test(sharp) && /held ([0-9]|[1-3][0-9])%/.test(sharp), "4 notes sharp should not score A/B or a good hold: " + sharp);
     await pg.evaluate(() => { window.rLat = () => 0.25; });

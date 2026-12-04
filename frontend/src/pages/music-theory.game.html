@@ -2184,7 +2184,7 @@ function warmLane(L,id){var c=document.getElementById(id||"wmLane");if(!c||!L)re
   g.strokeStyle="rgba(255,255,255,.7)";g.lineWidth=2*dpr;g.beginPath();g.moveTo(nowX,0);g.lineTo(nowX,H);g.stroke();}
 /* your pitch, moved to the octave of the target (men can sing a guide an octave down) */
 function warmAdj(m,t){return m+12*Math.round((t-m)/12);}
-function warmStop(){WARM.gen++;WARM.on=false;WARM.phase=null;if(WARM.raf)cancelAnimationFrame(WARM.raf);WARM.raf=null;(WARM.timers||[]).forEach(clearTimeout);WARM.timers=[];}
+function warmStop(){voxGateReset();WARM.gen++;WARM.on=false;WARM.phase=null;if(WARM.raf)cancelAnimationFrame(WARM.raf);WARM.raf=null;(WARM.timers||[]).forEach(clearTimeout);WARM.timers=[];}
 function renderWarmups(){if(toneRAF)cancelAnimationFrame(toneRAF);warmStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
   var _vr=voxRange();if(_vr&&!WARM.userStart)WARM.start=Math.max(36,Math.min(_vr.hi-7,_vr.lo+2));
   teardown=function(){warmStop();try{stopMic();}catch(e){}};
@@ -2233,9 +2233,10 @@ function renderWarmups(){if(toneRAF)cancelAnimationFrame(toneRAF);warmStop();hom
     later(function(){runScale(g);},Math.round((0.1+4*beat)*1000));}
   function runScale(g){if(g!==WARM.gen||WARM.phase==="run")return;WARM.phase="run";var P=warmPlan(),beat=WARM.dur,wait=WARM.pace==="wait",seq=P.notes.map(function(n){return n.midi;});
     var L=WARM.lane={lo:Math.min.apply(null,seq)-2,hi:Math.max.apply(null,seq)+2,vt:0,trace:[],notes:P.ev.map(function(e){return {midi:e.midi,b0:e.b,b1:e.b+(e.cue?2:1),cue:!!e.cue,deg:e.deg,r:e.r};})};
-    WARM._ci=-1;var sung=L.notes.filter(function(n){return !n.cue;}),hitMs=sung.map(function(){return 0;}),ei=0,last=performance.now(),waitMs=0,lastCue=0;WARM.samples=[];WARM.t0=last;WARM.waits=0;
+    WARM._ci=-1;voxGateReset();var sung=L.notes.filter(function(n){return !n.cue;}),hitMs=sung.map(function(){return 0;}),ei=0,last=performance.now(),waitMs=0,lastCue=0;WARM.samples=[];WARM.t0=last;WARM.waits=0;
     (function loop(){if(g!==WARM.gen)return;var now=performance.now(),dt=Math.min(100,now-last);last=now;
       var i=-1;for(var k=0;k<sung.length;k++){if(L.vt>=sung[k].b0&&L.vt<sung[k].b1){i=k;break;}}
+      if(i<0&&L.notes.some(function(n){return n.cue&&L.vt>=n.b0+0.15&&L.vt<n.b1;}))voxGateLearn(voxRms());
       var hold=wait&&i>=0&&!sung[i].hit&&L.vt>=sung[i].b1-0.1;if(i>=0&&WARM._ci!==i){WARM._ci=i;cur(noteNameOct(sung[i].midi));}
       if(hold){waitMs+=dt;if(waitMs===dt)WARM.waits++;if(now-lastCue>2600){lastCue=now;playSing(sung[i].midi-voxShift(),1.6);}if(waitMs>8000){sung[i].hit=false;sung[i].miss=true;waitMs=0;L.vt=sung[i].b1;}}
       else{waitMs=0;lastCue=now;L.vt+=dt/1000/beat;}
@@ -2351,7 +2352,12 @@ function voxCenter(){var r=voxRange();var hi=voxKid();try{if(!hi&&fsIsStar(activ
 function voxShift(){var r=voxRange();if(!r)return 0;var c=(r.lo+r.hi)/2,k=Math.round((c-66)/12);return k*12;}
 function voxPreload(){try{sfLoadInst("oohs");sfLoadInst("choir");}catch(e){}}
 var VOX_BUF=null;
-function voxPitch(){if(!toneAnalyser)return -1;if(!VOX_BUF||VOX_BUF.length!==toneAnalyser.fftSize)VOX_BUF=new Float32Array(toneAnalyser.fftSize);toneAnalyser.getFloatTimeDomainData(VOX_BUF);var f=autoCorrelate(VOX_BUF,ac().sampleRate);return (f>=55&&f<=1400)?69+12*Math.log2(f/440):-1;}
+/* voice gate: a pitch only counts when the mic is clearly louder than the room — and louder than the app's own music, learned during the listen moments (so the phone hearing its own speaker is never scored as singing) */
+var VOXG={a:[],mus:0};
+function voxGateReset(){VOXG.a=[];VOXG.mus=0;}
+function voxGateLearn(v){if(!(v>0))return;VOXG.a.push(v);if(VOXG.a.length>900)VOXG.a.shift();var s=VOXG.a.slice().sort(function(x,y){return x-y;});VOXG.mus=s[Math.floor(s.length*0.85)];}
+function voxGate(){var fl=0.004;try{fl=MIC.floor||fl;}catch(e){}return Math.max(0.008,fl*2.5,VOXG.mus*1.4);}
+function voxPitch(raw){if(!toneAnalyser)return -1;if(!VOX_BUF||VOX_BUF.length!==toneAnalyser.fftSize)VOX_BUF=new Float32Array(toneAnalyser.fftSize);toneAnalyser.getFloatTimeDomainData(VOX_BUF);var q=0;for(var j=0;j<VOX_BUF.length;j++)q+=VOX_BUF[j]*VOX_BUF[j];if(!raw&&Math.sqrt(q/VOX_BUF.length)<voxGate())return -1;var f=autoCorrelate(VOX_BUF,ac().sampleRate);return (f>=55&&f<=1400)?69+12*Math.log2(f/440):-1;}
 /* a hiss is soft and lives in the highs (3–10 kHz): measure that band in dB, smoothed, so a quiet "ssss" still registers clearly over the room */
 var VOX_FBUF=null,VOX_HS=null;
 function voxHissDb(){if(!toneAnalyser)return -120;var n=toneAnalyser.frequencyBinCount;if(!VOX_FBUF||VOX_FBUF.length!==n)VOX_FBUF=new Float32Array(n);toneAnalyser.getFloatFrequencyData(VOX_FBUF);
@@ -2671,7 +2677,7 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
   var notes=L0.n.map(function(n,i){return {midi:key+n,b0:L0.st[i],b1:L0.st[i]+L0.ln[i],txt:L0.sy[i]};}),all=notes.map(function(n){return n.midi;});
   var lane={lo:Math.min.apply(null,all)-2,hi:Math.max.apply(null,all)+2,vt:-2,ahead:8,trace:[],notes:notes};requestAnimationFrame(function(){warmLane(lane,"gnLane");});
   $("#gnGo").onclick=function(){var go=$("#gnGo");voxMicThen(go,$("#gnHint"),function(){teardown=function(){voxStopLoop();try{if(R.running)rStop();}catch(e){}try{stopMic();}catch(e){}};gnRun(id,G,L0,key,passes);});};}
-function gnRun(id,G,L0,key,passes){unlockAudio();var go=$("#gnGo"),fb=$("#gnFb"),hint=$("#gnHint");fb.className="feedback";fb.innerHTML="";
+function gnRun(id,G,L0,key,passes){unlockAudio();voxGateReset();var go=$("#gnGo"),fb=$("#gnFb"),hint=$("#gnHint");fb.className="feedback";fb.innerHTML="";
   var gp=RHYTHM_PATTERNS.find(function(p){return p.id===G.groove;}),gi=RHYTHM_PATTERNS.indexOf(gp);if(R.running)rStop();
   var saved={patIdx:R.patIdx,bpm:R.bpm,countIn:R.countIn,speak:R.speak,gv:R.gv,onBar:R.onBar};R.patIdx=gi;R.bpm=Math.round(G.bpm*(VXG.slow?0.85:1));R.countIn=1;R.speak=false;R.gv=0.55;R.onBar=null;rStart();
   var a=ac(),barDur=(gp.kit?32:16)*rCellDur(),e8=barDur/8,t0=R.countEndTime,bars=2+2*passes,lat=rLat();
@@ -2686,25 +2692,25 @@ function gnRun(id,G,L0,key,passes){unlockAudio();var go=$("#gnGo"),fb=$("#gnFb")
   var lane={lo:Math.min.apply(null,L0.n)+key-2,hi:Math.max.apply(null,L0.n)+key+2,vt:-8,ahead:8,trace:[],notes:[]};
   for(var q=0;q<=passes;q++)L0.n.forEach(function(n,i){lane.notes.push({midi:key+n,b0:q*16+L0.st[i],b1:q*16+L0.st[i]+L0.ln[i],txt:L0.sy[i],cue:q===0});});
   go.disabled=false;go.textContent="■ Stop";var done=false,bleed=false,bleedDone=false,cueF=0,cueHit=0;VOX.on=true;
-  function finish(stopped){if(done)return;done=true;VOX.on=false;var tEnd=a.currentTime-lat;try{rStop();}catch(x){}Object.assign(R,saved);go.textContent="▶ Again";go.onclick=function(){gnRun(id,G,L0,key,passes);};
+  function finish(stopped){if(done)return;done=true;VOX.on=false;var musLv=VOXG.mus;voxGateReset();var tEnd=a.currentTime-lat;try{rStop();}catch(x){}Object.assign(R,saved);go.textContent="▶ Again";go.onclick=function(){gnRun(id,G,L0,key,passes);};
     /* stopping early still scores every pass you finished */
     var full=sungN.filter(function(n){var last=sungN.filter(function(m){return m.p===n.p;}).pop();return last.t+last.d<=tEnd+0.05;});
-    if(stopped&&(!full.length||(id==="alt"&&!full.some(function(n){return n.p%2===0;})))){hint.innerHTML="Stopped.";return;}gnScore(id,G,stopped?full:sungN,fb,hint,bleed);}
+    if(stopped&&(!full.length||(id==="alt"&&!full.some(function(n){return n.p%2===0;})))){hint.innerHTML="Stopped.";return;}gnScore(id,G,stopped?full:sungN,fb,hint,bleed,musLv);}
   go.onclick=function(){finish(true);};
   (function loop(){if(!VOX.on||done)return;var now=a.currentTime,rel=now-t0-lat;lane.vt=rel/e8;
-    schedTo(now);var bar=Math.floor(rel/barDur),m=voxPitch(),v=voxRms();
+    schedTo(now);var bar=Math.floor(rel/barDur),v=voxRms();if(bar<2&&rel>=0.1)voxGateLearn(v);var m=voxPitch();
     var pass=Math.floor((bar-2)/2)+1,ofN=VXG.reps?" · "+pass+" of "+passes:" · "+pass;
     hint.innerHTML=rel<0?"Count-in…":bar<2?"👂 Listen":G.metric==="contrast"?(pass%2?"🤫 Sing it <b>soft</b>":"🔊 Now with <b>power</b>")+ofN:"🎤 Sing!"+(passes>1?ofN:"");
-    if(bar<2&&rel>=0&&!bleedDone){var cq=null;L0.n.forEach(function(n,i){var ct=t0+L0.st[i]*e8,cd=L0.ln[i]*e8;if(now-lat>=ct+cd*0.2&&now-lat<ct+cd*0.85)cq=key+n;});if(cq!=null){cueF++;if(m>0&&Math.abs(warmAdj(m,cq)-cq)<=0.5)cueHit++;}}
+    if(bar<2&&rel>=0&&!bleedDone){var cq=null;L0.n.forEach(function(n,i){var ct=t0+L0.st[i]*e8,cd=L0.ln[i]*e8;if(now-lat>=ct+cd*0.2&&now-lat<ct+cd*0.85)cq=key+n;});if(cq!=null){cueF++;var mr=voxPitch(true);if(mr>0&&Math.abs(warmAdj(mr,cq)-cq)<=0.5)cueHit++;}}
     if(bar>=2&&!bleedDone){bleedDone=true;if(cueF>=12&&cueHit/cueF>0.4){bleed=true;guide=false;}}
     var cur=null;sungN.forEach(function(n){if(now-lat>=n.t&&now-lat<n.t+n.d)cur=n;});
-    if(cur){var w=(now-lat-cur.t)/cur.d;cur.rms.push(v);if(m>0){var am=warmAdj(m,cur.midi),c=(am-cur.midi)*100;if(w>0.15&&w<0.9)cur.s.push(c);if(cur.on==null&&Math.abs(c)<=80)cur.on=now-lat-cur.t;
+    if(cur){var w=(now-lat-cur.t)/cur.d;cur.rms.push(v>voxGate()?v:0);if(m>0){var am=warmAdj(m,cur.midi),c=(am-cur.midi)*100;if(w>0.15&&w<0.9)cur.s.push(c);if(cur.on==null&&Math.abs(c)<=80)cur.on=now-lat-cur.t;
       lane.trace.push({b:lane.vt,m:am,ok:Math.abs(c)<=50});if(lane.trace.length>800)lane.trace.shift();}var gc=$("#gnCur");if(gc)gc.innerHTML=L0.sy.map(function(x,k){return k===cur.i?"<b style='color:#ffd27a'>"+esc(x)+"</b>":esc(x);}).join(" ");}
     warmLane(lane,"gnLane");
     if(rel>=bars*barDur+0.3){finish(false);return;}
     VOX.raf=requestAnimationFrame(loop);})();}
-function gnScore(id,G,ns,fb,hint,bleed){var MT=G.metric||"beat";var heard=ns.filter(function(n){return n.s.length>=2;});
-  if(heard.length<ns.length*0.4){fb.className="feedback try";fb.innerHTML="I barely heard you — sing out (headphones help), and make sure the mic is on.";hint.innerHTML="Try again";return;}
+function gnScore(id,G,ns,fb,hint,bleed,musLv){var MT=G.metric||"beat";var heard=ns.filter(function(n){return n.s.length>=3;});
+  if(heard.length<ns.length*0.4){fb.className="feedback try";fb.innerHTML=musLv>0.05?"I couldn't hear your voice over the music from the speaker — 🎧 headphones (or lower volume) and sing out.":"I barely heard you — sing out (headphones help), and make sure the mic is on.";hint.innerHTML="Try again";return;}
   function med(a){a=a.slice().sort(function(x,y){return x-y;});return a[Math.floor(a.length/2)];}
   var inTune=Math.round(100*heard.filter(function(n){return Math.abs(med(n.s))<=50;}).length/ns.length),out=[],tip="",focusOK=false,focusTxt="";
   if(MT==="beat"){var lim=G.tight?110:140,offs=ns.filter(function(n){return n.on!=null;}).map(function(n){return n.on*1000;}),mo=offs.length?Math.round(med(offs)):999;focusOK=mo<=lim;focusTxt="Words land <b>"+(mo>=999?"—":mo+" ms")+"</b> after the beat";
