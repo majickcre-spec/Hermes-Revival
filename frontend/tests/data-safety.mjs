@@ -1859,7 +1859,7 @@ export async function run() {
       save(mk("voice", "belt-" + dayKey()), 99); renderVoxBelt(); await until(() => document.getElementById("vbtBody")); out.beltCapped = /enough belting/.test(document.getElementById("vbtBody").textContent);
       openEar("tone"); await w(300); out.earRoute = /Vocal Training/.test((document.querySelector(".ttitle") || {}).textContent || "");
       return out; });
-    assert(r.door && r.hub === 22 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
+    assert(r.door && r.hub === 23 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
     assert(r.range === "45-67 Baritone" && r.shift === -12 && r.warmStart === 47, "range fit " + JSON.stringify(r));
     assert(r.weekly === 1, "weekly check not saved " + JSON.stringify(r));
     assert(r.flowGood >= 90 && r.flowOff <= 20 && r.beltCapped, "flow/belt " + JSON.stringify(r));
@@ -2825,6 +2825,71 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     const fb = await pg.locator("#gnFb").innerText(), after = await pg.evaluate(() => getBeans());
     assert(after > before && /🫘/.test(fb), "a style run should pay and show it: " + (after - before) + " " + fb);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import a melody file (lyrics + notes), sing it and get an exact-note score, turns rotate, a wrong-note singer scores lower, a song without a melody scores the voice, locking the phone pauses and Stop still scores, the leaderboard shows tonight, YouTube not loading says so", async () => {
+    const mkCtx = async (yt) => { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort());
+      await pg.addInitScript((yt) => {
+        if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k1", name: "Sky", mode: "kid" }])); }
+        if (yt) window.YT = { Player: function (el, o) { const self = this; let st = -1, base = o.playerVars && o.playerVars.start || 0, t0 = 0, pos = base; const DUR = 22;
+          const now = () => st === 1 ? Math.min(DUR, pos + (performance.now() - t0) / 1000) : pos;
+          self.getCurrentTime = () => now(); self.getPlayerState = () => st; self.seekTo = (t) => { pos = t; t0 = performance.now(); };
+          self.playVideo = () => { if (st !== 1) { t0 = performance.now(); st = 1; } }; self.pauseVideo = () => { if (st === 1) { pos = now(); st = 2; } }; self.destroy = () => { st = -1; };
+          setInterval(() => { if (st === 1 && now() >= DUR) { pos = DUR; st = 0; o.events && o.events.onStateChange && o.events.onStateChange({ data: 0 }); } }, 100);
+          setTimeout(() => o.events && o.events.onReady && o.events.onReady({}), 50); } };
+        navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+          window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.06, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; };
+      }, yt);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+      return { ctx, pg, errs }; };
+    const { ctx, pg, errs } = await mkCtx(true);
+    // singers + a song
+    await pg.locator("#kkNew").fill("Guest"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
+    assert((await pg.locator(".kk-sg").count()) === 2, "two singers");
+    await pg.locator("#kkLink").fill("not a link"); await pg.locator("#kkAdd").click(); assert(/doesn't look like/.test(await pg.locator("#kkMsg").innerText()), "bad link message");
+    await pg.locator("#kkLink").fill("https://youtu.be/abcdefghijk"); await pg.locator("#kkTitle").fill("Test Song"); await pg.locator("#kkAdd").click(); await pg.waitForTimeout(300);
+    // import a melody (UltraStar): 4 notes per line, 3 lines, from 2 s
+    const us = ["#TITLE:Morning Light", "#ARTIST:Test", "#BPM:120", "#GAP:2000", ": 0 6 0 Mor", ": 8 6 2 ning", ": 16 6 4  light", ": 24 10 7  comes", "- 40", ": 40 6 4 Rise", ": 48 6 2  up", ": 56 6 0  slow", ": 64 10 -1 ly", "- 80", ": 80 6 0 Here", ": 88 6 4  we", "* 96 6 7  go", ": 104 12 12  now", "E"].join("\n");
+    await pg.locator("[data-ke]").first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#kkFile").setInputFiles({ name: "song.txt", mimeType: "text/plain", buffer: Buffer.from(us) }); await pg.waitForTimeout(500);
+    const mtxt = await pg.locator("#view").innerText(); assert(/12 notes \+ lyrics/.test(mtxt), "melody file should load with lyrics: " + mtxt.slice(0, 600));
+    await pg.locator("#kkOp").click(); await pg.locator("#kkOm").click(); assert(/0\.0 s/.test(await pg.locator("#kkOf").innerText()), "timing nudges");
+    await pg.locator("#kkGo").click(); await pg.waitForTimeout(500);
+    const singRun = async (shift) => { await pg.locator("#kkStart").click();
+      await pg.evaluate((shift) => { clearInterval(window.__iv); const s = KK.songs[0]; window.__iv = setInterval(() => { const ifr = 0; const p = document.querySelector("#kkV"); let mt = null; try { mt = window.__kkt ? window.__kkt() : null; } catch (e) {} }, 1000); }, shift);
+      // drive the fake voice from the melody and the stand-in clock
+      await pg.evaluate((shift) => { clearInterval(window.__iv2); const mel = KK.songs[0].mel; const t0 = performance.now(); window.__iv2 = setInterval(() => { const t = (performance.now() - t0) / 1000; const n = mel.notes.find((n) => t >= n.t && t < n.t + n.d); window.__voice.sing(n ? 440 * Math.pow(2, (n.m + shift - 69) / 12) : 0); }, 30); }, shift);
+      for (let k = 0; k < 80 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) await pg.waitForTimeout(400);
+      await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); }); return pg.locator("#kkRes").innerText(); };
+    const r1 = await singRun(0); const s1 = +(r1.match(/\n(\d+)\n/) || [])[1];
+    assert(/Sky/.test(r1) && /notes hit/.test(r1) && s1 >= 70, "an on-melody run should score well with notes hit: " + r1);
+    assert(/Guest’s turn/.test(r1), "the next singer should be Guest: " + r1);
+    await pg.screenshot({ path: "/tmp/rt/kk-score.png" });
+    await pg.locator("#kkNext").click(); await pg.waitForTimeout(300);
+    for (let k = 0; k < 80 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) { if (k === 1) await pg.evaluate(() => { const mel = KK.songs[0].mel; const t0 = performance.now(); window.__iv2 = setInterval(() => { const t = (performance.now() - t0) / 1000; const n = mel.notes.find((n) => t >= n.t && t < n.t + n.d); window.__voice.sing(n ? 440 * Math.pow(2, (n.m + 5 - 69) / 12) : 0); }, 30); }); await pg.waitForTimeout(400); }
+    await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
+    const r2 = await pg.locator("#kkRes").innerText(), s2 = +(r2.match(/\n(\d+)\n/) || [])[1];
+    assert(/Guest/.test(r2) && s2 < s1 - 20, "wrong notes should score lower: " + s1 + " vs " + s2);
+    // leaderboard
+    await pg.locator("#kkBoard").click(); await pg.waitForTimeout(400); const lb = await pg.locator(".kk-lb").innerText();
+    assert(/👑 Sky/.test(lb) && /Guest/.test(lb), "tonight's leaderboard: " + lb);
+    // a song without a melody: scored on the voice; locking the phone pauses, Stop still scores
+    await pg.locator("#kkLink").fill("https://www.youtube.com/watch?v=zyxwvutsrqp"); await pg.locator("#kkTitle").fill("Voice Only"); await pg.locator("#kkAdd").click(); await pg.waitForTimeout(300);
+    await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(500); await pg.locator("#kkStart").click();
+    await pg.evaluate(() => { const sc = [60, 62, 64, 65, 67, 69, 71, 72]; let i = 0; window.__iv2 = setInterval(() => { i++; const n = sc[Math.floor(i / 25) % sc.length]; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (n - 69) / 12) : 0); }, 40); });
+    await pg.waitForTimeout(9000);
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); }); await pg.waitForTimeout(600);
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); }); await pg.waitForTimeout(400);
+    assert(/Paused/.test(await pg.locator("#kkHint").innerText()), "locking should pause: " + await pg.locator("#kkHint").innerText());
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(500); await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
+    const r3 = await pg.locator("#kkRes").innerText(); assert(/on key/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+    // no YouTube: says so plainly
+    const n = await mkCtx(false); await n.pg.locator("#kkLink").fill("https://youtu.be/abcdefghijk"); await n.pg.locator("#kkAdd").click(); await n.pg.waitForTimeout(300);
+    await n.pg.locator("[data-ks]").first().click(); for (let k = 0; k < 30 && !/didn't load/.test(await n.pg.locator("#kkHint").innerText()); k++) await n.pg.waitForTimeout(500);
+    assert(/didn't load/.test(await n.pg.locator("#kkHint").innerText()), "no YouTube should be said plainly"); await n.ctx.close();
   });
 
 await S.test("REAL TAPS: Scale Runs 'Wait for me' — the run holds on a note until you sing it (replaying the piano), then moves on; the lane shows your voice", async () => {

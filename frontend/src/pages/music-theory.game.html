@@ -2393,6 +2393,7 @@ var VOX_CARDS=[
  {g:"Sing in a style",id:"gospel",ic:"🙌",title:"Gospel",blurb:"Start gentle, then lift it like a choir. Scored on the build and pitch.",go:function(){renderGenre("gospel");}},
  {g:"Sing in a style",id:"funk",ic:"🕺",title:"Funk",blurb:"Short, punchy, tight on the one. Scored on timing and pitch.",go:function(){renderGenre("funk");}},
  {g:"Sing in a style",id:"reggae",ic:"🌴",title:"Reggae",blurb:"Relaxed, sitting just behind the beat. Scored on that laid-back feel and pitch.",go:function(){renderGenre("reggae");}},
+ {g:"Perform",id:"karaoke",ic:"🎤",title:"Karaoke",blurb:"Sing popular songs from YouTube karaoke videos with your phone as the mic. Take turns, get scored, see who wins tonight.",go:function(){renderKaraoke();}},
  {g:"Rap",id:"flow",ic:"🎙️",title:"Rap & Flow",blurb:"Rap a line over a groove. Pocket or double-time, scored on timing.",go:function(){renderVoxFlow();}},
  {g:"Songs",id:"phrase",ic:"🎵",title:"Sing a Phrase",blurb:"Sing a real song phrase, scored, with playback.",go:function(){tonePhraseLevels();}},
  {g:"Songs",id:"compose",ic:"✍️",title:"Sing a Song",blurb:"Hum your own tune. I map the notes, you fix them and save.",go:function(){renderCompose();}},
@@ -2728,6 +2729,167 @@ var VF_LINES={pocket:["Keep my head up to the sky","Feel the beat and let it rid
 var VF_GROOVES=[["ht_trap","Trap halftime",140],["ht_dnb","D&B halftime",172],["g_hiphop","Boom bap",90],["g_trap","Trap",140]];
 function vfMyLines(){var out=[];try{var D=load("mjk-sw",null);(D&&D.songs||[]).forEach(function(s){(s.sections||[]).forEach(function(sec){(sec.lines||[]).forEach(function(l){var t=(l&&(l.t||l.text))||"";t=String(t).replace(/\[[^\]]*\]/g," ").trim();if(t&&out.indexOf(t)<0)out.push(t);});});});}catch(e){}return out.slice(0,40);}
 function vfSyl(t){var s=[];try{s=lyricSyllables(t);}catch(e){}if(!s.length)s=t.split(/\s+/).filter(Boolean);return s;}
+/* ==================== 🎤 KARAOKE ====================
+   Phone = the mic, mirror the screen to the TV. Songs are YouTube karaoke videos (played inside the app).
+   Optional melody file you supply (UltraStar .txt or MIDI) — kept private to your account — gives exact note + timing scores and word-by-word lyrics.
+   Without a melody file, scoring is on what we hear from your voice: on key, steady notes, held notes and how much you sang.
+   Competition: singers take turns; scores go on tonight's leaderboard. */
+var KK=null;
+function kkData(){if(!KK){KK=load("majick-karaoke",null)||{};KK.songs=KK.songs||[];KK.singers=KK.singers||[];KK.results=KK.results||[];KK.tvDelay=KK.tvDelay||0;}return KK;}
+function kkSave(){save("majick-karaoke",KK);}
+function kkYtId(u){u=String(u||"").trim();var m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);if(m)return m[1];return /^[A-Za-z0-9_-]{11}$/.test(u)?u:null;}
+function kkUid(){return "s"+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);}
+/* YouTube player: loaded only when needed; says so plainly if it can't load */
+var KKYT=null;
+function kkLoadYT(){if(window.YT&&window.YT.Player)return Promise.resolve(window.YT);if(KKYT)return KKYT;
+  KKYT=new Promise(function(res,rej){var prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=function(){try{if(prev)prev();}catch(e){}res(window.YT);};
+    var s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";s.onerror=function(){KKYT=null;rej(new Error("yt"));};document.head.appendChild(s);setTimeout(function(){if(!(window.YT&&window.YT.Player)){KKYT=null;rej(new Error("yt-timeout"));}},9000);});
+  return KKYT;}
+/* ---- melody files you supply ---- */
+function kkParseUltra(txt){var H={},notes=[],lines=[],cur=[];String(txt).split(/\r?\n/).forEach(function(l){if(!l)return;if(l[0]==="#"){var i=l.indexOf(":");if(i>0)H[l.slice(1,i).trim().toUpperCase()]=l.slice(i+1).trim();return;}
+    var c=l[0];if(c===":"||c==="*"||c==="F"||c==="R"||c==="G"){var m=l.slice(1).match(/^\s*(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/);if(!m)return;notes.push({b:+m[1],l:+m[2],p:+m[3],sy:m[4]||"",gold:c==="*"||c==="G",free:c==="F",rap:c==="R"||c==="G"});cur.push(notes.length-1);}
+    else if(c==="-"){if(cur.length)lines.push(cur);cur=[];}});if(cur.length)lines.push(cur);
+  var bpm=parseFloat(String(H.BPM||"0").replace(",","."))||0,gap=parseFloat(String(H.GAP||"0").replace(",","."))||0;if(!bpm||!notes.length)return null;var bs=60/(bpm*4);
+  notes.forEach(function(n){n.t=gap/1000+n.b*bs;n.d=Math.max(.08,n.l*bs);n.m=n.p+60;});return {src:"ultrastar",title:H.TITLE||"",artist:H.ARTIST||"",notes:notes,lines:lines};}
+function kkParseMidi(buf){try{var d=new DataView(buf),p=0;function u32(){var v=d.getUint32(p);p+=4;return v;}function u16(){var v=d.getUint16(p);p+=2;return v;}function vlq(){var v=0,b;do{b=d.getUint8(p++);v=(v<<7)|(b&127);}while(b&128);return v;}
+  if(u32()!==0x4d546864)return null;var hl=u32(),fmt=u16(),nt=u16(),div=u16();p=8+hl;if(div&0x8000)return null;var tempos=[[0,500000]],tracks=[];
+  for(var k=0;k<nt;k++){if(u32()!==0x4d54726b)return null;var len=u32(),end=p+len,tick=0,run=0,on={},ns=[];while(p<end){tick+=vlq();var st=d.getUint8(p);if(st&128){p++;run=st;}else st=run;var ty=st&0xf0;
+      if(st===0xff){var mt=d.getUint8(p++),ml=vlq();if(mt===0x51)tempos.push([tick,(d.getUint8(p)<<16)|(d.getUint8(p+1)<<8)|d.getUint8(p+2)]);p+=ml;}else if(st===0xf0||st===0xf7){p+=vlq();}
+      else if(ty===0x90||ty===0x80){var n=d.getUint8(p++),v=d.getUint8(p++);if(ty===0x90&&v>0){on[n]=tick;}else if(on[n]!=null){ns.push({a:on[n],z:tick,m:n,ch:st&15});delete on[n];}}
+      else if(ty===0xc0||ty===0xd0)p+=1;else p+=2;}p=end;tracks.push(ns);}
+  tempos.sort(function(a,b){return a[0]-b[0];});function sec(t){var s=0,lt=0,us=500000;for(var i=0;i<tempos.length&&tempos[i][0]<=t;i++){s+=(tempos[i][0]-lt)*us/div/1e6;lt=tempos[i][0];us=tempos[i][1];}return s+(t-lt)*us/div/1e6;}
+  /* the melody: the busiest single-line track in a singing range, never drums */
+  var best=null,bs=-1;tracks.forEach(function(ns){var mel=ns.filter(function(n){return n.ch!==9;});if(mel.length<8)return;var ms=mel.map(function(n){return n.m;}).sort(function(a,b){return a-b;}),med=ms[ms.length>>1];var ov=0;mel.sort(function(a,b){return a.a-b.a;});for(var i=1;i<mel.length;i++)if(mel[i].a<mel[i-1].z-2)ov++;
+    var sc=mel.length*(med>=52&&med<=84?1:.3)*(1-Math.min(.9,ov/mel.length));if(sc>bs){bs=sc;best=mel;}});if(!best)return null;
+  var notes=[];best.forEach(function(n){if(notes.length&&n.a<notes[notes.length-1]._z-2)return;notes.push({t:sec(n.a),d:Math.max(.08,sec(n.z)-sec(n.a)),m:n.m,sy:"",_z:n.z});});
+  var lines=[],cur=[];notes.forEach(function(n,i){if(cur.length&&n.t-(notes[i-1].t+notes[i-1].d)>1.2){lines.push(cur);cur=[];}cur.push(i);delete n._z;});if(cur.length)lines.push(cur);return {src:"midi",notes:notes,lines:lines};}catch(e){return null;}}
+/* ---- scoring ---- */
+function kkFold(m,t){var c=m-t;c-=12*Math.round(c/12);return c;}
+var KK_SCALES=[[0,2,4,5,7,9,11],[0,2,3,5,7,8,10]];
+function kkScoreVoice(fr,dur){var sung=fr.filter(function(f){return f.s&&f.m>0;});if(sung.length<20)return {score:0,parts:{key:0,steady:0,holds:0,sang:0},msg:"I barely heard singing over the music."};
+  /* on key: the best-fitting major/minor key for everything you sang */
+  var best=0;for(var r=0;r<12;r++)KK_SCALES.forEach(function(sc){var ok=0;sung.forEach(function(f){var pc=((f.m-r)%12+12)%12,dmin=12;sc.forEach(function(x){var dd=Math.abs(pc-x);dd=Math.min(dd,12-dd);if(dd<dmin)dmin=dd;});if(dmin<=0.5)ok++;});if(ok>best)best=ok;});
+  var key=best/sung.length;
+  /* steady: notes you sat on, and how still the pitch stayed */
+  var segs=[],seg=[];sung.forEach(function(f,i){if(seg.length&&(Math.abs(f.m-seg[seg.length-1].m)>.6||f.t-seg[seg.length-1].t>.12)){if(seg.length)segs.push(seg);seg=[];}seg.push(f);});if(seg.length)segs.push(seg);
+  var held=segs.filter(function(s){return s[s.length-1].t-s[0].t>=.15;}),st=0;held.forEach(function(s){var mu=s.reduce(function(a,f){return a+f.m;},0)/s.length,sd=Math.sqrt(s.reduce(function(a,f){return a+(f.m-mu)*(f.m-mu);},0)/s.length)*100;st+=Math.max(0,1-sd/45);});var steady=held.length?st/held.length:0;
+  var longs=segs.filter(function(s){return s[s.length-1].t-s[0].t>=.8;}).length,holds=Math.min(1,longs/Math.max(3,dur/25));
+  var sangT=sung.length/Math.max(1,fr.length),sang=Math.min(1,sangT/.45);
+  var score=Math.round(100*(.4*key+.25*steady+.15*holds+.2*sang));
+  return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100)}};}
+function kkScoreMel(fr,mel,a,b){var ns=mel.notes.filter(function(n){return n.t>=a-.05&&n.t+n.d<=b+.05;});if(!ns.length)return null;var W=0,H=0,offs=[],hitN=0;
+  ns.forEach(function(n){var w=n.gold?2:1;W+=w;var win=fr.filter(function(f){return f.mt>=n.t+Math.min(.06,n.d*.2)&&f.mt<n.t+n.d-Math.min(.06,n.d*.2);});if(!win.length)return;
+    var sang=win.filter(function(f){return f.s;});if(n.free||n.rap){if(sang.length>=win.length*.4){H+=w;hitN++;}return;}
+    var inT=sang.filter(function(f){return f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(inT.length>=win.length*.35){H+=w;hitN++;var first=fr.find(function(f){return f.mt>=n.t-.25&&f.s&&f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(first)offs.push(Math.abs(first.mt-n.t));}});
+  offs.sort(function(x,y){return x-y;});var mo=offs.length?offs[offs.length>>1]:.5,timing=Math.max(0,Math.min(1,1-(mo-.08)/.35)),pitch=W?H/W:0;
+  return {score:Math.round(100*(.75*pitch+.25*timing)),parts:{notes:Math.round(pitch*100),timing:Math.round(timing*100),hit:hitN,of:ns.length,ms:Math.round(mo*1000)}};}
+function kkGrade(s){return s>=90?"S":s>=80?"A":s>=65?"B":s>=50?"C":"D";}
+/* ---- screens ---- */
+function kkCss(){return '<style>.kk-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.kk-r .rlab{min-width:70px}.kk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.kk-sg{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-weight:700}.kk-sg.on{border-color:var(--gold);background:rgba(244,183,64,.15)}.kk-sg button{background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:0 0 0 4px}'+
+  '.kk-song{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03);margin-top:8px}.kk-song .t{flex:1;min-width:0}.kk-song .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kk-song small{color:var(--muted)}'+
+  '.kk-stage{display:grid;gap:10px}.kk-vid{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}.kk-vid iframe,.kk-vid>div{position:absolute;inset:0;width:100%;height:100%}'+
+  '.kk-ly{min-height:3.2em;text-align:center;font:800 clamp(1.2rem,4.6vw,2.2rem)/1.25 system-ui;color:#fff}.kk-ly .d{color:var(--gold)}.kk-ly .n{color:#9aa3b2;font-size:.6em;font-weight:600;display:block;margin-top:4px}'+
+  '.kk-meter{display:flex;justify-content:space-between;align-items:center;gap:10px}.kk-big{font:900 2.4rem/1 system-ui;color:var(--gold)}.kk-who{font-weight:800;font-size:1.1rem}'+
+  '@media (orientation:landscape) and (min-width:700px){.kk-stage{grid-template-columns:1.5fr 1fr;align-items:start}.kk-vid{max-height:calc(100vh - 40px)}.kk-ly{font-size:clamp(1.1rem,2.6vw,1.9rem);min-height:2.6em}#kkLane{height:90px!important}}'+
+  '.kk-lb{width:100%;border-collapse:collapse;margin-top:6px}.kk-lb td{padding:8px 6px;border-bottom:1px solid var(--line)}.kk-lb td.s{text-align:right;font-weight:800;color:var(--gold)}</style>';}
+function kkSingers(){var D=kkData();if(!D.singers.length){var n=activeName()||"Singer 1";D.singers=[{name:n,pid:activeId()}];kkSave();}return D.singers;}
+function renderKaraoke(){voxScreen();teardown=function(){};var D=kkData(),S=kkSingers();
+  var tonight=D.results.filter(function(r){return Date.now()-r.t<6*3600e3;}).sort(function(a,b){return b.score-a.score;});
+  view.innerHTML=kkCss()+'<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎤 Karaoke</span></div><div class="panel">'+
+   '<div class="vxSay">Your phone is the mic — mirror it to the TV. Sound from the phone or a speaker works best. Take turns and see who wins tonight.</div>'+
+   '<div class="kk-r"><span class="rlab">Singers</span><span class="kk-row" id="kkSingers">'+S.map(function(s,i){return '<span class="kk-sg'+(i===(D.turn||0)%S.length?" on":"")+'" data-kt="'+i+'">'+(i===(D.turn||0)%S.length?"🎤 ":"")+esc(s.name)+(S.length>1?'<button data-kx="'+i+'" aria-label="Remove '+esc(s.name)+'">×</button>':'')+'</span>';}).join("")+
+   '<input id="kkNew" placeholder="+ add singer" maxlength="20" style="width:120px;padding:8px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit"></span></div>'+
+   '<div style="margin-top:14px;font-weight:800">Songs</div><div id="kkSongs">'+(D.songs.length?D.songs.map(function(s,i){return '<div class="kk-song"><span style="font-size:1.4rem">'+(s.mel?"🎯":"🎵")+'</span><span class="t"><b>'+esc(s.title||"Song")+'</b><small>'+(s.mel?"Melody loaded · exact note scoring":"Scored on your voice")+(s.end?" · section":"")+'</small></span><button class="rchip sm" data-ke="'+i+'" aria-label="Song settings">⚙</button><button class="btn" data-ks="'+i+'">▶ Sing</button></div>';}).join(""):'<div class="site-note" style="margin-top:6px">No songs yet — paste a YouTube karaoke link below.</div>')+'</div>'+
+   '<div class="kk-row" style="margin-top:12px"><input id="kkLink" placeholder="Paste a YouTube karaoke link" style="flex:2;min-width:180px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><input id="kkTitle" placeholder="Song name" maxlength="60" style="flex:1;min-width:120px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><button class="btn" id="kkAdd">＋ Add</button></div><div class="site-note" id="kkMsg" style="margin-top:6px"></div>'+
+   (tonight.length?'<div style="margin-top:16px;font-weight:800">🏆 Tonight</div><table class="kk-lb">'+tonight.slice(0,10).map(function(r,i){return '<tr><td>'+(i===0?"👑 ":(i+1)+". ")+esc(r.name)+'</td><td><small>'+esc(r.song)+'</small></td><td class="s">'+r.score+'</td></tr>';}).join("")+'</table>':'')+
+   '<div class="rrow2" style="margin-top:14px"><span class="rlab">TV delay</span><span class="rchips tight">'+[0,.3,.6,1,1.5,2].map(function(v){return '<button class="rchip sm'+(Math.abs((D.tvDelay||0)-v)<.01?" sel":"")+'" data-kd="'+v+'">'+(v?v+" s":"No TV delay")+'</button>';}).join("")+'</span></div>'+
+   '<div class="rrow2"><span class="rlab">Mic</span><span class="rchips tight"><select id="kkMic" style="max-width:220px;padding:8px;border-radius:10px;background:transparent;color:inherit;border:1px solid var(--line)"><option>Phone mic</option></select></span></div>'+
+   '</div>';
+  $("#eBack").onclick=goHome;
+  view.querySelectorAll("[data-kt]").forEach(function(b){b.onclick=function(e){if(e.target&&e.target.dataset&&e.target.dataset.kx!=null)return;D.turn=+b.dataset.kt;kkSave();renderKaraoke();};});
+  view.querySelectorAll("[data-kx]").forEach(function(b){b.onclick=function(){D.singers.splice(+b.dataset.kx,1);D.turn=0;kkSave();renderKaraoke();};});
+  /* add a singer once (Enter or leaving the box), never twice, never the same name twice */
+  function addSinger(inp){var v=inp.value.trim();inp.value="";if(!v)return;if(D.singers.some(function(x){return x.name.toLowerCase()===v.toLowerCase();}))return renderKaraoke();var pr=getProfiles().find(function(p){return p.name.toLowerCase()===v.toLowerCase();});D.singers.push({name:v,pid:pr?pr.id:null});kkSave();renderKaraoke();}
+  $("#kkNew").onkeydown=function(e){if(e.key==="Enter")addSinger(this);};$("#kkNew").onblur=function(){addSinger(this);};
+  $("#kkAdd").onclick=function(){var id=kkYtId($("#kkLink").value);if(!id){$("#kkMsg").textContent="That doesn't look like a YouTube link — copy it from the Share button.";return;}D.songs.unshift({id:kkUid(),title:$("#kkTitle").value.trim()||"YouTube song",yt:id,offset:0,start:0,end:0,mel:null});kkSave();renderKaraoke();};
+  view.querySelectorAll("[data-ks]").forEach(function(b){b.onclick=function(){renderKkSing(D.songs[+b.dataset.ks]);};});
+  view.querySelectorAll("[data-ke]").forEach(function(b){b.onclick=function(){renderKkSong(D.songs[+b.dataset.ke]);};});
+  view.querySelectorAll("[data-kd]").forEach(function(b){b.onclick=function(){D.tvDelay=+b.dataset.kd;kkSave();renderKaraoke();};});
+  micInputs().then(function(ds){var sel=$("#kkMic");if(!sel||!ds.length)return;var cur=(load("mjk-micdev",null)||{}).id;sel.innerHTML=ds.map(function(d,i){return '<option value="'+esc(d.deviceId)+'"'+(d.deviceId===cur?" selected":"")+'>'+esc(d.label||("Mic "+(i+1)))+'</option>';}).join("");sel.onchange=function(){save("mjk-micdev",{id:sel.value});try{stopMic();}catch(e){}};});}
+/* song settings: name, section, melody file, melody timing */
+function renderKkSong(s){voxScreen();var D=kkData(),player=null;teardown=function(){try{player&&player.destroy();}catch(e){}};
+  function fmt(t){t=Math.max(0,t||0);return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");}
+  view.innerHTML=kkCss()+'<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⚙ '+esc(s.title)+'</span></div><div class="panel">'+
+   '<div class="kk-vid"><div id="kkPv"></div></div><div class="site-note" id="kkPvMsg" style="margin-top:6px">Play the video, then use the buttons below.</div>'+
+   '<div class="kk-r"><span class="rlab">Name</span><input id="kkNm" value="'+esc(s.title)+'" maxlength="60" style="flex:1;padding:8px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit"></div>'+
+   '<div class="kk-r"><span class="rlab">Section</span><span class="rchips tight"><button class="rchip sm" id="kkA">Start here</button><button class="rchip sm" id="kkB">End here</button><button class="rchip sm" id="kkW">Whole song</button><span class="site-note" style="align-self:center;margin:0 0 0 6px" id="kkSec">'+(s.end?fmt(s.start)+" – "+fmt(s.end):"Whole song")+'</span></span></div>'+
+   '<div class="kk-r"><span class="rlab">Melody</span><span class="rchips tight"><label class="rchip sm" style="cursor:pointer">📂 Import melody<input type="file" id="kkFile" accept=".txt,.mid,.midi" hidden></label>'+(s.mel?'<button class="rchip sm" id="kkMelX">Remove</button>':'')+'<span class="site-note" style="align-self:center;margin:0 0 0 6px">'+(s.mel?(s.mel.notes.length+" notes"+(s.mel.src==="ultrastar"?" + lyrics":"")):"UltraStar .txt or MIDI — stays private to you")+'</span></span></div>'+
+   (s.mel?'<div class="kk-r"><span class="rlab">Timing</span><span class="rchips tight"><button class="rchip sm" id="kkOm">−0.1 s</button><button class="rchip sm" id="kkOp">+0.1 s</button><button class="rchip sm" id="kkTap">👆 Tap on the first word</button><span class="site-note" style="align-self:center;margin:0 0 0 6px" id="kkOf">'+(s.offset>0?"+":"")+(s.offset||0).toFixed(1)+' s</span></span></div>':'')+
+   '<div class="actions"><button class="btn" id="kkGo">▶ Sing it</button><button class="btn ghost" id="kkDel">Delete song</button></div></div>';
+  $("#eBack").onclick=function(){s.title=$("#kkNm").value.trim()||s.title;kkSave();renderKaraoke();};
+  $("#kkNm").onchange=function(){s.title=this.value.trim()||s.title;kkSave();};
+  kkLoadYT().then(function(YT){player=new YT.Player("kkPv",{videoId:s.yt,playerVars:{playsinline:1,rel:0,modestbranding:1},events:{onError:function(){$("#kkPvMsg").textContent="This video won't play inside apps — try another karaoke upload of the song.";}}});}).catch(function(){$("#kkPvMsg").textContent="YouTube didn't load — check the internet connection.";});
+  var now=function(){try{return player&&player.getCurrentTime?player.getCurrentTime():0;}catch(e){return 0;}};
+  $("#kkA").onclick=function(){s.start=Math.floor(now());if(s.end&&s.end<=s.start)s.end=0;kkSave();$("#kkSec").textContent=s.end?fmt(s.start)+" – "+fmt(s.end):"From "+fmt(s.start);};
+  $("#kkB").onclick=function(){var t=Math.ceil(now());if(t>s.start+3){s.end=t;kkSave();$("#kkSec").textContent=fmt(s.start)+" – "+fmt(s.end);}};
+  $("#kkW").onclick=function(){s.start=0;s.end=0;kkSave();$("#kkSec").textContent="Whole song";};
+  $("#kkFile").onchange=function(){var f=this.files&&this.files[0];if(!f)return;var rd=new FileReader(),midi=/\.midi?$/i.test(f.name);rd.onload=function(){var m=midi?kkParseMidi(rd.result):kkParseUltra(rd.result);if(!m){$("#kkPvMsg").textContent="I couldn't read that melody file.";return;}s.mel=m;if(m.title&&(!s.title||s.title==="YouTube song"))s.title=m.title+(m.artist?" — "+m.artist:"");kkSave();renderKkSong(s);};if(midi)rd.readAsArrayBuffer(f);else rd.readAsText(f);};
+  if(s.mel){var mx=$("#kkMelX");if(mx)mx.onclick=function(){s.mel=null;kkSave();renderKkSong(s);};
+    var sh=function(dv){s.offset=Math.round(((s.offset||0)+dv)*10)/10;kkSave();$("#kkOf").textContent=(s.offset>0?"+":"")+s.offset.toFixed(1)+" s";};$("#kkOm").onclick=function(){sh(-.1);};$("#kkOp").onclick=function(){sh(.1);};
+    $("#kkTap").onclick=function(){var f0=s.mel.notes.find(function(n){return !n.free;})||s.mel.notes[0];s.offset=Math.round((f0.t-now())*10)/10;kkSave();$("#kkOf").textContent=(s.offset>0?"+":"")+s.offset.toFixed(1)+" s";};}
+  $("#kkGo").onclick=function(){s.title=$("#kkNm").value.trim()||s.title;kkSave();renderKkSing(s);};
+  $("#kkDel").onclick=function(){if(!confirm("Delete "+s.title+"?"))return;D.songs=D.songs.filter(function(x){return x!==s;});kkSave();renderKaraoke();};}
+/* the stage: video, lyrics / note lane, live meter, then the score */
+function renderKkSing(s){voxScreen();var D=kkData(),S=kkSingers(),who=S[(D.turn||0)%S.length],player=null,run=null;
+  teardown=function(){if(run)run.stop(true);try{player&&player.destroy();}catch(e){}voxStopLoop();try{stopMic();}catch(e){}};
+  var mel=s.mel;
+  view.innerHTML=kkCss()+'<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎤 '+esc(s.title)+'</span></div><div class="panel"><div class="kk-stage">'+
+   '<div><div class="kk-vid"><div id="kkV"></div></div></div>'+
+   '<div><div class="kk-meter"><span class="kk-who" id="kkWho">🎤 '+esc(who.name)+'</span><span class="kk-big" id="kkLive">—</span></div>'+
+   '<div class="kk-ly" id="kkLy">'+(mel&&mel.src==="ultrastar"?"":"")+'</div><canvas id="kkLane" style="width:100%;height:120px;display:'+(mel?"block":"none")+'"></canvas>'+
+   '<div class="site-note" id="kkHint" style="text-align:center">Tap Start — the video and the mic start together.</div>'+
+   '<div class="actions" style="justify-content:center"><button class="btn" id="kkStart">▶ Start</button></div><div id="kkRes"></div></div></div></div>';
+  $("#eBack").onclick=function(){teardown();teardown=function(){};renderKaraoke();};
+  var hint=$("#kkHint"),live=$("#kkLive"),ly=$("#kkLy"),cv=$("#kkLane");
+  var ready=kkLoadYT().then(function(YT){return new Promise(function(res){player=new YT.Player("kkV",{videoId:s.yt,playerVars:{playsinline:1,rel:0,modestbranding:1,controls:1,start:Math.floor(s.start||0)},events:{onReady:function(){res(player);},onStateChange:function(e){if(e.data===0&&run)run.stop(false);},onError:function(){hint.textContent="This video won't play inside apps — pick another karaoke upload of the song.";}}});});}).catch(function(){hint.textContent="YouTube didn't load — check the internet connection, then come back.";});
+  $("#kkStart").onclick=function(){var b=this;if(run){run.stop(false);return;}ready.then(function(p){if(!p)return;try{p.seekTo(s.start||0,true);p.playVideo();}catch(e){}b.textContent="■ Stop";try{view.querySelector(".kk-stage").scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}
+      ensureMic().then(function(ok){if(!ok){hint.innerHTML="🎤 I can’t reach the mic. "+micHelp();return;}run=kkRun(s,p,b);});});};
+  function drawLane(mt,tr){if(!mel||!cv)return;var W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr;}var x=cv.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+    var win=mel.notes.filter(function(n){return n.t+n.d>mt-2&&n.t<mt+5;});var ms=win.map(function(n){return n.m;});var lo=ms.length?Math.min.apply(null,ms)-3:57,hi=ms.length?Math.max.apply(null,ms)+3:72;if(hi-lo<12){var c=(hi+lo)/2;lo=c-6;hi=c+6;}
+    var X=function(t){return W*.25+(t-mt)*W/6;},Y=function(m){return H-6-(m-lo)/(hi-lo)*(H-12);};
+    x.fillStyle="rgba(255,255,255,.05)";x.fillRect(0,0,W,H);x.strokeStyle="rgba(255,255,255,.5)";x.beginPath();x.moveTo(X(mt),0);x.lineTo(X(mt),H);x.stroke();
+    win.forEach(function(n){if(n.free)return;x.fillStyle=n.gold?"#ffd34d":n.t<=mt&&mt<n.t+n.d?"#f4b740":"rgba(244,183,64,.45)";var yy=Y(n.m);x.fillRect(X(n.t),yy-4,Math.max(3,n.d*W/6-2),8);});
+    x.fillStyle="#5fe0a8";tr.forEach(function(f){if(f.mt<mt-2||!f.s||f.m<=0)return;var nn=win.find(function(n){return f.mt>=n.t&&f.mt<n.t+n.d;}),m=nn?nn.m+kkFold(f.m,nn.m):f.m;x.fillRect(X(f.mt)-1,Y(m)-1.5,3,3);});}
+  function drawLyrics(mt){if(!mel||mel.src!=="ultrastar"){return;}var li=mel.lines.findIndex(function(L){var a=mel.notes[L[0]],z=mel.notes[L[L.length-1]];return mt<z.t+z.d+.4;});if(li<0){ly.innerHTML="";return;}
+    var L=mel.lines[li],nx=mel.lines[li+1];var txt=L.map(function(i){var n=mel.notes[i];return '<span class="'+(mt>=n.t?"d":"")+'">'+esc(n.sy)+'</span>';}).join("");
+    ly.innerHTML=txt+(nx?'<span class="n">'+esc(nx.map(function(i){return mel.notes[i].sy;}).join(""))+'</span>':'');}
+  /* one turn */
+  function kkRun(s,p,btn){var me=who,fr=[],t0=performance.now(),vt0=0,lastV=-1,lastP=0,rmsAll=[],paused=false,done=false,end=s.end||0,a=s.start||0,tv=D.tvDelay||0;
+    function vtime(){var v=0;try{v=p.getCurrentTime();}catch(e){}var n=performance.now();if(v!==lastV){lastV=v;lastP=n;return v;}return v+(p.getPlayerState&&p.getPlayerState()===1?(n-lastP)/1000:0);}
+    hint.textContent=mel?"Sing along — the gold bars are the melody.":"Sing it! I'm listening for pitch, steady notes and holds.";
+    function vis(){if(document.hidden&&!done){paused=true;try{p.pauseVideo();}catch(e){}}}
+    document.addEventListener("visibilitychange",vis);
+    VOX.on=true;(function loop(){if(done)return;var v=vtime(),m=voxPitch(),r=voxRms(),st=p.getPlayerState?p.getPlayerState():1;
+      if(st===1&&!paused){rmsAll.push(r);var sorted=rmsAll.slice(-1800).slice().sort(function(x,y){return x-y;}),floor=sorted[Math.floor(sorted.length*.1)]||0,sing=r>Math.max(.012,floor*2);
+        var mt=v-tv+(s.offset||0);fr.push({t:v,mt:mt,m:sing?m:-1,s:sing&&m>0});
+        live.textContent=sing&&m>0?noteNameOct(Math.round(m)):"·";drawLane(v+(s.offset||0),fr);drawLyrics(v+(s.offset||0));}
+      if(paused&&!document.hidden){paused=false;hint.textContent="Paused — tap the video to keep singing, or Stop for your score.";}
+      if(end&&v>=end){stop(false);return;}
+      VOX.raf=requestAnimationFrame(loop);})();
+    function stop(silent){if(done)return;done=true;VOX.on=false;voxStopLoop();document.removeEventListener("visibilitychange",vis);try{p.pauseVideo();}catch(e){}btn.textContent="▶ Sing again";run=null;if(silent)return;
+      var span=fr.length?fr[fr.length-1].t-fr[0].t:0;var R=mel?kkScoreMel(fr,mel,(fr[0]||{mt:0}).mt,(fr[fr.length-1]||{mt:0}).mt):null;var voice=kkScoreVoice(fr,span);var res=R||voice;
+      if(span<8){$("#kkRes").innerHTML='<div class="site-note" style="text-align:center">That was too short to score — sing at least a few lines.</div>';return;}
+      var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R});if(D.results.length>300)D.results.splice(0,D.results.length-300);
+      var bean=0;if(me.pid&&me.pid===activeId())bean=earn("karaoke",gr==="S"?10:gr==="A"?8:gr==="B"?6:gr==="C"?3:1,40);
+      var best=D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).reduce(function(m,r){return Math.max(m,r.score);},0);
+      D.turn=((D.turn||0)+1)%S.length;kkSave();var nx=S[D.turn%S.length];
+      var parts=R?'🎯 <b>'+R.parts.notes+'%</b> notes hit ('+R.parts.hit+'/'+R.parts.of+') · ⏱ timing <b>'+R.parts.timing+'%</b>':'🎼 on key <b>'+voice.parts.key+'%</b> · 〰️ steady <b>'+voice.parts.steady+'%</b> · ⏳ holds <b>'+voice.parts.holds+'%</b> · 🎤 sang <b>'+voice.parts.sang+'%</b> of the time';
+      $("#kkRes").innerHTML='<div class="idea-fb" style="text-align:center;margin-top:10px"><div class="kk-who">'+esc(me.name)+'</div><div style="font:900 3rem/1.1 system-ui;color:var(--gold)">'+sc+'</div><div style="font-weight:800">'+gr+(sc>=best&&D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).length>1?' · 🎉 personal best':'')+'</div><div class="site-note" style="margin-top:6px">'+parts+'</div>'+(voice.msg&&!R?'<div class="site-note">'+voice.msg+'</div>':'')+(bean?'<div class="bean-note">+'+bean+' 🫘</div>':'')+
+        '<div class="actions" style="justify-content:center"><button class="btn" id="kkNext">🎤 '+esc(nx.name)+'’s turn</button><button class="btn ghost" id="kkBoard">🏆 Leaderboard</button></div></div>';
+      $("#kkWho").textContent="🎤 "+nx.name;who=nx;
+      $("#kkNext").onclick=function(){$("#kkRes").innerHTML="";$("#kkStart").click();};$("#kkBoard").onclick=function(){teardown();teardown=function(){};renderKaraoke();};}
+    return {stop:stop};}}
+
 function vfReps(){var d=load(mk("voice","flowReps"),null);return d==null?1:+d;}
 function renderVoxFlow(){voxScreen();teardown=function(){voxStopLoop();try{rStop();}catch(e){}try{stopMic();}catch(e){}};
   var mine=vfMyLines(),src=VF.custom!=null?VF.custom:VF_LINES[VF.mode][VF.line%VF_LINES[VF.mode].length],syl=vfSyl(src),slots=VF.mode==="pocket"?8:16,kid=voxKid();
