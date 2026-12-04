@@ -995,6 +995,43 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("💛 Realm Joy (real taps): add a photo of someone you love (kept on this device after reload), start with a heart sensor, it walks Arrive → Remember (photo shows) → Rise → Release → Glow, locking the phone pauses it, the report shows coherence by phase and is saved, Done goes home; ← back mid-way stops it cleanly; removing a photo has Undo", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900);
+    const jpg = Buffer.from(await pg.evaluate(() => { const c = document.createElement("canvas"); c.width = 300; c.height = 400; const g = c.getContext("2d"); g.fillStyle = "#68c"; g.fillRect(0, 0, 300, 400); g.fillStyle = "#fc9"; g.beginPath(); g.arc(150, 160, 90, 0, 7); g.fill(); return c.toDataURL("image/jpeg").split(",")[1]; }), "base64");
+    await pg.click("#trk"); await pg.waitForTimeout(250);
+    const [fc] = await Promise.all([pg.waitForEvent("filechooser"), pg.click("#joyAdd")]); await fc.setFiles({ name: "mom.jpg", mimeType: "image/jpeg", buffer: jpg });
+    await pg.waitForFunction(() => document.querySelectorAll("#joyTh img").length === 1, null, { timeout: 5000 });
+    await pg.reload(); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(400);
+    assert((await pg.locator("#joyTh img").count()) === 1, "the photo should still be there after reload");
+    await pg.click("#shX"); await pg.evaluate(() => __hrSim(70)); await pg.waitForTimeout(2500); await pg.click("#trk"); await pg.waitForTimeout(250);
+    await pg.click('[data-joy="5"]'); await pg.waitForTimeout(600);
+    assert(await pg.evaluate(() => __JOY.on && document.body.classList.contains("joyOn") && __S.mt === 7), "Joy should start in its own room");
+    assert(await pg.isVisible("#ses") && /Arrive/.test(await pg.locator("#sesT").innerText()), "the session bar should show Arrive");
+    assert(!(await pg.isVisible("#hrv")), "the heart dashboard should not cover the sunrise");
+    const e0 = await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); return __JOY.e; });
+    await pg.waitForTimeout(1500); const e1 = await pg.evaluate(() => __JOY.e); await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+    assert(Math.abs(e1 - e0) < .05, "locking the phone should pause the journey: " + e0 + " → " + e1);
+    await pg.evaluate(() => { __JOY.spd = 8; });   /* debug clock: same session, every phase, just faster */
+    await pg.waitForFunction(() => !__JOY.on, null, { timeout: 70000 });
+    const r = await pg.evaluate(() => ({ seen: Object.keys(__JOY.seen).length, op: __JOY.maxOp, fired: __JOY.fired, rep: !document.getElementById("joyRep").hidden, txt: document.getElementById("joyRepB").innerText, bars: document.querySelectorAll("#joyRep .jbars > div").length, hist: JSON.parse(localStorage.getItem("realm-joy-hist") || "[]") }));
+    assert(r.seen === 5 && r.fired, "every phase and the release should happen: " + JSON.stringify(r));
+    assert(r.op > .8, "the photo should show while remembering: " + r.op);
+    assert(r.rep && /coherence/i.test(r.txt) && r.bars === 5 && /Heart rate/.test(r.txt), "the report should show coherence by phase: " + r.txt);
+    assert(r.hist.length === 1 && r.hist[0].avg != null, "the session should be saved: " + JSON.stringify(r.hist));
+    assert(!(await pg.isVisible(".bar")), "buttons should stay hidden behind the report");
+    await pg.click("#joyDone"); await pg.waitForTimeout(1500);
+    assert(await pg.evaluate(() => __S.room === -1 && !document.body.classList.contains("joyOn") && getComputedStyle(document.getElementById("joyPh")).display === "none"), "Done should go home and hide the photo");
+    await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click('[data-joy="10"]'); await pg.waitForTimeout(2500); await pg.click("#back"); await pg.waitForTimeout(1500);
+    assert(await pg.evaluate(() => !__JOY.on && document.getElementById("joyRep").hidden && !document.body.classList.contains("joyOn") && __S.room === -1), "← back should stop Joy cleanly");
+    await pg.waitForTimeout(500); assert((await pg.evaluate(() => __RM.mt)) === 0, "Joy music should stop after leaving");
+    await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("[data-jdel]"); await pg.click("#joyUndo"); await pg.waitForTimeout(300);
+    assert((await pg.locator("#joyTh img").count()) === 1, "Undo should bring the photo back");
+    await pg.click("[data-jdel]"); await pg.waitForTimeout(7000); await pg.reload(); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(400);
+    assert((await pg.locator("#joyTh img").count()) === 0 && /someone you love/.test(await pg.locator("#joyAdd").innerText()), "removed photo should stay removed");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("Realm: no room folds, flips or turns inside out", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900);
