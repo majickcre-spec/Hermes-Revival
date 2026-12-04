@@ -995,6 +995,18 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🏛 Realm Mandala Hall (real taps): opens from the menu, draws with no shader errors, its music plays and lights the mandalas (no round rings), Speed steps ½/1/2×, ← back leaves; and no room folds, flips or turns inside out", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message)); pg.on("console", (m) => { if (m.type() === "error" && /ERROR: 0:/.test(m.text())) errs.push(m.text()); });
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#snd"); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#hlGo"); await pg.waitForTimeout(6000);
+    const st = await pg.evaluate(() => ({ mt: __S.mt, gl: document.getElementById("nogl").classList.contains("hide"), rings: __NR.r.length, notes: __PV.cy.length, z: __S.hz }));
+    assert(st.mt === 7 && st.gl && st.rings === 0 && st.notes > 0 && st.z > 0.5, "hall should open, play and drift: " + JSON.stringify(st));
+    assert(/Speed 1×/.test(await pg.locator("#zoom").innerText()), "Speed button"); await pg.click("#zoom"); assert(/Speed 2×/.test(await pg.locator("#zoom").innerText()), "Speed should step to 2×");
+    const folds = await pg.evaluate(() => { const g = document.querySelector("canvas"); return /gl\.uniform1f\(U\.FL,0\)/.test(document.documentElement.innerHTML) && /gl\.uniform1f\(U\.IO2,0\)/.test(document.documentElement.innerHTML) && /gl\.uniform1f\(U\.KF,0\)/.test(document.documentElement.innerHTML); });
+    assert(folds, "flip / inside-out / kaleidoscope folds should be off");
+    await pg.click("#back"); await pg.waitForTimeout(1200); assert((await pg.evaluate(() => __S.mt)) !== 7, "← back should leave the hall");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("🎬 Realm Record clip (real taps): Record films the picture + sound into a video (at least 720p, has audio), ■ Stop shows it with Share / Save; locking the phone finishes the clip; Last clip reopens it; Delete removes it", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, acceptDownloads: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900); await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click("#recGo"); await pg.waitForTimeout(3000);

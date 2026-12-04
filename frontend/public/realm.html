@@ -124,13 +124,14 @@ body:has(#ses:not([hidden])) #recBar{top:calc(env(safe-area-inset-top) + 122px)}
  <div class="srow"><div><b>🌻 Golden Ratio session</b><small>Tones step down by the golden ratio, breathe in 1 : out 1.6 · headphones</small></div><div class="seg"><button class="pill" data-gl="5" type="button">5 min</button><button class="pill" data-gl="10" type="button">10</button><button class="pill" data-gl="20" type="button">20</button></div></div>
  <div class="srow"><div><b>🌀 Hypnotic Tunnel</b><small>Bright shapes on black flowing from one centre, moving with your breath · rest your eyes on the middle</small></div><button class="pill" id="tunGo" type="button">Go</button></div>
  <div class="srow"><div><b>〰️ Cymatics</b><small>See sound: one pure tone shakes water (or sand on a plate) into its own shape · pick a tone or let it tour · sound on</small></div><button class="pill" id="cyGo" type="button">Go</button></div>
+ <div class="srow"><div><b>🏛 Mandala Hall</b><small>Drift down an endless warm hallway of breathing mandalas, candlelight and glowing windows</small></div><button class="pill" id="hlGo" type="button">Go</button></div>
  <div class="srow"><div><b>🌸 Flower of Life</b><small>One seed blooms ring by ring into the Flower of Life, petals opening with bells as each ring appears</small></div><button class="pill" id="flGo" type="button">Go</button></div>
  <div class="srow"><div><b>🌌 Deep Journey</b><small>Sink slowly into the fractal to a still black void, then rise through crystal and stars into the light · headphones</small></div><div class="seg"><button class="pill" data-dj="10" type="button">10 min</button><button class="pill" data-dj="20" type="button">20</button><button class="pill" data-dj="30" type="button">30</button></div></div>
  <div class="srow"><div><b>🗝 Song Quest · The Silent Sphere</b><small>Find the hidden notes, then build the chords, their order, the beat and a melody — room by room · headphones</small></div><div class="seg"><button class="pill" data-myst="new" type="button">Start</button><button class="pill" id="mystCont" data-myst="cont" type="button" hidden>Continue</button></div></div>
  <div class="srow"><div><b>🌙 Dream music</b><small>Breathing drones, chords, bells, chimes and bowls in 3D — for deep learning and high moments · headphones</small></div><button class="pill" id="dreamBtn" type="button" aria-pressed="false">Off</button></div>
  <div class="srow"><div><b>🎬 Record clip</b><small id="recNote">Films the picture and the sound — no buttons, no notifications · up to 3 min</small></div><div class="seg"><button class="pill" id="recLast" type="button" hidden>Last clip</button><button class="pill" id="recGo" type="button">Record</button></div></div>
  <div class="srow"><div><b>📺 Watch mode</b><small>Hides every button, sharper picture — for AirPlay or just watching</small></div><button class="pill" id="watchBtn" type="button">Start</button></div>
- <div class="srow"><div><b>🌀 Living rooms</b><small>Rooms swell, flip over and turn inside out</small></div><button class="pill" id="livBtn" type="button" aria-pressed="true">On</button></div>
+ <div class="srow"><div><b>🌀 Living rooms</b><small>Rooms swell and breathe with you</small></div><button class="pill" id="livBtn" type="button" aria-pressed="true">On</button></div>
  <div class="srow"><div><b>🫀 Heart sync</b><small id="hrNote">Connect a Bluetooth heart sensor</small></div><button class="pill" id="hrBtn" type="button">Connect</button></div>
 </div>
 <button class="wx" id="wx" type="button" aria-label="Leave watch mode">✕</button>
@@ -424,6 +425,64 @@ vec3 cyma(vec2 uv,float px){float R0=.43,r=length(uv);vec3 tint=tpal(CYC),tint2=
  col+=tint*.05*exp(-r*r*20.);return col;}
 /* FLOWER OF LIFE: one seed blooms ring by ring into nineteen and thirty-seven circles; where two circles overlap a petal opens */
 vec3 fpal(float t){return .55+.45*cos(6.2831*(t+vec3(.0,.12,.3)));}
+/* 🏛 MANDALA HALL: drift down an endless, warm hallway. Mandalas breathe on the ceiling and walls, eyes open and close,
+   candles flicker, a rug runs to a bright vanishing point, sunset windows glow. Notes light the mandala lines in their colour. */
+float hh1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec3 hpal(float t){return .55+.45*cos(6.2831*(t+vec3(0.,.33,.67)));}
+float hfill(float d,float w){return smoothstep(w,-w,d);}
+/* one mandala, local coords q in about [-.5,.5], seed sd, w = pixel width there, eye = 1 for an eye at the centre */
+vec3 mandala(vec2 q,float sd,float w,float eye){
+ float br=1.+.05*sin(T*.6+sd*5.)+.035*(B-1.)/.08;q/=br;
+ float r=length(q),a=atan(q.y,q.x),dir=mod(sd,2.)<1.?1.:-1.,n=8.+4.*floor(mod(sd*7.3,3.)),hb=fract(sd*.618)+T*.012;
+ vec3 col=vec3(.03,.01,.04);float glow=0.,detail=clamp(1.3-w*30.,0.,1.);
+ for(int k=0;k<6;k++){float fk=float(k),nk=n*(1.+floor(fk*.5)),sct=6.2831/nk,la=mod(a+dir*T*(.04+.015*fk)*(mod(fk,2.)*2.-1.)+sct*.5*mod(fk,2.),sct)-sct*.5;vec2 pp=r*vec2(cos(la),sin(la));
+  float rk=.055+fk*.07,d=length((pp-vec2(rk,0.))*vec2(1.,2.8-fk*.25))-(.026+fk*.006);
+  vec3 c=hpal(hb+fk*.21);c=c*c*1.5;float f=hfill(d,w),e=exp(-abs(d)/max(w*1.4,.0015))*detail;
+  col=mix(col,c*(.45+.7*smoothstep(.0,.05,-d)),f);glow+=e;col+=vec3(1.,.82,.45)*e*.7;
+  float dd=length(pp-vec2(rk+.035,0.))-.007*(1.+.4*sin(T*1.3+fk+sd));col+=hpal(hb+.5+fk*.13)*1.3*hfill(dd,w)*detail;}
+ for(int j=0;j<3;j++){float rr=.12+float(j)*.14;col+=vec3(1.,.8,.4)*exp(-abs(r-rr)/max(w*1.2,.0012))*.55*detail;}
+ float ring=min(abs(r-.44),abs(r-.475));col+=vec3(1.,.82,.45)*exp(-ring/max(w*1.3,.0015))*.8;
+ if(eye>.5){float bl=smoothstep(.0,.08,abs(sin(T*.33+sd*2.))),ex=q.x/.2,ey=q.y/(.095*bl+.004);float alm=ex*ex+ey*ey;
+  if(alm<1.){vec2 lk=.03*vec2(sin(T*.4+sd),cos(T*.31+sd));float ir=length(q-lk)*.8;vec3 e=vec3(.95,.9,.85);
+   e=mix(e,hpal(hb+.6)*.9,hfill(ir-.055,w));e=mix(e,vec3(.02),hfill(ir-.022,w));e+=vec3(1.)*hfill(length(q-lk-vec2(.012,.012))-.007,w);col=mix(col,e,hfill(alm-1.,w*8.));}
+  col+=vec3(1.,.85,.5)*exp(-abs(sqrt(alm)-1.)*30.)*.5*step(r,.2);}
+ col+=CYN.rgb*CYN.w*glow*.9;
+ return col*smoothstep(.5,.46,max(abs(q.x),abs(q.y)));}
+/* the woven tapestry between the mandalas: little rosettes on a diamond lattice, slowly shifting colour */
+vec3 tapestry(vec2 p,float w,float hb){vec2 g=p*7.;vec2 id=floor(g),f=fract(g)-.5;float dia=abs(f.x)+abs(f.y);float h=hh1(id);
+ float r=length(f),a=atan(f.y,f.x);float pet=abs(cos(a*4.+h*6.))*.22+.08;float ros=hfill(r-pet,w*7.);float dot=hfill(length(f)-.06,w*7.);
+ vec3 c1=hpal(hb+h*.3),c2=hpal(hb+.5+h*.2);c1*=c1*1.3;c2*=c2*1.2;
+ vec3 col=mix(vec3(.08,.02,.06),c2*.35,smoothstep(.5,.42,dia));col=mix(col,c1*.75,ros);col=mix(col,vec3(1.,.85,.5),dot);col+=vec3(1.,.75,.35)*exp(-abs(dia-.5)/max(w*9.,.01))*.35;return col;}
+vec3 hall(vec2 uv,float px){
+ float z0=FB;vec3 ro=vec3(.12*sin(T*.07),-.15+.04*sin(T*.11),z0);
+ vec3 rd=normalize(vec3(uv*vec2(1.,1.)+vec2(.03*sin(T*.05),0.),1.05));rd=ry(rx(rd,PIT*.6+.03*sin(T*.09)),YAW*.6+.06*sin(T*.04));
+ float tx=(sign(rd.x)-ro.x)/rd.x,ty=(sign(rd.y)-ro.y)/rd.y,t=min(tx,ty);vec3 p=ro+rd*t;float w=px*t*1.1;
+ vec3 col;float wallSide=tx<ty?1.:0.;
+ if(wallSide>.5){/* walls: a mandala on every panel; on the left, every third panel is an arched sunset window */
+  float u=p.z*.5,cz=floor(u),side=sign(p.x);vec2 q=vec2(fract(u)-.5,p.y*.5);float sd=cz*1.7+side*3.1;
+  vec3 base=mix(vec3(.16,.07,.05),vec3(.32,.14,.07),.5+.5*sin(p.y*3.));base*=.8+.2*hh1(floor(q*40.)+cz);
+  col=mix(base,tapestry(q*1.3+cz*.37,w*.6,fract(sd*.31)+T*.008),.8);vec3 m=mandala(q*1.15,sd,w*.6,0.);float mk=smoothstep(.5,.46,length(q*1.15));col=mix(col,m,mk);
+  if(side<0.&&mod(cz,3.)==1.){float aw=.3,inArch=step(abs(q.x),aw)*step(q.y,.28)*step(-.36,q.y);float top=step(length(vec2(q.x,q.y-.28)),aw);float win=max(inArch,top*step(.28,q.y));
+   if(win>0.){float gy=q.y+.36;vec3 sky=mix(vec3(1.,.55,.18),vec3(.42,.18,.55),smoothstep(.0,.75,gy));sky=mix(sky,vec3(.2,.08,.25),smoothstep(.4,.8,gy));
+    float sun=length(q-vec2(.0,.05));sky+=vec3(1.,.7,.3)*exp(-sun*9.);vec3 sm=mandala((q-vec2(0.,.05))*2.2,sd+9.,w*1.2,0.);sky+=sm*.45*smoothstep(.35,.0,sun);
+    sky=mix(sky,vec3(.25,.12,.2),step(q.y,-.2+.05*sin(q.x*30.))*.8);col=mix(col,sky*1.15,win);}
+   col+=vec3(1.,.75,.4)*exp(-abs(max(abs(q.x)-aw,0.)+max(q.y-.6,0.))*40.)*.2;}}
+ else if(rd.y>0.){/* ceiling: big mandalas with an eye in every second one */
+  float u=p.z*.5,cz=floor(u);vec2 q=vec2(p.x*.5,fract(u)-.5);float sd=cz*2.3+11.;
+  col=tapestry(q*1.1+cz*.21,w*.55,fract(sd*.23)+T*.008)*.9;float mk=smoothstep(.5,.46,length(q*1.05));col=mix(col,mandala(q*1.05,sd,w*.55,mod(cz,2.)),mk);}
+ else{/* floor: a woven rug runner down the middle, dark boards either side */
+  vec2 q=vec2(p.x,p.z);float run=step(abs(q.x),.62);vec2 g=vec2(q.x*4.,q.y*4.);vec2 gi=floor(g);vec2 gf=fract(g)-.5;
+  float dia=abs(gf.x)+abs(gf.y);vec3 rug=mix(vec3(.45,.08,.06),vec3(.75,.32,.08),step(.32,dia));rug=mix(rug,vec3(.1,.25,.35),step(abs(dia-.42),.05));rug=mix(rug,vec3(.95,.75,.35),step(abs(abs(q.x)-.55),.025));
+  rug*=.75+.25*hh1(floor(q*60.));vec3 board=vec3(.12,.06,.03)*(.7+.3*hh1(vec2(floor(q.x*5.),floor(q.y*.7))));col=mix(board,rug,run);}
+ /* candles at the foot of each wall panel, flickering, lighting what is near */
+ vec3 li=vec3(.55,.46,.42);vec3 gl=vec3(0.);
+ for(int k=-1;k<=2;k++){float cz=floor(ro.z*.5)+float(k)+floor(max(0.,t*rd.z*.5));for(int sx=0;sx<2;sx++){vec3 cp=vec3(sx==0?-.86:.86,-.82,cz*2.+1.);float fl=.8+.2*sin(T*9.+cz*3.+float(sx)*1.7)*sin(T*5.3+cz);
+   vec3 L=cp-p;li+=vec3(1.,.62,.28)*fl*1.8/(1.+14.*dot(L,L));
+   vec3 oc=cp-ro;float tc=dot(oc,rd);if(tc>0.&&tc<t+.2){float dd=length(oc-rd*tc);gl+=vec3(1.,.7,.35)*fl*(exp(-dd*dd*900.)*.9+exp(-dd*55.)*.15)/(1.+tc*.15);}}}
+ col*=li*1.25;col+=gl*1.3;
+ /* warm haze and the bright far end */
+ float fog=1.-exp(-t*.045);col=mix(col,vec3(.62,.36,.22),fog*.8);col+=vec3(1.,.8,.55)*pow(max(rd.z,0.),90.)*1.2+vec3(1.,.6,.3)*pow(max(rd.z,0.),12.)*.25;
+ col*=1.-.35*dot(uv,uv);return col;}
 /* a tiny Flower of Life lattice, turning the other way: flowers inside the flower */
 vec3 flMicro(vec2 p,float px,float S,float hue){float sc=S/3.2;vec2 f=trot(-FR*3.-T*.02)*p/sc,hx=vec2(1.,1.7320508);vec2 g1=mod(f,hx)-hx*.5,g2=mod(f-hx*.5,hx)-hx*.5;
  float fol=min(abs(length(g1)-1.),abs(length(g2)-1.)),pf=px/sc;float ln=smoothstep(pf*1.6,0.,fol);float pulse=.6+.4*sin(T*1.3-length(p)*40.);
@@ -499,7 +558,7 @@ vec3 room(vec3 d,vec3 ph,float px){if(MT>4.5)return vec3(0.);if(MT>3.5)return tu
  col+=fe*mix(vec3(1.,.82,.5),pal(.2,ph),.5)*exp(-e/(.02*t))*.25;return col;}
 /* the sunflower: seeds at a divergence angle breathing around the golden angle; it folds, turns inside out, turns backwards, light waves through the seeds */
 vec3 sunflower(vec2 uv,float px,vec3 ph){if(length(uv)>.75)return vec3(0.);
- float io=smoothstep(.2,.8,.5-.5*cos(T*.05));vec2 u=rm(.9*sin(T*.023)+T*.03*sin(T*.011))*uv;u.y*=1.+.38*sin(T*.06);u.x*=1.-.18*sin(T*.043);
+ float io=0.;vec2 u=rm(.9*sin(T*.023)+T*.03*sin(T*.011))*uv;u.y*=1.+.38*sin(T*.06);u.x*=1.-.18*sin(T*.043);
  float rr=dot(u,u),inv=.075/max(rr,.0006);vec2 ui=u*inv;u=mix(u,ui,io);float pxs=px*mix(1.,inv,io);
  float c=.024,r=length(u);if(r>.52)return vec3(0.);float n0=r*r/(c*c),best=9.,bi=0.,ga=2.3999632+.012*sin(T*.07)+.006*sin(T*.031+1.);
  vec2 bv=vec2(0.);for(int k=-34;k<=34;k++){float n=floor(n0)+float(k);if(n<1.)continue;float a=n*ga+T*.05*sin(T*.017);vec2 p=c*sqrt(n)*vec2(cos(a),sin(a));float dd=length(u-p);if(dd<best){best=dd;bi=n;bv=u-p;}}
@@ -527,7 +586,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);uv=rm(ROLL)*uv;
  if(IO2>0.){float rr=max(dot(ud,ud),1e-4),inv=.09/rr;ud=mix(ud,ud*inv,IO2);js*=mix(1.,max(inv,1.),IO2);}
  float fo=FO+Z*9.;vec3 d=normalize(vec3(ud,fo));DV=d;d=ry(rx(d,PIT),YAW);float px=1.4/(min(R.x,R.y)*fo)*js;
  float sc=1.7/B;vec3 col=MT>.5?vec3(0.):wall(d,PAL,K,sc)*.6;col+=room(d,PAL,px)*(MT>.5?1.:1.+2.*(B-1.));
- if(MT>4.5){float bs=1.+.035*bb;vec2 u2=uv/bs;float p2=1./min(R.x,R.y)/bs;col=MT>5.5?flower(u2,p2):cyma(u2,p2);}
+ if(MT>4.5){float bs=1.+.035*bb;vec2 u2=uv/bs;float p2=1./min(R.x,R.y)/bs;col=MT>6.5?hall(u2,p2):MT>5.5?flower(u2,p2):cyma(u2,p2);}
  /* windows to the other rooms: a ring of light and a glimpse of that room's own fractal */
  float wv=(1.-smoothstep(.3,1.,LZ))*(1.-GS);
  for(int i=0;i<11;i++){if(float(i)>=NP||wv<=0.)break;float c=dot(d,PD[i]);float a=acos(clamp(c,-1.,1.));float rad=PR*(1.+.06*sin(T*1.14+float(i)));
@@ -582,8 +641,8 @@ const pend=e=>{PTS.delete(e.pointerId);if(PTS.size<2&&pinch){pinch=null;drag=nul
 cv.addEventListener("wheel",e=>{e.preventDefault();if(deep()){S.dive=false;S.dzTo=Math.max(0,Math.min(S.maxd-1,S.dzTo-e.deltaY*.004));}else S.foTo=Math.max(1.1,Math.min(60,S.foTo*Math.exp(-e.deltaY*.0015)));zl();},{passive:false});
 const DZL=[0,Math.log(10),Math.log(1e3),Math.log(1e6),Math.log(1e9),Math.log(1e12)];const deep=()=>S.mt!==2&&(S.mt!==1||FX);
 function fmtX(v){const m=Math.exp(v)*1.001;if(m>=1e15){const e=Math.floor(Math.log10(m));return "10"+String(e).split("").map(c=>"⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")+"×";}return m<1e3?Math.round(m)+"×":m<1e6?Math.round(m/1e3)+" thousand×":m<1e9?(m/1e6).toFixed(m<1e7?1:0).replace(".0","")+" million×":m<1e12?(m/1e9).toFixed(m<1e10?1:0).replace(".0","")+" billion×":(m/1e12).toFixed(1).replace(".0","")+" trillion×";}
-const ZL=[1.1,3.3,9.9,29.7];function zl(){if(S.mt===5){$("zoom").textContent=S.cy.view?"⏳ Sand plate":"💧 Water";return;}if(S.mt===6){$("zoom").textContent="Speed "+["½","1","2"][S.fsi]+"×";return;}if(S.mt===4){$("zoom").textContent="Speed "+["½","1","2"][S.tsi]+"×";return;}if(deep()){$("zoom").textContent=(S.dive?"∞ ":"Zoom ")+fmtX(S.dzTo);return;}const z=S.foTo/1.1;$("zoom").textContent="Zoom "+(z<10?z.toFixed(1).replace(".0",""):Math.round(z))+"×";}
-$("zoom").onclick=()=>{if(S.mt===5){S.cy.view=1-S.cy.view;S.cy.stir=1;S.cy.w=0;S.cy.prev=S.cy.i;cyStrip();zl();return;}if(S.mt===6){S.fsi=(S.fsi+1)%3;zl();return;}if(S.mt===4){S.tsi=(S.tsi+1)%3;zl();return;}if(deep()){if(S.dive){S.dive=false;S.dzTo=0;zl();return;}const i=DZL.findIndex(z=>z>S.dzTo+.05&&z<=S.maxd-1);if(i<0){S.dive=true;S.diveT=performance.now()-S.dz/S.maxd*60000;zl();return;}S.dzTo=DZL[i];zl();return;}if(S.dive){S.dive=false;S.foTo=ZL[0];zl();return;}const i=ZL.findIndex(z=>z>S.foTo+.05);if(i<0){S.dive=true;S.diveT=performance.now();$("zoom").textContent="Zoom ∞";return;}S.foTo=ZL[i];zl();};
+const ZL=[1.1,3.3,9.9,29.7];function zl(){if(S.mt===5){$("zoom").textContent=S.cy.view?"⏳ Sand plate":"💧 Water";return;}if(S.mt===6){$("zoom").textContent="Speed "+["½","1","2"][S.fsi]+"×";return;}if(S.mt===7){$("zoom").textContent="Speed "+["½","1","2"][S.hsi==null?1:S.hsi]+"×";return;}if(S.mt===4){$("zoom").textContent="Speed "+["½","1","2"][S.tsi]+"×";return;}if(deep()){$("zoom").textContent=(S.dive?"∞ ":"Zoom ")+fmtX(S.dzTo);return;}const z=S.foTo/1.1;$("zoom").textContent="Zoom "+(z<10?z.toFixed(1).replace(".0",""):Math.round(z))+"×";}
+$("zoom").onclick=()=>{if(S.mt===5){S.cy.view=1-S.cy.view;S.cy.stir=1;S.cy.w=0;S.cy.prev=S.cy.i;cyStrip();zl();return;}if(S.mt===6){S.fsi=(S.fsi+1)%3;zl();return;}if(S.mt===7){S.hsi=((S.hsi==null?1:S.hsi)+1)%3;zl();return;}if(S.mt===4){S.tsi=(S.tsi+1)%3;zl();return;}if(deep()){if(S.dive){S.dive=false;S.dzTo=0;zl();return;}const i=DZL.findIndex(z=>z>S.dzTo+.05&&z<=S.maxd-1);if(i<0){S.dive=true;S.diveT=performance.now()-S.dz/S.maxd*60000;zl();return;}S.dzTo=DZL[i];zl();return;}if(S.dive){S.dive=false;S.foTo=ZL[0];zl();return;}const i=ZL.findIndex(z=>z>S.foTo+.05);if(i<0){S.dive=true;S.diveT=performance.now();$("zoom").textContent="Zoom ∞";return;}S.foTo=ZL[i];zl();};
 let drag=null;cv.addEventListener("pointerdown",e=>{if(PTS.size>1)return;drag={x:e.clientX,y:e.clientY,yaw:S.yaw,pit:S.pit,t:performance.now(),moved:0};cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing";$("hint").style.opacity=0;});
 cv.addEventListener("pointermove",e=>{if(!drag||S.fly||pinch)return;const k=2.6/Math.min(innerWidth,innerHeight)/S.fo*1.1;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved=Math.max(drag.moved,Math.abs(dx)+Math.abs(dy));
   const ny=drag.yaw-dx*k,np=S.cur===MILKY?drag.pit-dy*k:Math.max(-1.3,Math.min(1.3,drag.pit-dy*k));if(S.cur===MILKY)S.free=true;S.vy=(ny-S.yaw)*0.5;S.vp=(np-S.pit)*0.5;S.yaw=ny;S.pit=np;});
@@ -646,8 +705,8 @@ let fq={n:0,t:performance.now()};function frame(){requestAnimationFrame(frame);c
   else if(!drag){if(!S.still&&!S.mt)S.yaw+=0.0009;S.yaw+=S.vy;S.pit+=S.vp;S.vy*=0.94;S.vp*=0.94;if(!S.free&&S.cur!==MILKY)S.pit=Math.max(-1.3,Math.min(1.3,S.pit));}
   if(deep()){const nowT=performance.now(),dtt=Math.min(.1,(nowT-(S.lastF||nowT))/1000);S.lastF=nowT;if(S.dive&&S.mt!==1){S.dzTo=Math.min(S.maxd-1,S.dzTo+dtt*.35);if(fq.n%10===0)zl();}else if(S.dive){const P=120,ph=((performance.now()-S.diveT)/1000%P)/P;S.dzTo=(S.maxd-1)*(.5-.5*Math.cos(ph*2*Math.PI));if(fq.n%10===0)zl();}S.dz+=(S.dzTo-S.dz)*.06;S.fo=S.foTo=1.1;}
   else if(S.dive&&!S.fly){const P=26,ph=((performance.now()-S.diveT)/1000%P)/P;S.fo=S.foTo=1.1*Math.pow(27,ph);const edge=ph>.95?(ph-.95)/.05:ph<.05?1-ph/.05:0;$("fade").style.transition="none";$("fade").style.background="#000";$("fade").style.opacity=edge*.9;S.dfade=1;}else if(S.dfade){S.dfade=0;$("fade").style.opacity=0;$("fade").style.transition="";$("fade").style.background="#fff";}
-  sesTick(t);myFrame(t);tunnelTick();nrDraw();{const n2=performance.now(),d2=Math.min(.1,(n2-(S.rlt||n2))/1000);S.rlt=n2;cyTick(d2);flTick(d2);rmTick();}S.melt+=(S.meltTo-S.melt)*0.04;if(fq.n%6===0)sndTick(t);
-  if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,hrVisT(t));gl.uniform1f(U.B,1+0.08*(2*(S.br?S.br.v:.5)-1));gl.uniform1f(U.HB,HR.on?t-HR.last:9);gl.uniform1f(U.HC,HR.coh);gl.uniform1f(U.GS,G.fl||0);gl.uniform1f(U.CRY,S.cur.cry||0);gl.uniform1f(U.GZ,G.gz||0);gl.uniform1f(U.AU,S.au||0);gl.uniform1f(U.ROLL,S.roll||0);gl.uniform1f(U.WARP,G.warp||0);{const L=livingM(t);gl.uniform1f(U.KN,L[0]);gl.uniform1f(U.KF,L[1]);gl.uniform1f(U.IO,L[2]);}{const L2=livingR(t);S.liv=L2;gl.uniform1f(U.LV,L2[0]);gl.uniform1f(U.FL,L2[1]);gl.uniform1f(U.IO2,L2[2]);}gl.uniform1f(U.BRA,G.on?1:.35);gl.uniform1f(U.SIL,MY.sil);{const dtc=Math.min(.1,Math.max(0,t-(S.cpt||t)));S.cpt=t;if(S.cur&&S.cur.mt===3){S.cpa=(S.cpa||0)+dtc*.035*(1+S.dz*.35+(G.warp||0)*25);}else S.cpa=0;const a=S.cpa||0,r=8.5-2.5*Math.sin(a*.8),y=1.6*Math.sin(a*1.3);S.cp=[r*Math.sin(a),y,-r*Math.cos(a)];gl.uniform3fv(U.CP,S.cp);}gl.uniform1f(U.M,S.melt);gl.uniform1f(U.Z,S.z);S.fo*=Math.pow(S.foTo/S.fo,.1);gl.uniform1f(U.FO,S.fo);
+  sesTick(t);myFrame(t);tunnelTick();nrDraw();{const n2=performance.now(),d2=Math.min(.1,(n2-(S.rlt||n2))/1000);S.rlt=n2;cyTick(d2);flTick(d2);if(S.mt===7)S.hz=(S.hz||0)+d2*.32*FSPD[S.hsi==null?1:S.hsi]*(S.still?.2:1);rmTick();}S.melt+=(S.meltTo-S.melt)*0.04;if(fq.n%6===0)sndTick(t);
+  if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,hrVisT(t));gl.uniform1f(U.B,1+0.08*(2*(S.br?S.br.v:.5)-1));gl.uniform1f(U.HB,HR.on?t-HR.last:9);gl.uniform1f(U.HC,HR.coh);gl.uniform1f(U.GS,G.fl||0);gl.uniform1f(U.CRY,S.cur.cry||0);gl.uniform1f(U.GZ,G.gz||0);gl.uniform1f(U.AU,S.au||0);gl.uniform1f(U.ROLL,S.roll||0);gl.uniform1f(U.WARP,G.warp||0);{const L=livingM(t);gl.uniform1f(U.KN,L[0]);gl.uniform1f(U.KF,0);gl.uniform1f(U.IO,0);}{const L2=livingR(t);S.liv=L2;gl.uniform1f(U.LV,L2[0]);gl.uniform1f(U.FL,0);gl.uniform1f(U.IO2,0);}gl.uniform1f(U.BRA,G.on?1:.35);gl.uniform1f(U.SIL,MY.sil);{const dtc=Math.min(.1,Math.max(0,t-(S.cpt||t)));S.cpt=t;if(S.cur&&S.cur.mt===3){S.cpa=(S.cpa||0)+dtc*.035*(1+S.dz*.35+(G.warp||0)*25);}else S.cpa=0;const a=S.cpa||0,r=8.5-2.5*Math.sin(a*.8),y=1.6*Math.sin(a*1.3);S.cp=[r*Math.sin(a),y,-r*Math.cos(a)];gl.uniform3fv(U.CP,S.cp);}gl.uniform1f(U.M,S.melt);gl.uniform1f(U.Z,S.z);S.fo*=Math.pow(S.foTo/S.fo,.1);gl.uniform1f(U.FO,S.fo);
     gl.uniform1f(U.K,S.cur.k);gl.uniform1f(U.NF,S.nf);gl.uniform1f(U.MT,S.mt||0);gl.uniform1f(U.TP,S.tp||0);roomUni();gl.uniform1f(U.HCB,HR.bloom!=null?t-HR.bloom:9);gl.uniform1f(U.HV,HR.on?HR.hv:0);gl.uniform1f(U.TW,S.tw||0);gl.uniform1f(U.TR,S.tr||0);gl.uniform1f(U.TPA,S.tpa==null?99:S.tpa);gl.uniform1f(U.TPB,S.tpb==null?99:S.tpb);{const q=tmUni();gl.uniform4fv(U.TM,q.tm);gl.uniform4fv(U.TF,q.tf);}gl.uniform2fv(U.MC,S.mc||[0,0]);gl.uniform1f(U.DZ,S.dz);gl.uniform1f(U.LZ,S.mt===2?0:S.dz/Math.log(3));if(S.dz<.02||!S.anc)S.anc=ry(rx([0,0,1],S.pit),S.yaw);gl.uniform3fv(U.AD,S.anc);gl.uniform1f(U.MAXD,FX?(S.maxd||11):11);gl.uniform1f(U.RL,RLEN);gl.uniform1f(U.MI,Math.min(1950,500+S.dz*55));gl.uniform1i(U.RT,0);gl.uniform1f(U.MS,S.cur.ms);gl.uniform3fv(U.FN,S.fn);gl.uniform3fv(U.PAL,S.cur.pal);gl.uniform1f(U.YAW,S.yaw);gl.uniform1f(U.PIT,S.pit);gl.uniform1f(U.NP,S.dirs.length);gl.uniform1f(U.PR,S.pr);
     const pd=new Float32Array(33),pc=new Float32Array(33);S.dirs.forEach((w,i)=>{pd.set(w,i*3);pc.set(S.cols[i],i*3);});gl.uniform3fv(U.PD,pd);gl.uniform3fv(U.PC,pc);gl.drawArrays(gl.TRIANGLES,0,3);if(REC.on)recDraw();}
   S.labels.forEach((el,i)=>{const p=proj(S.dirs[i]);if(!p||S.z>0.02||S.dz>.5||G.gs>.3||livBusy()){el.style.opacity=0;return;}const off=Math.min(innerWidth,innerHeight)*S.pr*1.1*S.fo/p[2];el.style.opacity=1;el.style.transform="translate("+(p[0]-0)+"px,"+(p[1]+off)+"px) translate(-50%,0)";});}
@@ -746,7 +805,7 @@ function gAt(t){let e=(t-G.t0)/G.total,acc=0;for(const [n,a,b,f] of (deepJ()?DPH
 function livingR(t){if(!LIV.on||S.mt===1||S.mt===2||S.mt>=4)return [0,0,0];if(MY.on)return [.35,0,0];if(S.mt===3)return [.6,0,0];const hub=S.room===-1&&!G.on;
  const k1=((t+7)%40)/40,io=hub?0:.9*ss(0,.08,k1)*(1-ss(.23,.31,k1));
  const k2=((t+20)%47)/47,fl=hub?0:(k2<.13?2*Math.PI*ss(0,.13,k2):0);return [hub?.35:1,fl,io];}
-const livBusy=()=>S.liv&&(S.liv[2]>.12||Math.abs(Math.sin(S.liv[1]))>.15||Math.cos(S.liv[1])<0);
+const livBusy=()=>false;
 function livingM(t){if(!S.mt)return [1,0,0];const P=26,c=Math.floor(t/P),k=(t%P)/P;const KN=[6,5,8,3][c%4];
  const kf=ss(.0,.16,k)*(1-ss(.55,.72,k));const io=.85*ss(.74,.84,k)*(1-ss(.9,1,k))*(c%2?1:0);return [KN,kf,io];}
 /* the golden journey: scenes timed by the session, nothing to touch */
@@ -837,6 +896,7 @@ function cyTick(dt){const C=S.cy;if(S.mt!==5){if(C.osc)cyStop();return;}
  C.w=Math.min(1,C.w+dt/2.4);C.stir=Math.max(0,C.stir-dt*.45);C.amp+=((C.w>.3?1:.25)-C.amp)*Math.min(1,dt*1.2);}
 /* 🌸 FLOWER OF LIFE room: bloom ring by ring, lush petals, alternate rings turn a precise 60°, a finer flower drifts over, then it folds back to the seed */
 const FLOWER={n:"Flower of Life",tag:"BLOOM",sh:"sphere",ms:0,mt:6,c:"#ffe0a8",pal:[.95,.75,.5],k:.7,h:"BLOOM",say:"One seed becomes seven, then nineteen, then thirty-seven. Breathe with it as each ring opens.",st:[]};
+const HALL={n:"Mandala Hall",tag:"VISION",sh:"sphere",ms:0,mt:7,c:"#ffcf8a",pal:[.05,.2,.45],k:.7,h:"VISION",say:"Drift down the hall. Let the walls breathe with you, and let your eyes soften.",st:[]};
 const FSPD=[.5,1,2];S.fsi=1;S.fl={t:0,fb:0,fk:1,fa:0,fl2:0,fr:0,last:-1,ang:-1};
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 /* every cycle of the flower is a new expression; every visit gets its own seed, so a journey never plays out the same way twice */
@@ -866,6 +926,7 @@ function flSound(t,F){if(RMon())return;const ring=Math.floor(F.fb),cyc=Math.floo
  if(F.played&&t>60)F.played=null;}
 function roomUni(){pvUni();if(S.mt===5){const C=S.cy,a=CYT[C.prev],b=CYT[C.i];gl.uniform4f(U.CY0,cyK(a[0]),a[2],a[3],a[4]);gl.uniform4f(U.CY1,cyK(b[0]),b[2],b[3],b[4]);
   gl.uniform1f(U.CYW,ease(C.w));gl.uniform1f(U.CYS,C.stir*.8);gl.uniform1f(U.CYA,C.amp*(.88+.12*Math.sin(performance.now()/1000*2.2))*(1+.35*(C.kick||0)));C.kick=Math.max(0,(C.kick||0)*.95);gl.uniform1f(U.CYV,C.view);gl.uniform1f(U.CYC,.52+.62*Math.log2(b[0]/110)/Math.log2(852/110));}
+ if(S.mt===7)gl.uniform1f(U.FB,S.hz||0);
  if(S.mt===6){const F=S.fl;gl.uniform1f(U.FB,F.fb);gl.uniform1f(U.FR,F.fr);gl.uniform1f(U.FK,F.fk);gl.uniform1f(U.FL2,F.fl2);gl.uniform1f(U.FA,F.fa);gl.uniform1f(U.FO2,F.t*.004+.05+(F.hue||0));{const ex=F.ex||{n:12,len:1,curl:1,dir:1,off:0,ov:0};gl.uniform4f(U.FX,ex.n,F.lenS||ex.len,ex.curl,ex.dir);gl.uniform4f(U.FY,ex.ov,F.ovs||0,0,ex.off);}}}
 ROOMS.push(MILKY,CRYSTAL);if(S.room===-1)setRoom(-1);
 const ss=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
@@ -915,6 +976,7 @@ addEventListener("pointerdown",()=>{if(G.on)immerse(true);},true);
 
 document.querySelectorAll("[data-gl]").forEach(b=>b.onclick=()=>gStart(+b.dataset.gl));
 $("cyGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(CYMA);S.yaw=0;S.pit=0;S.vy=S.vp=0;S.cy.w=0;S.cy.stir=1;S.cy.amp=0;S.cy.next=performance.now()+30000;zl();cyStrip();};
+$("hlGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(HALL);S.yaw=0;S.pit=0;S.vy=S.vp=0;zl();};
 $("flGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(FLOWER);S.yaw=0;S.pit=0;S.vy=S.vp=0;S.fl.t=0;S.fl.played=null;S.fl.seed=1+Math.floor(Math.random()*1e6);S.fl.ord=null;S.fl.ex=null;S.fl.ec=-1;S.fl.hue=null;S.fl.pp=null;S.fl.lenS=0;zl();};
 $("tunGo").onclick=()=>{$("sheet").hidden=true;if(G.on)gStop();setRoom(TUNNEL);S.yaw=0;S.pit=0;S.vy=S.vp=0;zl();};
 document.querySelectorAll("[data-dj]").forEach(b=>b.onclick=()=>gStart(+b.dataset.dj,"deep"));
@@ -1207,11 +1269,11 @@ function flVoice(x,y,lv,at,dur,h){PV.fl.push({x,y,t:pvAt(at),lv:Math.min(1,lv),d
 function flNote(m,lv,at,dur){const h=pcHue(m)+.05;if(m>=84){const a=Math.random()*6.2832;flVoice(.3*Math.cos(a),.3*Math.sin(a),Math.min(1,lv*1.2),at,dur,h);return;}
  const k=m<66?1:m<78?2:3,R=FLC[k],c=R[((Math.round(m)*7)%R.length+R.length)%R.length];flVoice(c.x,c.y,Math.min(1,lv*1.1),at,dur,h);}
 function pvUni(){const now=performance.now();
- if(S.mt===5){PV.cy=PV.cy.filter(v=>(now-v.t)/1000<v.dur*2);let best=0,h=0,sum=0;PV.cy.forEach(v=>{const e=pvEnv(v,now);sum+=e;if(e>best){best=e;h=v.h;}});const c=hueRGB(h),g=Math.min(1,sum)*.9;gl.uniform4f(U.CYN,c[0],c[1],c[2],g);}
+ if(S.mt===5||S.mt===7){PV.cy=PV.cy.filter(v=>(now-v.t)/1000<v.dur*2);let best=0,h=0,sum=0;PV.cy.forEach(v=>{const e=pvEnv(v,now);sum+=e;if(e>best){best=e;h=v.h;}});const c=hueRGB(h),g=Math.min(1,sum)*.9;gl.uniform4f(U.CYN,c[0],c[1],c[2],g);}
  if(S.mt===6){PV.fl=PV.fl.filter(v=>(now-v.t)/1000<v.dur*2);const live=PV.fl.map(v=>[v,pvEnv(v,now)]).filter(q=>q[1]>.01).sort((a,b)=>b[1]-a[1]).slice(0,8),A=new Float32Array(32);
   live.forEach((q,i)=>{A[i*4]=q[0].x;A[i*4+1]=q[0].y;A[i*4+2]=q[1];A[i*4+3]=q[0].h;});if(U.FV)gl.uniform4fv(U.FV,A);}}
 /* a note: a full ring that swells out and fades with the note; `at` is the audio time it sounds */
-function nRing(m,lv,at,o){if(!G.on&&!RMon())return;o=o||{};if(!G.on&&S.mt===5){cyNote(m,lv,at,o.dur);return;}const c=SND.ctx,dl=c?Math.max(0,(at-c.currentTime)*1000):0;NR.r.push({t:performance.now()+dl,m:m,lv:Math.min(1,lv),h:o.h!=null?o.h:pcHue(m),dur:o.dur||2.4,wide:o.wide||0,rad:o.rad||0});if(NR.r.length>40)NR.r.shift();}
+function nRing(m,lv,at,o){if(!G.on&&!RMon())return;o=o||{};if(!G.on&&(S.mt===5||S.mt===7)){cyNote(m,lv,at,o.dur);return;}const c=SND.ctx,dl=c?Math.max(0,(at-c.currentTime)*1000):0;NR.r.push({t:performance.now()+dl,m:m,lv:Math.min(1,lv),h:o.h!=null?o.h:pcHue(m),dur:o.dur||2.4,wide:o.wide||0,rad:o.rad||0});if(NR.r.length>40)NR.r.shift();}
 function nWash(m,lv,at){if(!G.on&&!RMon())return;const c=SND.ctx,dl=c?Math.max(0,(at-c.currentTime)*1000):0;NR.w.push({t:performance.now()+dl,h:pcHue(m),lv:lv});if(NR.w.length>4)NR.w.shift();}
 function nrDraw(){if(!G.on&&!RMon()){if(NR.cv&&NR.r.length+NR.w.length){NR.r=[];NR.w=[];NR.x.clearRect(0,0,NR.cv.width,NR.cv.height);}return;}
  const cv=nrCanvas(),x=NR.x,dpr=Math.min(2,devicePixelRatio||1),W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
@@ -1318,7 +1380,7 @@ function jShep(at,dirn,lv){const c=SND.ctx;if(!DREAM.shep){DREAM.shep=[];for(let
   if(Math.abs(Math.log2(v.f||f)-Math.log2(f))>.5)v.o.frequency.setValueAtTime(f,at);else v.o.frequency.linearRampToValueAtTime(f,at+DT()*3);v.f=f;v.g.gain.setTargetAtTime(w,at,2);});}
 function jStep(n,at){if(deepJ())dScore(n,at);else gScore(n,at);}
 /* ---------- ROOM MUSIC: Cymatics ("Resonance") and Flower of Life ("Bloom") each have their own piece, and the picture plays it ---------- */
-const RMon=()=>(S.mt===5||S.mt===6)&&SND.on&&!G.on;
+const RMon=()=>(S.mt===5||S.mt===6||S.mt===7)&&SND.on&&!G.on;
 const RM={mt:0,next:0,n:0,t0:0,pad:[],sec:null};
 function rPad(notes,at,len,amp,lp){const c=SND.ctx;RM.pad.forEach(v=>v.g.gain.setTargetAtTime(0,at,2.5));const old=RM.pad;setTimeout(()=>old.forEach(v=>v.os.forEach(o=>{try{o.stop();}catch(e){}})),(at-c.currentTime+16)*1000);RM.pad=[];
  notes.forEach((m,j)=>{const f=mhz(m),g=c.createGain(),fl=c.createBiquadFilter();fl.type="lowpass";fl.frequency.value=lp||900;g.gain.setValueAtTime(0,at);g.gain.setTargetAtTime(amp/notes.length,at,2.4);const os=[];
@@ -1374,11 +1436,21 @@ function flPetals(){const F=S.fl,c=SND.ctx;if(!F||!c)return;const t=F.t%72,cyc=M
  /* then the 12 front lotus petals open one after another around the ring, each with its own soft bell, and glows as it sings */
  const LN=ex.n||12;for(let q=0;q<LN;q++){const key=cyc*1000+400+q;if(F.pp[key])continue;if(F.fb<3.55+.28*q/LN+.12)continue;F.pp[key]=1;const m=K.ch[(ex.down?LN-1-q:q)%K.ch.length]+24,at=c.currentTime+.02,a=q*6.2831853/LN+F.fr*.5;
   vFM(m,at,2.5,.024,{r:3.5,i:.9,dk:1.3,lp:7000,ring:0,pos:[a,.25,2.2,0]});flVoice(.3*Math.cos(a),.3*Math.sin(a),.9,at,2.6,pcHue(m)+.05);}}
+const HLK=[{b:50,ch:[62,66,69,73]},{b:47,ch:[59,62,66,69]},{b:43,ch:[59,62,66,71]},{b:45,ch:[61,64,69,71]}];
+const HLPEN=[62,64,66,69,71,74,76,78,81];
+function hlMusic(n,at,d){const bar=Math.floor(n/8),ci=Math.floor(bar/4)%4,K=HLK[ci],b=n%8,cyc=Math.floor(n/128);
+ if(n%32===0)rPad([K.b,K.b+7,K.ch[0],K.ch[2],K.ch[3]],at,17,.11,900);
+ if(b===0)vSub(K.b-12+12,at,3.5,.05,{});
+ if(n%32===16)vFM(K.ch[3]+12,at,6,.05,{r:2.756,i:1,dk:3.2,lp:5000,vis:6,pos:[n*PHI_A,.2,2.2,0]});
+ /* handpan-like melody: a phrase per bar, resting every fourth bar; it shifts each cycle so it never repeats exactly */
+ if(bar%4!==3){const ph=[[0,2,4],[0,3,5,6],[1,4],[0,2,3,5]][(bar+cyc)%4];if(ph.indexOf(b)>=0){const step=(bar*3+b*2+cyc)%5,m=K.ch[step%4]+(step>3?12:0);vFM(m,at,2.2,.045,{r:1,i:.6,dk:1.4,lp:4200,vis:5,pos:[b*.8-2.8,.1,2,0]});}}
+ if(n%64===40)vHarm(mhz(HLPEN[(cyc+bar)%HLPEN.length]+12),at,6,.016,n*PHI_A);
+ if(b===0||b===2&&bar%2)vDrum(at,.06,true);}
 function rmTick(){const on=RMon(),c=SND.ctx;if(!on){if(RM.mt){RM.mt=0;rStop();if(!G.on)SND.car=164.81;}return;}
  if(RM.mt!==S.mt){rStop();RM.mt=S.mt;RM.n=0;RM.next=c.currentTime+.1;}
- const d=S.mt===6?60/66/2:.5;if(S.mt===5){const f=CYT[S.cy.i][0];SND.car=f>300?f/4:f>150?f/2:f;}else{const K=flK(S.fl,Math.floor((S.fl.t||0)/72));SND.car=mhz(K.b+12);}
+ const d=S.mt===6?60/66/2:S.mt===7?60/62/2:.5;if(S.mt===7){SND.car=mhz(HLK[Math.floor(RM.n/32)%4].b+12);}else if(S.mt===5){const f=CYT[S.cy.i][0];SND.car=f>300?f/4:f>150?f/2:f;}else{const K=flK(S.fl,Math.floor((S.fl.t||0)/72));SND.car=mhz(K.b+12);}
  if(S.mt===6)flPetals();
- while(RM.next<c.currentTime+.25){if(S.mt===5)cyMusic(RM.n,RM.next,d);else flMusic(RM.n,RM.next,d);RM.n++;RM.next+=d;}}
+ while(RM.next<c.currentTime+.25){if(S.mt===5)cyMusic(RM.n,RM.next,d);else if(S.mt===7)hlMusic(RM.n,RM.next,d);else flMusic(RM.n,RM.next,d);RM.n++;RM.next+=d;}}
 
 function dListen(){const c=SND.ctx,L=c.listener,y=S.yaw,p=S.pit,f=[Math.sin(y)*Math.cos(p),-Math.sin(p),Math.cos(y)*Math.cos(p)];
  try{if(L.forwardX){const t=c.currentTime;L.forwardX.setTargetAtTime(f[0],t,.05);L.forwardY.setTargetAtTime(f[1],t,.05);L.forwardZ.setTargetAtTime(f[2],t,.05);L.upX.value=0;L.upY.value=1;L.upZ.value=0;}else if(L.setOrientation)L.setOrientation(f[0],f[1],f[2],0,1,0);}catch(e){}}
