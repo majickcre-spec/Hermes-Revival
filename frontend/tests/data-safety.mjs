@@ -2983,8 +2983,20 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Gen
     await pg.locator(".kk-song + .kk-found .kk-vr").nth(1).click(); await pg.waitForTimeout(400);
     const z = await pg.evaluate(() => KK.songs.find((x) => /Zombie/.test(x.title))); assert(z.yt === "VVVVVVVVVV2" && z.mel, "the chosen video should go onto that song");
     assert((await pg.evaluate(() => KK.songs.length)) === 2, "no extra song should be made");
+    // a karaoke MIDI file (.kar) bought from a MIDI store: words ride on the melody notes, "/" starts a new line, @T is the title
+    const vlq = (n) => { const o = [n & 127]; while ((n >>= 7)) o.unshift((n & 127) | 128); return o; };
+    const ev = []; const meta = (dt, ty, txt) => { const b2 = [...Buffer.from(txt)]; ev.push(...vlq(dt), 0xff, ty, ...vlq(b2.length), ...b2); };
+    meta(0, 1, "@KMIDI KARAOKE FILE"); meta(0, 1, "@TTest Song"); meta(0, 1, "@TTest Band");
+    const words = ["/Hel", "lo ", "world ", "to", "day ", "/Sing ", "a", "long"], pit = [60, 62, 64, 65, 67, 69, 67, 65];
+    words.forEach((w, i) => { meta(i === 0 ? 0 : 0, 1, w); ev.push(0, 0x90, pit[i], 90, ...vlq(400), 0x80, pit[i], 0); });
+    ev.push(0, 0xff, 0x2f, 0); const trk = Buffer.from(ev);
+    const kar = Buffer.concat([Buffer.from("MThd"), Buffer.from([0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0]), Buffer.from("MTrk"), Buffer.from([trk.length >> 24 & 255, trk.length >> 16 & 255, trk.length >> 8 & 255, trk.length & 255]), trk]);
+    const [fk] = await Promise.all([pg.waitForEvent("filechooser"), pg.locator("#kkMelAll").click()]); await fk.setFiles([{ name: "test-song.kar", mimeType: "application/octet-stream", buffer: kar }]);
+    await pg.waitForFunction(() => /melod/.test((document.getElementById("kkMsg") || {}).textContent || "") && KK.songs.some((x) => /Test Song/.test(x.title)), null, { timeout: 5000 });
+    const ks = await pg.evaluate(() => { const x = KK.songs.find((q) => /Test Song/.test(q.title)); return { t: x.title, sy: x.mel.notes.map((n) => n.sy || ""), lines: x.mel.lines.map((l) => l.length) }; });
+    assert(/Test Song — Test Band/.test(ks.t) && ks.sy.join("|") === "Hel|lo |world |to|day |Sing |a|long" && JSON.stringify(ks.lines) === "[5,3]", "a .kar file should load its title, words on each note and its lines: " + JSON.stringify(ks));
     await pg.reload(); await pg.waitForTimeout(900);
-    const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem("majick-karaoke")).songs.filter((x) => x.mel && x.mel.notes.length).length); assert(kept === 2, "melodies should survive a reload: " + kept);
+    const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem("majick-karaoke")).songs.filter((x) => x.mel && x.mel.notes.length).length); assert(kept === 3, "melodies should survive a reload: " + kept);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
