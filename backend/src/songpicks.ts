@@ -24,11 +24,12 @@ export async function songPicks(acc: string, b: PickReq): Promise<{ songs: Pick[
   const era = clip(b.era, 30).replace(/[^\w &\/'-]/g, '').trim() || 'any era';
   const mood = clip(b.mood, 40).replace(/[^\w &\/'-]/g, '').trim();
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 40).map((x) => clip(x, 80));
+  const n = Math.max(1, Math.min(6, Math.round(+((b as any).count) || 6)));
   const prompt = [
-    `You're the host of a fun family karaoke night. Pick 6 real, well-known songs that are great to sing at karaoke.`,
+    `You're the host of a fun family karaoke night. Pick ${n} real, well-known songs that are great to sing at karaoke.`,
     `- Genre: ${genre}. Era: ${era}.${mood ? ` Mood: ${mood}.` : ''}`,
     `- Every song must really exist and be popular enough that Sing King or KaraFun likely has a karaoke version on YouTube.`,
-    `- Mix it up: a couple of big crowd-pleasers everyone knows, one or two deeper cuts, and one fun surprise wild card.`,
+    n <= 3 ? `- Make it one big crowd-pleaser, one less obvious pick, and one fun surprise.` : `- Mix it up: a couple of big crowd-pleasers everyone knows, one or two deeper cuts, and one fun surprise wild card.`,
     `- Keep it family-friendly (no explicit songs).`,
     avoid.length ? `- Don't pick any of these (already shown): ${avoid.join('; ')}` : '',
     `- For each, a short, playful reason (max 8 words), e.g. "huge chorus, everyone joins in".`,
@@ -53,4 +54,25 @@ export async function songPicks(acc: string, b: PickReq): Promise<{ songs: Pick[
     .filter((s) => s.title && s.artist && !seen.has((s.title + s.artist).toLowerCase()) && seen.add((s.title + s.artist).toLowerCase())).slice(0, 8);
   if (!songs.length) throw { status: 502, msg: 'The AI answered but no songs came out — try again.' };
   return { songs };
+}
+
+/* Karaoke video search inside the app: only videos that are allowed to play in other apps, karaoke channels first. Needs YOUTUBE_API_KEY. */
+export function ytOn(): boolean { return !!process.env.YOUTUBE_API_KEY; }
+const ytUsed = new Map<string, number[]>();
+export async function ytSearch(acc: string, q0: string): Promise<{ videos: { id: string; title: string; channel: string; thumb: string }[] }> {
+  if (!ytOn()) throw { status: 503, msg: 'In-app search needs a YouTube key on the server.' };
+  const now = Date.now(), list = (ytUsed.get(acc) || []).filter((t) => now - t < 3600e3);
+  if (list.length >= 60) { ytUsed.set(acc, list); throw { status: 429, msg: 'Lots of searches this hour — try again soon.' }; }
+  list.push(now); ytUsed.set(acc, list);
+  const q = clip(q0, 120).trim(); if (!q) throw { status: 400, msg: 'Type a song.' };
+  const u = new URL('https://www.googleapis.com/youtube/v3/search');
+  Object.entries({ part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '8', safeSearch: 'moderate', q: /karaoke/i.test(q) ? q : q + ' karaoke', key: String(process.env.YOUTUBE_API_KEY) }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+  if (!r || !r.ok) { console.error('yt-search', r ? r.status : 0); throw { status: 502, msg: 'YouTube search didn’t answer — try again.' }; }
+  const j: any = await r.json().catch(() => ({}));
+  const pref = /sing king|karafun|stingray|sing2piano|zoom karaoke|karaoke version/i;
+  const vids = (j.items || []).map((it: any) => ({ id: String(it?.id?.videoId || ''), title: clip(it?.snippet?.title, 120).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'), channel: clip(it?.snippet?.channelTitle, 60), thumb: String(it?.snippet?.thumbnails?.medium?.url || it?.snippet?.thumbnails?.default?.url || '') }))
+    .filter((v: any) => /^[\w-]{11}$/.test(v.id));
+  vids.sort((a: any, b: any) => (pref.test(b.channel) ? 1 : 0) - (pref.test(a.channel) ? 1 : 0));
+  return { videos: vids.slice(0, 5) };
 }

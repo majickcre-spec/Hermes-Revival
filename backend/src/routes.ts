@@ -8,7 +8,7 @@ import { versionsFind } from './takes.js';
 import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount, changeCode } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
-import { songPicks, songAiOn } from './songpicks.js';
+import { songPicks, songAiOn, ytSearch, ytOn } from './songpicks.js';
 import { putSession, putEeg, listSessions, getSession, getEeg, claudeKey, accountForKey, mdIndex, mdReport, csvTimeline, csvRR, putHeartlog, setResearch, deleteMine, adminSummary, adminCsv, adminFull } from './sessions.js';
 
 function requireAuth(req: Request, res: Response): string | null {
@@ -188,6 +188,14 @@ export function registerRoutes(app: Express) {
     const acc = id || ('ip:' + ip);
     try { res.json(await lyricLines(acc, req.body || {}, !id)); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Couldn\u2019t get ideas right now.' }); }
+  });
+  // Karaoke: find karaoke videos that can play inside the app
+  app.get('/api/yt-search', async (req: Request, res: Response) => {
+    if (req.query.check) return res.json({ on: ytOn() });
+    const h = req.headers.authorization || '', id = verifyToken(h.startsWith('Bearer ') ? h.slice(7) : null);
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    try { res.json(await ytSearch(id || ('ip:' + ip), String(req.query.q || ''))); }
+    catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Search failed.' }); }
   });
   // Karaoke: AI song picks for a genre + era (titles and artists only)
   app.get('/api/song-picks', (req: Request, res: Response) => { res.json({ on: songAiOn() }); });

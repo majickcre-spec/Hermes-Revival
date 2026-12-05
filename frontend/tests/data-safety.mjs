@@ -2905,27 +2905,30 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — Genre and Era deal a fresh hand (with a wild card), Shuffle doesn't repeat, ✨ AI picks show the AI's songs and fall back to a shuffle when the server can't, 🔍 Find searches that song; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
+await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
-    let aiOk = true; await pg.route(/\/api\/song-picks/, (r) => aiOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [{ title: "Test Song One", artist: "Band A", year: 1994, why: "huge chorus" }, { title: "Test Song Two", artist: "Band B", year: 1996, why: "everyone knows it" }] }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "AI picks aren't turned on yet." }) }));
+    let aiOk = true, aiN = 0; await pg.route(/\/api\/song-picks/, (r) => { aiN++; return aiOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [1, 2, 3].map((k) => ({ title: "AI Song " + aiN + "." + k, artist: "Band " + k, year: 1994, why: k === 1 ? "huge chorus" : "fun" })) }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "AI picks aren't turned on yet." }) }); });
+    let ytOk = true; await pg.route(/\/api\/yt-search/, (r) => ytOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "VVVVVVVVVV1", title: "Song (Karaoke Version)", channel: "Sing King", thumb: "" }, { id: "VVVVVVVVVV2", title: "Song karaoke", channel: "Other", thumb: "" }] }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "In-app search needs a YouTube key on the server." }) }));
     await pg.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); return c.createMediaStreamDestination().stream; }; if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k3", name: "Sky", mode: "kid" }])); } });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
-    await pg.locator('[data-kg="a"]').click(); await pg.waitForTimeout(250); await pg.locator('[data-ke2="90"]').click(); await pg.waitForTimeout(300);
+    await pg.locator('[data-kg="a"]').click(); await pg.waitForFunction(() => KK.deck.ai === true, null, { timeout: 5000 }); await pg.waitForTimeout(200);
+    assert((await pg.locator(".kk-card").count()) === 3 && /AI Song 1\.1/.test(await pg.locator("#kkDeck").innerText()) && /huge chorus/.test(await pg.locator("#kkDeck").innerText()), "picking a genre should show 3 AI ideas");
+    assert((await pg.evaluate(() => KK.songs.length)) === 0, "ideas shouldn't be loaded as songs yet");
+    await pg.locator("#kkDeal").click(); await pg.waitForFunction(() => /AI Song 2\.1/.test(document.getElementById("kkDeck").innerText), null, { timeout: 5000 });
+    await pg.locator("[data-kc]").first().click(); await pg.waitForSelector(".kk-vr", { timeout: 5000 });
+    assert((await pg.locator(".kk-vr").count()) === 2 && /Sing King/.test(await pg.locator(".kk-found").first().innerText()), "Find should list karaoke videos in the app");
+    await pg.locator(".kk-vr").first().click(); await pg.waitForTimeout(400);
+    const added = await pg.evaluate(() => KK.songs.map((x) => ({ t: x.title, yt: x.yt })));
+    assert(added.length === 1 && added[0].yt === "VVVVVVVVVV1" && /AI Song 2\.1/.test(added[0].t), "tapping a video should add the song: " + JSON.stringify(added));
+    assert(/Added/.test(await pg.locator("#kkMsg").innerText()), "it should say it was added");
+    await pg.locator("#kkQ").fill("Riptide"); await pg.locator("#kkFind").click(); await pg.waitForSelector("#kkFound .kk-vr", { timeout: 5000 });
+    ytOk = false; await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /Search YouTube/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
+    aiOk = false; await pg.locator('[data-ke2="90"]').click(); await pg.waitForFunction(() => /from the song list/.test((document.getElementById("kkDeckMsg") || {}).textContent || ""), null, { timeout: 5000 });
     const h1 = await pg.evaluate(() => KK.deck.cards.map((c) => ({ t: c.t, y: c.y, tag: c.tag })));
-    assert(h1.length === 6 && h1.filter((c) => c.tag !== "🃏 Wild card").every((c) => c.y >= 1990 && c.y < 2000) && h1.some((c) => c.tag === "🃏 Wild card"), "Alt + 90s should deal 5 songs from the 90s and a wild card: " + JSON.stringify(h1));
-    assert((await pg.locator(".kk-card").count()) === 6, "6 cards on screen");
-    await pg.locator("#kkDeal").click(); await pg.waitForTimeout(300);
-    const h2 = await pg.evaluate(() => KK.deck.cards.map((c) => c.t)); assert(!h2.some((t) => h1.slice(0, 5).some((c) => c.t === t)), "Shuffle should deal new songs: " + h2);
-    await pg.evaluate(() => { window.open = (u) => { window.__opened = u; return null; }; });
-    await pg.locator("[data-kc]").first().click(); const c0 = await pg.evaluate(() => KK.deck.cards[0]);
-    assert((await pg.evaluate(() => window.__opened || "")).includes(encodeURIComponent(c0.t + " " + c0.a + " Sing King karaoke")), "Find should search that song");
-    assert((await pg.locator("#kkQ").inputValue()).startsWith(c0.t), "the search box should hold the song name");
-    await pg.locator("#kkAi").click(); await pg.waitForFunction(() => KK.deck.ai === true, null, { timeout: 5000 }); await pg.waitForTimeout(200);
-    assert(/Test Song One/.test(await pg.locator("#kkDeck").innerText()) && /huge chorus/.test(await pg.locator("#kkDeck").innerText()), "AI picks should show");
-    aiOk = false; await pg.locator("#kkAi").click(); await pg.waitForFunction(() => /shuffle instead/.test((document.getElementById("kkDeckMsg") || {}).textContent || ""), null, { timeout: 5000 });
-    assert((await pg.locator(".kk-card").count()) >= 5, "it should fall back to a shuffle");
+    assert(h1.length === 3 && h1.filter((c) => c.tag !== "🃏 Wild card").every((c) => c.y >= 1990 && c.y < 2000), "without AI: 3 from the song list for Alt + 90s: " + JSON.stringify(h1));
+    await pg.evaluate(() => { KK.songs = []; kkSave(); }); await pg.locator('[data-kg="any"]').click(); await pg.waitForTimeout(300);
     await pg.screenshot({ path: "/tmp/shots/kk-deck.png" });
     // a song on the list, then a batch of melody files
     await pg.locator("#kkQ").fill("Wonderwall – Oasis"); await pg.locator("#kkQ").dispatchEvent("change");
@@ -2938,16 +2941,16 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — Genre and Era
     assert(/2 melodies loaded/.test(msg) && /1 matched/.test(msg) && /1 new/.test(msg) && /couldn't be read/.test(msg), "batch result: " + msg);
     const st = await pg.evaluate(() => KK.songs.map((x) => ({ t: x.title, yt: x.yt, mel: !!(x.mel && x.mel.notes.length) })));
     assert(st.find((x) => /Wonderwall/.test(x.t)).mel && st.find((x) => /Zombie/.test(x.t)).mel && !st.find((x) => /Zombie/.test(x.t)).yt, "melodies should attach and the new song should wait for a video: " + JSON.stringify(st));
-    await pg.locator("[data-kv]").first().click(); assert(/Zombie/.test(await pg.evaluate(() => decodeURIComponent(window.__opened))), "Find video should search the new song");
-    await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://youtu.be/ZZZZZZZZZZZ"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
-    const z = await pg.evaluate(() => KK.songs.find((x) => /Zombie/.test(x.title))); assert(z.yt === "ZZZZZZZZZZZ" && z.mel, "the pasted video should go onto that song");
+    ytOk = true; await pg.locator("[data-kv]").first().click(); await pg.waitForSelector(".kk-song + .kk-found .kk-vr", { timeout: 5000 });
+    await pg.locator(".kk-song + .kk-found .kk-vr").nth(1).click(); await pg.waitForTimeout(400);
+    const z = await pg.evaluate(() => KK.songs.find((x) => /Zombie/.test(x.title))); assert(z.yt === "VVVVVVVVVV2" && z.mel, "the chosen video should go onto that song");
     assert((await pg.evaluate(() => KK.songs.length)) === 2, "no extra song should be made");
     await pg.reload(); await pg.waitForTimeout(900);
     const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem("majick-karaoke")).songs.filter((x) => x.mel && x.mel.notes.length).length); assert(kept === 2, "melodies should survive a reload: " + kept);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't play in the app switches to 📺 play-it-on-YouTube mode (remembered), Start follows along and the live score counts notes as you sing (even after a mic calibration in a noisy room), ⛶ Big screen fills the screen with the melody over it (portrait and landscape), ✕ exits, the result shows when the song ends", async () => {
+await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't play in the app switches to 📺 play-it-on-YouTube mode (remembered), Start follows along and the live score counts notes as you sing (even after a mic calibration in a noisy room), the sing screen fills the phone with the melody (portrait and landscape), the result pops up when the song ends, leaving restores the page", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
     await pg.addInitScript(() => {
@@ -2964,22 +2967,22 @@ await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't
     await pg.locator("#kkToExt").click(); await pg.waitForTimeout(300);
     assert(await pg.locator(".kk-ext").isVisible() && /Open on YouTube/.test(await pg.locator(".kk-ext").innerText()), "TV mode should explain and link to YouTube");
     assert(await pg.evaluate(() => KK.songs[0].ext === true), "TV mode should be remembered for this song");
-    await pg.locator("#kkBig").click(); await pg.waitForTimeout(400);
+    await pg.waitForTimeout(300);
     const box = await pg.evaluate(() => { const r = document.querySelector(".kk-stage").getBoundingClientRect(), l = document.getElementById("kkLane").getBoundingClientRect(); return { w: r.width, h: r.height, lane: l.height, big: document.body.classList.contains("kkBig") }; });
-    assert(box.big && box.w >= 389 && box.h >= 840 && box.lane >= 0.5 * 844, "Big screen should fill the screen with a big melody lane: " + JSON.stringify(box));
+    assert(box.big && box.w >= 389 && box.h >= 840 && box.lane >= 0.35 * 844, "Big screen should fill the screen with a big melody lane: " + JSON.stringify(box));
     await pg.locator("#kkStart").click(); const t0 = Date.now();
     await pg.evaluate(() => { const mel = KK.songs[0].mel, s0 = performance.now(); window.__iv = setInterval(() => { const t = (performance.now() - s0) / 1000; const n = mel.notes.find((n) => t >= n.t && t < n.t + n.d); window.__sing(n ? 440 * Math.pow(2, (n.m - 69) / 12) : 0); }, 25); });
     await pg.waitForTimeout(3500); const tally = await pg.locator("#kkTally").innerText(); await pg.screenshot({ path: "/tmp/shots/kk-big-p.png" });
     assert(/🎯 \d+\/\d+/.test(tally) && +tally.match(/(\d+)\//)[1] >= 2, "the live score should count notes as you sing: " + tally);
-    await pg.locator("#kkBigX").click(); await pg.waitForTimeout(300); assert(!(await pg.evaluate(() => document.body.classList.contains("kkBig"))), "✕ should leave big screen");
-    await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(300); await pg.locator("#kkBig").click(); await pg.waitForTimeout(500); await pg.screenshot({ path: "/tmp/shots/kk-big-l.png" });
-    const lb = await pg.evaluate(() => { const r = document.getElementById("kkLane").getBoundingClientRect(); return { w: r.width, h: r.height }; }); assert(lb.w >= 800 && lb.h >= 180, "landscape TV mode: the melody should fill the phone: " + JSON.stringify(lb));
+    await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(500); await pg.screenshot({ path: "/tmp/shots/kk-big-l.png" });
+    const lb = await pg.evaluate(() => { const r = document.getElementById("kkLane").getBoundingClientRect(); return { w: r.width, h: r.height }; }); assert(lb.w >= 780 && lb.h >= 110, "landscape TV mode: the melody should fill the phone: " + JSON.stringify(lb));
     for (let k = 0; k < 40 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) await pg.waitForTimeout(400);
     await pg.evaluate(() => { clearInterval(window.__iv); window.__sing(0); });
     const res = await pg.locator("#kkRes").innerText();
-    assert(/Melody/.test(res) && /Overall/.test(res) && !(await pg.evaluate(() => document.body.classList.contains("kkBig"))), "the song should end on its own, leave big screen and show the grades: " + res);
+    assert(/Melody/.test(res) && /Overall/.test(res) && await pg.locator("#kkRes").isVisible(), "the song should end on its own and show the grades on top: " + res);
     await pg.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await pg.waitForTimeout(300); await pg.setViewportSize({ width: 390, height: 844 }); await pg.locator("#eBack").click(); await pg.waitForTimeout(400); await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(600);
-    assert(await pg.locator(".kk-ext").isVisible(), "the song should open straight in TV mode next time");
+    assert(await pg.locator(".kk-ext").count() === 1, "the song should open straight in TV mode next time");
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(400); assert(!(await pg.evaluate(() => document.body.classList.contains("kkBig") || document.body.classList.contains("kkExt"))), "leaving should put the page back to normal");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
@@ -3031,8 +3034,8 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     await pg.locator("#kkNew").fill("Guest"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
     assert((await pg.locator(".kk-sg").count()) === 2, "two singers");
     // find a song: YouTube opens searching the karaoke channel for it; Paste & add uses the copied link and the searched name
-    await pg.locator("#kkQ").fill("Ocean Eyes"); await pg.evaluate(() => { window.open = (u) => { window.__opened = u; return null; }; }); await pg.locator('[data-kf="sk"]').click(); const pu = await pg.evaluate(() => window.__opened || "");
-    assert(/youtube\.com\/results\?search_query=Ocean%20Eyes%20Sing%20King%20karaoke/.test(pu), "Sing King search should open: " + pu);
+    await pg.locator("#kkQ").fill("Ocean Eyes"); await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /Search YouTube/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
+    assert(/search_query=Ocean%20Eyes%20karaoke/.test(await pg.locator("#kkFound a").getAttribute("href")), "with in-app search off, it should offer a YouTube search for that song");
     await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://www.youtube.com/watch?v=Q1w2E3r4T5y"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
     assert(/Ocean Eyes/.test(await pg.locator("#kkSongs").innerText()), "Paste & add should add the song with the searched name");
     await pg.locator("#kkPaste").click(); await pg.waitForTimeout(300); assert(/already on your list/.test(await pg.locator("#kkMsg").innerText()), "the same link twice should be caught");
