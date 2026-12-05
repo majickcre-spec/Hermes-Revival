@@ -2906,7 +2906,7 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, songs that YouTube blocks inside apps are removed (Undo keeps them, flagged, with a swap for one that plays), no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
+await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both say plainly when search is off, songs that YouTube blocks inside apps are removed (Undo keeps them, flagged, with a swap for one that plays), no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
     let aiOk = true, aiN = 0; await pg.route(/\/api\/song-picks/, (r) => { aiN++; return aiOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [1, 2, 3].map((k) => ({ title: "AI Song " + aiN + "." + k, artist: "Band " + k, year: 1994, why: k === 1 ? "huge chorus" : "fun" })) }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "AI picks aren't turned on yet." }) }); });
@@ -2920,13 +2920,13 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Gen
     assert((await pg.evaluate(() => KK.songs.length)) === 0, "ideas shouldn't be loaded as songs yet");
     await pg.locator("#kkDeal").click(); await pg.waitForFunction(() => /AI Song 2\.1/.test(document.getElementById("kkDeck").innerText), null, { timeout: 5000 });
     await pg.locator("[data-kc]").first().click(); await pg.waitForSelector(".kk-vr", { timeout: 5000 });
-    assert((await pg.locator(".kk-vr").count()) === 2 && /Sing King/.test(await pg.locator(".kk-found").first().innerText()), "Find should list karaoke videos in the app");
-    await pg.locator(".kk-vr").first().click(); await pg.waitForTimeout(400);
+    assert((await pg.locator(".kk-card + .kk-found .kk-vr").count()) === 2 && /Sing King/.test(await pg.locator(".kk-card + .kk-found").first().innerText()), "Find should list karaoke videos in the app");
+    await pg.locator(".kk-card + .kk-found .kk-vr").first().click(); await pg.waitForTimeout(400);
     const added = await pg.evaluate(() => KK.songs.map((x) => ({ t: x.title, yt: x.yt })));
     assert(added.length === 1 && added[0].yt === "VVVVVVVVVV1" && /AI Song 2\.1/.test(added[0].t), "tapping a video should add the song: " + JSON.stringify(added));
     assert(/Added/.test(await pg.locator("#kkMsg").innerText()), "it should say it was added");
     await pg.locator("#kkQ").fill("Riptide"); await pg.locator("#kkFind").click(); await pg.waitForSelector("#kkFound .kk-vr", { timeout: 5000 });
-    ytOk = false; await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /Search YouTube/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
+    ytOk = false; await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /switched on yet/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
     aiOk = false; await pg.locator('[data-ke2="90"]').click(); await pg.waitForFunction(() => /from the song list/.test((document.getElementById("kkDeckMsg") || {}).textContent || ""), null, { timeout: 5000 });
     const h1 = await pg.evaluate(() => KK.deck.cards.map((c) => ({ t: c.t, y: c.y, tag: c.tag })));
     assert(h1.length === 3 && h1.filter((c) => c.tag !== "🃏 Wild card").every((c) => c.y >= 1990 && c.y < 2000), "without AI: 3 from the song list for Alt + 90s: " + JSON.stringify(h1));
@@ -3021,15 +3021,16 @@ await S.test("🎧 REAL TAPS: genre reference songs play inside the app, 🎤 Si
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("🛟 REAL TAPS: Karaoke never strands you — if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
+await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await pg.route(/\/api\/song-picks/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [{ title: "Livin' on a Prayer", artist: "Bon Jovi", year: 1986, why: "Epic key change, everyone screams along" }, { title: "Valerie", artist: "Amy Winehouse (Mark Ronson version)", year: 2007, why: "Groovy" }, { title: "I'm Just Ken", artist: "Ryan Gosling", year: 2023, why: "Dramatic power ballad energy" }] }) }));
     await pg.addInitScript(() => { if (window !== window.top) return; window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; document.getElementById(el).replaceWith(f); this.getPlayerState = () => -1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events.onReady({}), 30); } };
       navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
-      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kf", name: "Sky", mode: "kid" }, { id: "kg", name: "Rae", mode: "kid" }])); } });
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kf", name: "Sky", mode: "kid" }, { id: "kg", name: "Rae", mode: "kid" }])); localStorage.setItem("majick-karaoke", JSON.stringify({ songs: [{ id: "z1", title: "Old blocked", yt: "BBBBBBBBBB1", chk: "blocked", offset: 0, start: 0, end: 0 }, { id: "z2", title: "Old removed", yt: "BBBBBBBBBB2", chk: "gone", offset: 0, start: 0, end: 0 }], singers: [], results: [] })); } });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+    await pg.waitForFunction(() => /Removed 2 songs that won.t play/.test(document.getElementById("kkMsg").innerText), null, { timeout: 4000 }); assert(!/Old blocked|Old removed/.test(await pg.locator("#kkSongs").innerText()), "songs already known to not play should be cleared on open");
     await pg.locator('[data-kg="r"]').click(); await pg.waitForFunction(() => document.querySelectorAll(".kk-card").length === 3, null, { timeout: 5000 });
     const off = await pg.evaluate(() => [...document.querySelectorAll(".kk-card, .kk-card .btn, .kk-song, .kk-song .btn, #kkFind, #kkPaste")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).map((e) => e.className + ":" + e.textContent.slice(0, 20)));
     assert(!off.length, "nothing should run off the right edge: " + JSON.stringify(off));
@@ -3092,8 +3093,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     await pg.locator("#kkNew").fill("Guest"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
     assert((await pg.locator(".kk-sg").count()) === 2, "two singers");
     // find a song: YouTube opens searching the karaoke channel for it; Paste & add uses the copied link and the searched name
-    await pg.locator("#kkQ").fill("Ocean Eyes"); await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /Search YouTube/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
-    assert(/search_query=Ocean%20Eyes%20karaoke/.test(await pg.locator("#kkFound a").getAttribute("href")), "with in-app search off, it should offer a YouTube search for that song");
+    await pg.locator("#kkQ").fill("Ocean Eyes"); await pg.locator("#kkFind").click(); await pg.waitForFunction(() => /switched on yet|didn.t answer/.test(document.getElementById("kkFound").innerText), null, { timeout: 5000 });
     await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://www.youtube.com/watch?v=Q1w2E3r4T5y"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
     assert(/Ocean Eyes/.test(await pg.locator("#kkSongs").innerText()), "Paste & add should add the song with the searched name");
     await pg.locator("#kkPaste").click(); await pg.waitForTimeout(300); assert(/already on your list/.test(await pg.locator("#kkMsg").innerText()), "the same link twice should be caught");
