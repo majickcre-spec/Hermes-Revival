@@ -2817,6 +2817,34 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 860); } };
+      const dev = { name: "Strap (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+      /* iPhone: the page is frozen in the background; on return the queued packets arrive all at once, then normal beats resume */
+      window.__away = () => { clearInterval(iv); Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); };
+      window.__back = () => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); T += 9; for (let i = 0; i < 5; i++) pkt(); iv = setInterval(pkt, 860); };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click(); await pg.waitForTimeout(12000);
+    const hrvTile = () => pg.evaluate(() => { const t = [...document.querySelectorAll("#sensLive .stile")].find((x) => /HRV/.test(x.textContent)); return t ? t.querySelector(".sv").textContent : null; });
+    const before = await hrvTile(); assert(/\d+ ms/.test(before), "HRV should read before leaving: " + before);
+    await pg.evaluate(() => __away()); await pg.waitForTimeout(15000); await pg.evaluate(() => __back());
+    const seen = []; for (let i = 0; i < 40; i++) { await pg.waitForTimeout(500); seen.push(await hrvTile()); if (process.env.SHOTS && i === 2) await pg.screenshot({ path: "/tmp/hr-resync.png" }); }
+    if (process.env.SHOTS) { await pg.screenshot({ path: "/tmp/hr-back.png" }); await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(1200); await pg.screenshot({ path: "/tmp/hr-land.png" }); }
+    const nums = seen.map((v) => (/^(\d+) ms/.exec(v || "") || [])[1]).map((v) => (v ? +v : null)), first = nums.findIndex((v) => v != null);
+    assert(seen.some((v) => /re-syncing/.test(v || "")), "coming back should say it is re-syncing: " + seen.join(" | "));
+    assert(first > 0, "old numbers should not show as live right after coming back: " + seen.join(" | "));
+    assert(first >= 0 && nums.slice(first).every((v) => v != null), "once readings return they should not vanish again: " + seen.join(" | "));
+    assert(nums.slice(first).every((v) => v > 8 && v < 150), "readings after coming back should be believable: " + seen.join(" | "));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: Sing in a style is honest — staying silent while the phone speaker plays the music is never scored (no fake % in tune), singing no louder than that speaker music is still heard, ⏺ Record saves the run, singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
