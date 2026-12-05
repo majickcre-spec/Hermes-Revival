@@ -2947,18 +2947,19 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — Genre and Era
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't play in the app switches to 📺 play-it-on-YouTube mode (remembered), Start follows along and the live score counts notes as you sing, ⛶ Big screen fills the screen with the melody over it (portrait and landscape), ✕ exits, the result shows when the song ends", async () => {
+await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't play in the app switches to 📺 play-it-on-YouTube mode (remembered), Start follows along and the live score counts notes as you sing (even after a mic calibration in a noisy room), ⛶ Big screen fills the screen with the melody over it (portrait and landscape), ✕ exits, the result shows when the song ends", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
     await pg.addInitScript(() => {
       Element.prototype.requestFullscreen = function () { return Promise.reject(new Error("not on iPhone")); };   /* like an iPhone: no element full screen */
       navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "sawtooth"; g.gain.value = 0; o.connect(g); g.connect(d); o.start();
-        window.__sing = (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); g.gain.setTargetAtTime(0.06, c.currentTime, 0.01); } else g.gain.setTargetAtTime(0, c.currentTime, 0.01); }; return d.stream; };
+        window.__sing = (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); g.gain.setTargetAtTime(0.03, c.currentTime, 0.01); } else g.gain.setTargetAtTime(0, c.currentTime, 0.01); }; return d.stream; };
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k4", name: "Sky", mode: "kid" }])); } });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
     let us = "#TITLE:Test Tune\n#ARTIST:Band\n#VIDEO:v=TTTTTTTTTTT\n#BPM:200\n#GAP:500\n"; for (let i = 0; i < 9; i++) us += ": " + (i * 10) + " 8 " + [0, 2, 4, 5, 7, 5, 4, 2, 0][i] + " la\n" + (i % 3 === 2 ? "- " + (i * 10 + 9) + "\n" : ""); us += "E\n";
     const [fc] = await Promise.all([pg.waitForEvent("filechooser"), pg.locator("#kkMelAll").click()]); await fc.setFiles([{ name: "t.txt", mimeType: "text/plain", buffer: Buffer.from(us) }]); await pg.waitForTimeout(500);
+    await pg.evaluate(() => { MIC.floor = 0.05; });   /* the mic was once calibrated in a noisy room */
     await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1500);
     await pg.locator("#kkToExt").click(); await pg.waitForTimeout(300);
     assert(await pg.locator(".kk-ext").isVisible() && /Open on YouTube/.test(await pg.locator(".kk-ext").innerText()), "TV mode should explain and link to YouTube");
