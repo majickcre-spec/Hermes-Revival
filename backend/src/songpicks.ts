@@ -76,3 +76,16 @@ export async function ytSearch(acc: string, q0: string): Promise<{ videos: { id:
   vids.sort((a: any, b: any) => (pref.test(b.channel) ? 1 : 0) - (pref.test(a.channel) ? 1 : 0));
   return { videos: vids.slice(0, 5) };
 }
+
+const ytChk = new Map<string, { st: string; at: number }>();
+export async function ytCheck(ids0: string): Promise<Record<string, string>> {
+  const ids = String(ids0 || '').split(',').map((x) => x.trim()).filter((x) => /^[\w-]{11}$/.test(x)).slice(0, 40);
+  const out: Record<string, string> = {};
+  await Promise.all(ids.map(async (id) => {
+    const c = ytChk.get(id); if (c && Date.now() - c.at < 6 * 3600e3) { out[id] = c.st; return; }
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const st = !r ? 'unknown' : r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'blocked' : r.status === 404 || r.status === 400 ? 'gone' : 'unknown';
+    if (st !== 'unknown') ytChk.set(id, { st, at: Date.now() }); out[id] = st;
+  }));
+  return out;
+}

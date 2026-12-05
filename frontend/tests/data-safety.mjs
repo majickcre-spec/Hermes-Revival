@@ -2817,7 +2817,7 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("REAL TAPS: Sing in a style is honest — staying silent while the phone speaker plays the music is never scored (no fake % in tune), singing no louder than that speaker music is still heard, singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
+await S.test("REAL TAPS: Sing in a style is honest — staying silent while the phone speaker plays the music is never scored (no fake % in tune), singing no louder than that speaker music is still heard, ⏺ Record saves the run, singing 4 notes sharp is not an A or a good hold, the mic hearing the guide through speakers mutes it and says so, singing right with speaker delay still scores well, Reggae scores the laid-back feel", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
@@ -2848,8 +2848,9 @@ await S.test("REAL TAPS: Sing in a style is honest — staying silent while the 
     const silent = await run("country", "silent"); assert(!/in tune/.test(silent) && /hear/.test(silent), "silence with the speaker playing should not be scored: " + silent);
     assert(!(await pg.evaluate(() => window.__spkErr)), "speaker simulation failed");
     await pg.evaluate(() => { window.__quiet = 0.03; }); await once();
+    await pg.locator("#gnRec").click();
     const quiet = await run("country", "silent"); await pg.evaluate(() => { window.__quiet = 0; });
-    const qn = +(quiet.match(/(\d+)% of notes in tune/) || [])[1]; assert(!/couldn.t hear|barely heard/.test(quiet) && qn >= 60, "singing no louder than the speaker music should still be heard and scored: " + quiet);
+    const qn = +(quiet.match(/(\d+)% of notes in tune/) || [])[1]; await pg.waitForSelector("#gnTake audio", { timeout: 6000 }); assert((await pg.evaluate(() => document.querySelector("#gnTake audio").src.startsWith("blob:"))), "⏺ Record should give back the performance to play and share"); await pg.locator("#gnRec").click(); assert(!/couldn.t hear|barely heard/.test(quiet) && qn >= 60, "singing no louder than the speaker music should still be heard and scored: " + quiet);
     await open("Singer-Songwriter"); await once();
     const sharp = await run("ss", "sharp"); assert(!/^(A|B)\n/.test(sharp) && /held ([0-9]|[1-3][0-9])%/.test(sharp), "4 notes sharp should not score A/B or a good hold: " + sharp);
     await pg.evaluate(() => { window.rLat = () => 0.25; });
@@ -2905,10 +2906,11 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
+await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, songs that YouTube blocks inside apps are flagged and can be swapped for one that plays, no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
     let aiOk = true, aiN = 0; await pg.route(/\/api\/song-picks/, (r) => { aiN++; return aiOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [1, 2, 3].map((k) => ({ title: "AI Song " + aiN + "." + k, artist: "Band " + k, year: 1994, why: k === 1 ? "huge chorus" : "fun" })) }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "AI picks aren't turned on yet." }) }); });
+    await pg.route(/\/api\/yt-check/, (r) => { const ids = new URL(r.request().url()).searchParams.get("ids").split(","); const o = {}; ids.forEach((x) => { o[x] = x === "WWWWWWWWWWW" ? "blocked" : "ok"; }); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(o) }); });
     let ytOk = true; await pg.route(/\/api\/yt-search/, (r) => ytOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "VVVVVVVVVV1", title: "Song (Karaoke Version)", channel: "Sing King", thumb: "" }, { id: "VVVVVVVVVV2", title: "Song karaoke", channel: "Other", thumb: "" }] }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "In-app search needs a YouTube key on the server." }) }));
     await pg.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); return c.createMediaStreamDestination().stream; }; if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k3", name: "Sky", mode: "kid" }])); } });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
@@ -2933,6 +2935,11 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Gen
     // a song on the list, then a batch of melody files
     await pg.locator("#kkQ").fill("Wonderwall – Oasis"); await pg.locator("#kkQ").dispatchEvent("change");
     await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://www.youtube.com/watch?v=WWWWWWWWWWW"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
+    await pg.waitForFunction(() => /Won.t play in the app/.test(document.getElementById("kkSongs").innerText), null, { timeout: 5000 });
+    ytOk = true; const wRow = pg.locator(".kk-song", { hasText: "Wonderwall" }); await wRow.locator("[data-kv]").click(); await pg.waitForSelector(".kk-song + .kk-found .kk-vr", { timeout: 5000 });
+    await pg.locator(".kk-song + .kk-found .kk-vr").first().click(); await pg.waitForTimeout(500);
+    const ww = await pg.evaluate(() => KK.songs.find((x) => /Wonderwall/.test(x.title))); assert(ww.yt === "VVVVVVVVVV1" && ww.chk !== "blocked", "a blocked song should be swapped for a version that plays: " + JSON.stringify(ww));
+    await pg.waitForTimeout(600); assert(!/Won.t play/.test(await pg.locator("#kkSongs").innerText()), "the warning should clear once it plays");
     const us = (t, a) => Buffer.from("#TITLE:" + t + "\n#ARTIST:" + a + "\n#BPM:200\n#GAP:1000\n: 0 4 5 La\n: 4 4 7 la\n- 10\n: 12 4 5 la\nE\n");
     const [fc] = await Promise.all([pg.waitForEvent("filechooser"), pg.locator("#kkMelAll").click()]);
     await fc.setFiles([{ name: "wonderwall.txt", mimeType: "text/plain", buffer: us("Wonderwall", "Oasis") }, { name: "zombie.txt", mimeType: "text/plain", buffer: us("Zombie", "The Cranberries") }, { name: "junk.txt", mimeType: "text/plain", buffer: Buffer.from("not a melody") }]);

@@ -8,7 +8,7 @@ import { versionsFind } from './takes.js';
 import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount, changeCode } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
-import { songPicks, songAiOn, ytSearch, ytOn } from './songpicks.js';
+import { songPicks, songAiOn, ytSearch, ytOn, ytCheck } from './songpicks.js';
 import { putSession, putEeg, listSessions, getSession, getEeg, claudeKey, accountForKey, mdIndex, mdReport, csvTimeline, csvRR, putHeartlog, setResearch, deleteMine, adminSummary, adminCsv, adminFull } from './sessions.js';
 
 function requireAuth(req: Request, res: Response): string | null {
@@ -189,6 +189,8 @@ export function registerRoutes(app: Express) {
     try { res.json(await lyricLines(acc, req.body || {}, !id)); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Couldn\u2019t get ideas right now.' }); }
   });
+  // Karaoke: which saved videos are allowed to play inside the app
+  app.get('/api/yt-check', async (req: Request, res: Response) => { try { res.json(await ytCheck(String(req.query.ids || ''))); } catch { res.json({}); } });
   // Karaoke: find karaoke videos that can play inside the app
   app.get('/api/yt-search', async (req: Request, res: Response) => {
     if (req.query.check) return res.json({ on: ytOn() });
