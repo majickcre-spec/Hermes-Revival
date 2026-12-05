@@ -1903,7 +1903,7 @@ export async function run() {
       const until = async (f, ms = 6000) => { for (let t = 0; t < ms && !f(); t += 100) await w(100); };
       const tap = async (id) => { await until(() => document.getElementById(id)); document.getElementById(id).click(); };
       await until(() => document.querySelector('.door[data-d="voice"]'));
-      out.door = !!document.querySelector('.door[data-d="voice"]') && !!document.getElementById("voiceGrid") && document.getElementById("voiceGrid").children.length === VOX_CARDS.length;
+      out.door = !!document.querySelector('.door[data-d="voice"]') && !!document.getElementById("voiceGrid") && document.getElementById("voiceGrid").children.length === 2;
       out.keptVoice = toneVoice === "piano"; out.realVoices = VOICES.filter((v) => v.kind === "sf").length;
       window.toneAnalyser = window.toneAnalyser || { fftSize: 2048, getFloatTimeDomainData() {} };
       const sim = { m: 45.1, rms: 0.05 }; window.voxPitch = () => sim.m; window.voxRms = () => sim.rms;
@@ -1923,7 +1923,7 @@ export async function run() {
       save(mk("voice", "belt-" + dayKey()), 99); renderVoxBelt(); await until(() => document.getElementById("vbtBody")); out.beltCapped = /enough belting/.test(document.getElementById("vbtBody").textContent);
       openEar("tone"); await w(300); out.earRoute = /Vocal Training/.test((document.querySelector(".ttitle") || {}).textContent || "");
       return out; });
-    assert(r.door && r.hub === 23 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
+    assert(r.door && r.hub === 14 && r.keptVoice && r.realVoices === 2, "section/hub/voice " + JSON.stringify(r));
     assert(r.range === "45-67 Baritone" && r.shift === -12 && r.warmStart === 47, "range fit " + JSON.stringify(r));
     assert(r.weekly === 1, "weekly check not saved " + JSON.stringify(r));
     assert(r.flowGood >= 90 && r.flowOff <= 20 && r.beltCapped, "flow/belt " + JSON.stringify(r));
@@ -2684,13 +2684,13 @@ export async function run() {
     for (let k = 0; k < 40 && !(await pg.evaluate(() => { unlockAudio(); return GR.ready; })); k++) await pg.waitForTimeout(200);
     await pg.evaluate(() => { window.__gr = 0; const o = window.grPlay; window.grPlay = function () { window.__gr++; return o.apply(this, arguments); }; });
     await pg.locator('#doors .door[data-d="voice"]').click(); await pg.waitForTimeout(500);
-    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Scale Runs$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).first().click(); await pg.waitForTimeout(500); await pg.locator("#tGrid .card").filter({ has: pg.locator("h3", { hasText: /^Scale Runs$/ }) }).first().click(); await pg.waitForTimeout(900);
     await pg.locator("#wmGo").click(); const sr = await listen(1200);
     assert((await pg.evaluate(() => window.__gr)) > 0, "Scale Runs didn't use the grand piano");
     assert(sr.peak < 0.98 && sr.rms > 0.08, "Scale Runs level off (peak " + sr.peak.toFixed(2) + ", rms " + sr.rms.toFixed(3) + ")");
     for (let k = 0; k < 4 && !(await pg.locator("#home").isVisible()); k++) { await pg.locator("#view .play-top .back").first().click().catch(() => {}); await pg.waitForTimeout(400); }
     if (!(await pg.locator("#voiceGrid").isVisible())) { await pg.locator('#doors .door[data-d="voice"]').click(); await pg.waitForTimeout(400); }
-    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Sing a Phrase$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).first().click(); await pg.waitForTimeout(500); await pg.locator("#tGrid .card").filter({ has: pg.locator("h3", { hasText: /^Sing a Phrase$/ }) }).first().click(); await pg.waitForTimeout(900);
     await pg.locator("#view .card, #view button").filter({ hasText: /^Level 1/ }).first().click(); await pg.waitForTimeout(800);
     await pg.locator("#view button").filter({ hasText: /^Sing it/ }).first().click(); await pg.waitForTimeout(1000);
     await pg.locator("#sing").click(); await pg.waitForTimeout(4000); await pg.locator("#sing").click().catch(() => {}); await pg.waitForTimeout(2500);
@@ -2719,7 +2719,7 @@ export async function run() {
     });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600);
     await pg.locator('#doors .door[data-d="voice"]').click(); await pg.waitForTimeout(500);
-    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Daily Warm-Up$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).first().click(); await pg.waitForTimeout(500); await pg.locator("#tGrid .card").filter({ has: pg.locator("h3", { hasText: /^Daily Warm-Up$/ }) }).first().click(); await pg.waitForTimeout(900);
     await pg.locator("#view button").filter({ hasText: /Skip/ }).first().click(); await pg.waitForTimeout(600);
     await pg.locator("#vhGo").click(); await pg.waitForTimeout(1500); await pg.evaluate(() => window.__hiss(true)); await pg.waitForTimeout(1500);
     const meter = parseFloat(await pg.evaluate(() => document.getElementById("vhM").style.width)); assert(meter >= 50, "soft hiss barely moves the meter: " + meter + "%");
@@ -3230,7 +3230,7 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600);
     await pg.locator('#doors .door[data-d="voice"]').click(); await pg.waitForTimeout(500);
-    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Daily Warm-Up$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.locator("#voiceGrid .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).first().click(); await pg.waitForTimeout(500); await pg.locator("#tGrid .card").filter({ has: pg.locator("h3", { hasText: /^Daily Warm-Up$/ }) }).first().click(); await pg.waitForTimeout(900);
     await pg.locator("#vbGo").click(); await pg.waitForTimeout(1200); assert(/Breathing/.test(await pg.locator("#vbGo").innerText()), "Breath Start doesn't show it's running");
     await pg.locator("#vdSkip").click(); await pg.waitForTimeout(600);
     await pg.evaluate(() => stopMic());   /* the mic got cut (lock, call, app switch) */

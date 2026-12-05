@@ -658,7 +658,7 @@ body.gated #sensFab,body.gated #brainFab{display:none!important}/* connect a sen
 
     <div class="doorsec" data-door="voice">
     <div class="label">Vocal Training</div>
-    <div class="site-note">Find your range, warm up, sing in tune, add vibrato and power, and rap in time. Uses your mic. 🎧 Headphones help: phones turn the speaker down while the mic is on.</div>
+    <div class="site-note">Sing karaoke with friends, or train your voice. Uses your mic. 🎧 Headphones help.</div>
     <div class="grid" id="voiceGrid"></div>
     </div>
 
@@ -1355,7 +1355,9 @@ function renderHome(){
     EAR_CARDS.forEach(c=>{const b=document.createElement("button");b.className="card";
       b.innerHTML=`<span class="ic">${c.ic}</span><h3>${esc(c.title)}</h3><span class="blurb">${esc(c.blurb)}</span>${c.soon?'<span class="done-pill" style="color:var(--muted);border-color:var(--line);background:transparent">soon</span>':""}`;
       if(!c.soon)b.onclick=()=>openEar(c.mode);else b.style.opacity=".7";et.appendChild(b);});}
-  const vg=$("#voiceGrid");if(vg){vg.innerHTML="";VOX_CARDS.forEach(c=>vg.appendChild(voxCard(c)));}
+  const vg=$("#voiceGrid");if(vg){vg.innerHTML="";vg.classList.add("vxDoor");
+    const kc=VOX_CARDS.find(c=>c.id==="karaoke");vg.appendChild(voxCard({id:"karaoke",ic:"🎤",title:"Karaoke",blurb:"Sing popular songs, get scored, see who wins tonight.",go:kc.go}));
+    const tb=document.createElement("button");tb.className="card";tb.innerHTML='<span class="ic">🎙️</span><h3>Vocal Training</h3><span class="blurb">Range, warm-ups, pitch, vibrato, belting, rap and 9 singing styles.</span>';tb.onclick=()=>toneMenu();vg.appendChild(tb);}
   const rg=$("#rhythmGrid");if(rg){rg.innerHTML="";
     RHYTHM_CARDS.forEach(c=>{const b=document.createElement("button");b.className="card";
       b.innerHTML=`<span class="ic">${c.ic}</span><h3>${esc(c.title)}</h3><span class="blurb">${esc(c.blurb)}</span>`;
@@ -2350,9 +2352,15 @@ function toneMenu(){
     b.textContent=v.name;b.onclick=()=>{toneVoice=v.id;save("mjk-tonevoice",v.id);toneMenu();playSing(67,1.6);};vc.appendChild(b);});
   $("#tVoiceTry").onclick=()=>{unlockAudio();playSing(67,1.8);};
   const g=$("#tGrid");let grp=null,gr=null;
-  VOX_CARDS.forEach(c=>{if(c.g!==grp){grp=c.g;const l=document.createElement("div");l.className="label";l.textContent=grp;g.appendChild(l);gr=document.createElement("div");gr.className="grid";g.appendChild(gr);}gr.appendChild(voxCard(c));});
+  /* the 9 styles live in one folder; Karaoke has its own button on the home screen */
+  const hub=[];let fold=false;VOX_CARDS.forEach(c=>{if(c.g==="Perform")return;if(c.g==="Sing in a style"){if(!fold){fold=true;hub.push({g:"Sing in a style",id:"styles",ic:"🎭",title:"Sing in a style",blurb:"9 genres: Pop, Alternative, R&B / Soul, Gospel, Rock, Country, Funk, Reggae and Singer-Songwriter.",go:renderStyleMenu,nomic:true});}return;}hub.push(c);});
+  hub.forEach(c=>{if(c.g!==grp){grp=c.g;const l=document.createElement("div");l.className="label";l.textContent=grp;g.appendChild(l);gr=document.createElement("div");gr.className="grid";g.appendChild(gr);}
+    if(c.nomic){const b=document.createElement("button");b.className="card";b.innerHTML='<span class="ic">'+c.ic+'</span><h3>'+esc(c.title)+'</h3><span class="blurb">'+esc(c.blurb)+'</span>';b.onclick=c.go;gr.appendChild(b);}else gr.appendChild(voxCard(c));});
   beanChip();
 }
+function renderStyleMenu(){if(toneRAF)cancelAnimationFrame(toneRAF);voxStopLoop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
+  view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎭 Sing in a style</span></div><div class="panel" style="margin-bottom:12px"><div class="intro">Pick a genre. Listen 2 bars, then sing the line over the groove — scored on pitch and what makes that style.</div></div><div class="grid" id="tStyles"></div>';
+  $("#eBack").onclick=toneMenu;const g=$("#tStyles");VOX_CARDS.filter(c=>c.g==="Sing in a style").forEach(c=>g.appendChild(voxCard(c)));beanChip();}
 /* ===== 🎤 VOCAL TRAINING — its own section: range, daily warm-up, pitch, style (vibrato, belting), rap & flow, songs, progress.
    Built on the same mic + pitch engine as Tone Match. Everything is fitted to the singer's saved range; kids get a gentler pace. ===== */
 var VOX_TYPES=[["Bass",40,64],["Baritone",45,69],["Tenor",48,72],["Alto",53,77],["Mezzo-soprano",57,81],["Soprano",60,84]];
@@ -2692,7 +2700,7 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
     '<div class="rrow2"><span class="rlab">Options</span><span class="rchips tight"><button class="rchip sm'+(VXG.guide?" sel":"")+'" id="gnGuide">🎹 Melody while I sing</button><button class="rchip sm'+(VXG.slow?" sel":"")+'" id="gnSlow">🐢 Slower</button></span></div>'+
     '<div class="tuner" style="margin-top:8px"><div class="t-note" id="gnCur" style="font-size:1.4rem">'+esc(L0.t)+'</div><div class="wmLaneBox"><canvas id="gnLane" class="gnLane"></canvas></div><div class="t-hint" id="gnHint">Focus: <b>'+G.focus+'</b> · tap Start</div></div>'+
     '<div class="actions" style="justify-content:center;margin-top:8px"><button class="btn" id="gnGo">▶ Start</button><button class="rchip sm'+(GN_REC?" sel":"")+'" id="gnRec" type="button" aria-pressed="'+(GN_REC?"true":"false")+'">⏺ Record</button></div><div class="feedback" id="gnFb" style="min-height:22px"></div><div id="gnTake"></div></div>';
-  voxBack(function(){try{if(R.running)rStop();}catch(e){}toneMenu();});
+  voxBack(function(){try{if(R.running)rStop();}catch(e){}renderStyleMenu();});
   $("#gnPrev").onclick=function(){VXG.line[id]=li-1;vxgSave();renderGenre(id);};$("#gnNext").onclick=function(){VXG.line[id]=li+1;vxgSave();renderGenre(id);};
   view.querySelectorAll("[data-gno]").forEach(function(b){b.onclick=function(){VXG.oct[id]=+b.dataset.gno;vxgSave();renderGenre(id);};});
   view.querySelectorAll("[data-gnr]").forEach(function(b){b.onclick=function(){VXG.reps=+b.dataset.gnr;vxgSave();renderGenre(id);};});
