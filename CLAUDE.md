@@ -60,6 +60,14 @@ Test exactly the way Travis uses it. Open the app fresh, tap the player card, us
 - **Data:** never copy live users' data into the test site. Test there with test players (e.g. "Sky"), never real accounts.
 - Until the staging environment exists in Railway, `dev` pushes deploy nothing — keep promoting tested work to `main` as before.
 
+## iPhone Safari is the real target (lesson from the karaoke sing screen, Dec 2026)
+Chrome-engine tests passed while the sing screen was blank on Travis's iPhone. So:
+- **Check in WebKit (Safari's engine) at iPhone size** for every screen touched: `npx playwright install webkit` once (needs `cdn.playwright.dev` allowed in claude.ai Settings → Capabilities), then run the screenshots with `webkit` + an iPhone device profile. If WebKit isn't available, say so in the report — never call a layout "checked" from Chrome alone.
+- **Full-screen / fixed layouts:** mount them directly under `<body>` (not inside page panels) and give them a runtime self-check that falls back to a plain stacked layout if the key controls aren't really on screen. Add a test that breaks the layout on purpose and proves the fallback.
+- **Stand-ins must behave like the real thing** (e.g. the YouTube player swaps in a 640×360 iframe). A test that only passes because the stand-in is simpler than reality doesn't count.
+- **Overflow check:** tests assert nothing on a touched screen runs past the right edge at 393 px wide, with long real-world text (long titles, long AI blurbs).
+- **Report honestly:** list what was verified in WebKit, what only in Chrome, and what only the real phone can confirm.
+
 ## How to test before calling a build done
 0. **Time limits — Travis won't wait longer:** pre-flight ≤2 min, post-flight ≤4 min including waiting for Railway; the whole push-to-confirmed cycle stays under 6 min. Both scripts stop themselves at their limit.
    **Pre-flight (required before every push, ~2 min):** `cd frontend && npm run preflight` — builds, syntax-checks every inline script, writes a state baseline, then runs side by side: the smoke suite (every main screen, portrait + landscape) and every saved-data safety check (songs, saves, sync, backups — user work is never lost). If it fails, do not push.

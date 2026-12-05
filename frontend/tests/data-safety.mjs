@@ -2906,7 +2906,7 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, songs that YouTube blocks inside apps are flagged and can be swapped for one that plays, no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
+await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both fall back to YouTube when search is off, songs that YouTube blocks inside apps are removed (Undo keeps them, flagged, with a swap for one that plays), no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
     let aiOk = true, aiN = 0; await pg.route(/\/api\/song-picks/, (r) => { aiN++; return aiOk ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [1, 2, 3].map((k) => ({ title: "AI Song " + aiN + "." + k, artist: "Band " + k, year: 1994, why: k === 1 ? "huge chorus" : "fun" })) }) }) : r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "AI picks aren't turned on yet." }) }); });
@@ -2935,6 +2935,9 @@ await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Gen
     // a song on the list, then a batch of melody files
     await pg.locator("#kkQ").fill("Wonderwall – Oasis"); await pg.locator("#kkQ").dispatchEvent("change");
     await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://www.youtube.com/watch?v=WWWWWWWWWWW"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
+    await pg.waitForFunction(() => /Removed 1 song that won.t play/.test(document.getElementById("kkMsg").innerText), null, { timeout: 5000 });
+    assert(!/Wonderwall/.test(await pg.locator("#kkSongs").innerText()), "a song that can't play in the app (no melody file) should be removed");
+    await pg.locator("#kkUndoGone").click(); await pg.waitForTimeout(500);
     await pg.waitForFunction(() => /Won.t play in the app/.test(document.getElementById("kkSongs").innerText), null, { timeout: 5000 });
     ytOk = true; const wRow = pg.locator(".kk-song", { hasText: "Wonderwall" }); await wRow.locator("[data-kv]").click(); await pg.waitForSelector(".kk-song + .kk-found .kk-vr", { timeout: 5000 });
     await pg.locator(".kk-song + .kk-found .kk-vr").first().click(); await pg.waitForTimeout(500);
@@ -3015,6 +3018,29 @@ await S.test("🎧 REAL TAPS: genre reference songs play inside the app, 🎤 Si
     assert(await pg.evaluate(() => !!micStream), "opening an exercise turns it back on");
     await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
     assert(await pg.evaluate(() => !micStream), "leaving the app (not mid-run) should turn the mic off");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🛟 REAL TAPS: Karaoke never strands you — if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.route(/\/api\/song-picks/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [{ title: "Livin' on a Prayer", artist: "Bon Jovi", year: 1986, why: "Epic key change, everyone screams along" }, { title: "Valerie", artist: "Amy Winehouse (Mark Ronson version)", year: 2007, why: "Groovy" }, { title: "I'm Just Ken", artist: "Ryan Gosling", year: 2023, why: "Dramatic power ballad energy" }] }) }));
+    await pg.addInitScript(() => { if (window !== window.top) return; window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; document.getElementById(el).replaceWith(f); this.getPlayerState = () => -1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events.onReady({}), 30); } };
+      navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kf", name: "Sky", mode: "kid" }, { id: "kg", name: "Rae", mode: "kid" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+    await pg.locator('[data-kg="r"]').click(); await pg.waitForFunction(() => document.querySelectorAll(".kk-card").length === 3, null, { timeout: 5000 });
+    const off = await pg.evaluate(() => [...document.querySelectorAll(".kk-card, .kk-card .btn, .kk-song, .kk-song .btn, #kkFind, #kkPaste")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).map((e) => e.className + ":" + e.textContent.slice(0, 20)));
+    assert(!off.length, "nothing should run off the right edge: " + JSON.stringify(off));
+    await pg.evaluate(() => { navigator.clipboard.readText = async () => "https://youtu.be/AAAAAAAAAAA"; }); await pg.locator("#kkPaste").click(); await pg.waitForTimeout(400);
+    await pg.addStyleTag({ content: "body.kkBig #kkSide{top:auto!important;bottom:auto!important;height:0!important;overflow:hidden!important}" });
+    await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1800);
+    const r = await pg.evaluate(() => { const st = document.getElementById("kkStart").getBoundingClientRect(), ln = document.getElementById("kkLane").getBoundingClientRect(); return { fb: window.__kkFallback || 0, safe: document.body.classList.contains("kkSafe"), start: st.height > 0 && st.top >= 0, lane: ln.height }; });
+    assert(r.fb >= 1 && r.safe && r.lane >= 60, "a broken sing layout should fall back to a usable one: " + JSON.stringify(r));
+    await pg.locator("#kkStart").scrollIntoViewIfNeeded(); assert(await pg.locator("#kkStart").isVisible(), "Start must be reachable");
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(400);
+    assert(await pg.evaluate(() => !document.getElementById("kkRoot") && !document.body.classList.contains("kkSafe") && !document.body.classList.contains("kkBig")), "leaving should clean up the sing screen");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
