@@ -1324,7 +1324,7 @@ function burst(el,count,kind){const fx=$("#fx");if(!el)return;const r=el.getBoun
 function topicDone(t){return load(mk(t.id,"quiz"),false)&&load(mk(t.id,"match"),false);}
 function buildSearchIndex(){var idx=[];
   try{TOPICS.forEach(function(t){idx.push({ic:t.icon,title:t.title,blurb:t.blurb,sec:"Study",go:function(){openTopic(t.id);}});});}catch(e){}
-  try{VOX_CARDS.forEach(function(c){idx.push({ic:c.ic,title:c.title,blurb:c.blurb,sec:"Vocal training",go:function(){voxOpen(c.go);}});});}catch(e){}
+  try{VOX_CARDS.forEach(function(c){idx.push({ic:c.ic,title:c.title,blurb:c.blurb,sec:"Vocal training",go:function(){if(c.id==="karaoke")c.go();else voxOpen(c.go);}});});}catch(e){}
   try{EAR_CARDS.forEach(function(c){if(c.soon)return;idx.push({ic:c.ic,title:c.title,blurb:c.blurb,sec:"Ear training",go:(c.go||function(){openEar(c.mode);})});});}catch(e){}
   function add(arr,sec){try{(arr||[]).forEach(function(c){if(c&&c.go)idx.push({ic:c.ic,title:c.title,blurb:c.blurb,sec:sec,go:c.go});});}catch(e){}}
   add(typeof RHYTHM_CARDS!=="undefined"?RHYTHM_CARDS:null,"Rhythm");
@@ -1356,7 +1356,7 @@ function renderHome(){
       b.innerHTML=`<span class="ic">${c.ic}</span><h3>${esc(c.title)}</h3><span class="blurb">${esc(c.blurb)}</span>${c.soon?'<span class="done-pill" style="color:var(--muted);border-color:var(--line);background:transparent">soon</span>':""}`;
       if(!c.soon)b.onclick=()=>openEar(c.mode);else b.style.opacity=".7";et.appendChild(b);});}
   const vg=$("#voiceGrid");if(vg){vg.innerHTML="";vg.classList.add("vxDoor");
-    const kc=VOX_CARDS.find(c=>c.id==="karaoke");vg.appendChild(voxCard({id:"karaoke",ic:"🎤",title:"Karaoke",blurb:"Sing popular songs, get scored, see who wins tonight.",go:kc.go}));
+    const kc=VOX_CARDS.find(c=>c.id==="karaoke");const kb=document.createElement("button");kb.className="card";kb.innerHTML='<span class="ic">🎤</span><h3>Karaoke</h3><span class="blurb">Sing popular songs, get scored, see who wins tonight.</span>';kb.onclick=()=>kc.go();vg.appendChild(kb);
     const tb=document.createElement("button");tb.className="card";tb.innerHTML='<span class="ic">🎙️</span><h3>Vocal Training</h3><span class="blurb">Range, warm-ups, pitch, vibrato, belting, rap and 9 singing styles.</span>';tb.onclick=()=>toneMenu();vg.appendChild(tb);}
   const rg=$("#rhythmGrid");if(rg){rg.innerHTML="";
     RHYTHM_CARDS.forEach(c=>{const b=document.createElement("button");b.className="card";
@@ -1399,7 +1399,10 @@ function renderHome(){
       if(!catBar&&_hs){catBar=document.createElement("div");catBar.id="catBar";catBar.className="catbar";_hs.insertBefore(catBar,az);}
       function _clrSel(){if(az)az.querySelectorAll("button").forEach(function(x){x.classList.remove("sel");});if(catBar)catBar.querySelectorAll("button").forEach(function(x){x.classList.remove("sel");});}
       if(catBar){catBar.innerHTML="";var cats=[];IDX.forEach(function(e){if(e.sec&&cats.indexOf(e.sec)<0)cats.push(e.sec);});
-        cats.forEach(function(c){var b=document.createElement("button");b.textContent=c;b.onclick=function(){if(b.classList.contains("sel")){_clear();return;}if(si)si.value="";_clrSel();b.classList.add("sel");var hits=IDX.filter(function(e){return e.sec===c;});_show(hits,c+" — "+hits.length+" item"+(hits.length>1?"s":""));};catBar.appendChild(b);});}
+        cats.forEach(function(c){var b=document.createElement("button");b.textContent=c;b.onclick=function(){if(b.classList.contains("sel")){_clear();return;}if(si)si.value="";_clrSel();b.classList.add("sel");var hits=IDX.filter(function(e){return e.sec===c;});
+          /* Vocal training opens on its two doors: Karaoke and Vocal Training (the styles live in the 🎭 folder inside); typing a name still finds every exercise */
+          if(c==="Vocal training"){var kc=VOX_CARDS.find(function(x){return x.id==="karaoke";});_show([{ic:"🎤",title:"Karaoke",blurb:"Sing popular songs, get scored, see who wins tonight.",sec:c,go:function(){kc.go();}}/* no mic until Start */,{ic:"🎙️",title:"Vocal Training",blurb:"Range, warm-ups, pitch, vibrato, belting, rap and 9 singing styles.",sec:c,go:function(){toneMenu();}}],"Vocal training",true);return;}
+          _show(hits,c+" — "+hits.length+" item"+(hits.length>1?"s":""));};catBar.appendChild(b);});}
       var letters=[];IDX.forEach(function(e){var L=(e.title||"#").charAt(0).toUpperCase();if(/[A-Z]/.test(L)&&letters.indexOf(L)<0)letters.push(L);});letters.sort();
       letters.forEach(function(L){var b=document.createElement("button");b.textContent=L;b.onclick=function(){if(b.classList.contains("sel")){_clear();return;}if(si)si.value="";_clrSel();b.classList.add("sel");var hits=IDX.filter(function(e){return (e.title||"").charAt(0).toUpperCase()===L;});_show(hits,L+" — "+hits.length+" item"+(hits.length>1?"s":"")+" (tap "+L+" again to close)");};az.appendChild(b);});}
 }

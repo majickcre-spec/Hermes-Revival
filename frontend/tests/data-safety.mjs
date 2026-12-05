@@ -2817,6 +2817,22 @@ await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🚪 REAL TAPS: the home Vocal training button shows just two doors — 🎤 Karaoke and 🎙️ Vocal Training; Karaoke opens straight away (no mic asked until Start) with the genre + era idea picker", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } window.__gum = 0; const g = navigator.mediaDevices && navigator.mediaDevices.getUserMedia; if (g) navigator.mediaDevices.getUserMedia = function () { window.__gum++; return g.apply(this, arguments); }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("button", { hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(500);
+    const doors = await pg.evaluate(() => [...document.querySelectorAll("#searchResults .card h3")].map((h) => h.textContent));
+    assert(JSON.stringify(doors) === '["Karaoke","Vocal Training"]', "Vocal training should show just the two doors: " + JSON.stringify(doors));
+    await pg.locator("#searchResults .card").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).click(); await pg.waitForTimeout(900);
+    assert(await pg.locator("#kkQ").isVisible() && (await pg.locator("[data-kg]").count()) >= 6 && (await pg.locator("[data-ke2]").count()) >= 5 && await pg.locator("#kkDeal").isVisible(), "Karaoke should open with Find and the genre + era ideas");
+    assert((await pg.evaluate(() => window.__gum)) === 0, "opening Karaoke should not turn the mic on");
+    await pg.locator("#eBack").first().click(); await pg.waitForTimeout(500); await pg.locator("button", { hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).click(); await pg.waitForTimeout(700);
+    assert(/Range Finder/.test(await pg.locator("#view").innerText()), "Vocal Training should open its menu");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
