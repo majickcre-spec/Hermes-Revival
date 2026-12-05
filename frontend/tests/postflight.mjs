@@ -1,8 +1,12 @@
 // POST-FLIGHT: run after Railway deploys. Confirms the live site serves THIS build and that it boots and opens key screens.
-// usage: node tests/postflight.mjs [https://frontend-production-19da.up.railway.app]
+// usage: node tests/postflight.mjs [--staging | https://any-url]   (addresses live in tests/envs.json)
 import { execSync } from "node:child_process";
 import { browser, profilePage, suite, assert } from "./lib.mjs";
-const live = (process.argv[2] || "https://frontend-production-19da.up.railway.app").replace(/\/+$/, "");
+import { readFileSync } from "node:fs";
+const ENVS = JSON.parse(readFileSync(new URL("./envs.json", import.meta.url)));
+const arg = process.argv[2] || "";
+if (arg === "--staging" && !ENVS.staging) { console.log("No staging address yet — add it to frontend/tests/envs.json once the Railway staging environment exists."); process.exit(1); }
+const live = (arg === "--staging" ? ENVS.staging : arg || ENVS.production).replace(/\/+$/, "");
 const head = execSync("git rev-parse --short HEAD").toString().trim();
 const S = suite("Post-flight " + live);
 setTimeout(() => { console.log("\n✗ post-flight ran past 4 min — stopped"); process.exit(1); }, 4 * 60000).unref();   // hard limit

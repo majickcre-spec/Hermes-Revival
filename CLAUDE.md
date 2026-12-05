@@ -52,6 +52,14 @@ Before writing code, walk through the entire real use, start to finish, as Travi
 ## LAW — no shortcuts, ever
 Test exactly the way Travis uses it. Open the app fresh, tap the player card, use the real buttons, search box and ← back button to get everywhere. Never jump to a screen by calling a render function, never seed past a step, never skip a screen because "it should be fine". Every screen touched and every screen you pass through on the way (including going back home afterwards) gets checked. If a test can't reach something by real taps, that is a bug to report, not a reason to shortcut. Example: the 🫀/🧠 device buttons vanished on every screen after visiting guitar; screenshots taken by jumping straight to a screen missed it.
 
+## Test site and live site (real users are on live)
+- **Two copies:** the **test site** (Railway environment `staging`, deploys from the `dev` branch, its own database, orange line + 🧪 TEST SITE badge) and the **live site** (Railway `production`, deploys from `main`, real users' data).
+- **Every change goes to `dev` first:** build → pre-flight → push `dev` → `npm run postflight:staging` → Travis checks it on the test site (phone/instrument checks happen here).
+- **Then promote:** `npm run promote` (from `frontend/`) fast-forwards `main` to exactly what was tested, then `npm run postflight` on live. Never commit straight to `main`, and never promote what Travis hasn't seen on the test site unless he says so.
+- **Urgent live fix:** still goes through `dev` → test site → promote, just faster. Only if live is broken and the test site can't help, fix on `main` and merge `main` back into `dev` right after.
+- **Data:** never copy live users' data into the test site. Test there with test players (e.g. "Sky"), never real accounts.
+- Until the staging environment exists in Railway, `dev` pushes deploy nothing — keep promoting tested work to `main` as before.
+
 ## How to test before calling a build done
 0. **Time limits — Travis won't wait longer:** pre-flight ≤2 min, post-flight ≤4 min including waiting for Railway; the whole push-to-confirmed cycle stays under 6 min. Both scripts stop themselves at their limit.
    **Pre-flight (required before every push, ~2 min):** `cd frontend && npm run preflight` — builds, syntax-checks every inline script, writes a state baseline, then runs side by side: the smoke suite (every main screen, portrait + landscape) and every saved-data safety check (songs, saves, sync, backups — user work is never lost). If it fails, do not push.
