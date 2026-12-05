@@ -196,7 +196,7 @@ export function registerRoutes(app: Express) {
     if (req.query.check) return res.json({ on: ytOn() });
     const h = req.headers.authorization || '', id = verifyToken(h.startsWith('Bearer ') ? h.slice(7) : null);
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-    try { res.json(await ytSearch(id || ('ip:' + ip), String(req.query.q || ''))); }
+    try { res.json(await ytSearch(id || ('ip:' + ip), String(req.query.q || ''), req.query.raw === '1')); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Search failed.' }); }
   });
   // Karaoke: AI song picks for a genre + era (titles and artists only)

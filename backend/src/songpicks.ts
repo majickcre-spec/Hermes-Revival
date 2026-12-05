@@ -59,21 +59,21 @@ export async function songPicks(acc: string, b: PickReq): Promise<{ songs: Pick[
 /* Karaoke video search inside the app: only videos that are allowed to play in other apps, karaoke channels first. Needs YOUTUBE_API_KEY. */
 export function ytOn(): boolean { return !!process.env.YOUTUBE_API_KEY; }
 const ytUsed = new Map<string, number[]>();
-export async function ytSearch(acc: string, q0: string): Promise<{ videos: { id: string; title: string; channel: string; thumb: string }[] }> {
+export async function ytSearch(acc: string, q0: string, raw = false): Promise<{ videos: { id: string; title: string; channel: string; thumb: string }[] }> {
   if (!ytOn()) throw { status: 503, msg: 'In-app search needs a YouTube key on the server.' };
   const now = Date.now(), list = (ytUsed.get(acc) || []).filter((t) => now - t < 3600e3);
   if (list.length >= 60) { ytUsed.set(acc, list); throw { status: 429, msg: 'Lots of searches this hour — try again soon.' }; }
   list.push(now); ytUsed.set(acc, list);
   const q = clip(q0, 120).trim(); if (!q) throw { status: 400, msg: 'Type a song.' };
   const u = new URL('https://www.googleapis.com/youtube/v3/search');
-  Object.entries({ part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '8', safeSearch: 'moderate', q: /karaoke/i.test(q) ? q : q + ' karaoke', key: String(process.env.YOUTUBE_API_KEY) }).forEach(([k, v]) => u.searchParams.set(k, v));
+  Object.entries({ part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '8', safeSearch: 'moderate', q: raw || /karaoke/i.test(q) ? q : q + ' karaoke', key: String(process.env.YOUTUBE_API_KEY) }).forEach(([k, v]) => u.searchParams.set(k, v));
   const r = await fetch(u, { signal: AbortSignal.timeout(10000) }).catch(() => null);
   if (!r || !r.ok) { console.error('yt-search', r ? r.status : 0); throw { status: 502, msg: 'YouTube search didn’t answer — try again.' }; }
   const j: any = await r.json().catch(() => ({}));
   const pref = /sing king|karafun|stingray|sing2piano|zoom karaoke|karaoke version/i;
   const vids = (j.items || []).map((it: any) => ({ id: String(it?.id?.videoId || ''), title: clip(it?.snippet?.title, 120).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'), channel: clip(it?.snippet?.channelTitle, 60), thumb: String(it?.snippet?.thumbnails?.medium?.url || it?.snippet?.thumbnails?.default?.url || '') }))
     .filter((v: any) => /^[\w-]{11}$/.test(v.id));
-  vids.sort((a: any, b: any) => (pref.test(b.channel) ? 1 : 0) - (pref.test(a.channel) ? 1 : 0));
+  if (!raw) vids.sort((a: any, b: any) => (pref.test(b.channel) ? 1 : 0) - (pref.test(a.channel) ? 1 : 0));
   return { videos: vids.slice(0, 5) };
 }
 

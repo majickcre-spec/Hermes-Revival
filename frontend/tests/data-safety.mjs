@@ -2993,6 +2993,31 @@ await S.test("⛶ REAL TAPS: Karaoke big screen + TV mode — a video that can't
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🎧 REAL TAPS: genre reference songs play inside the app, 🎤 Sing it opens them in Karaoke; the mic turns off on home and when the app is left", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => { if (!/Access is denied for this document/.test(e.message)) errs.push(e.message); });   /* the blocked YouTube frame in the test, not the app */
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\/yt-search/, (r) => { const u = new URL(r.request().url()); const k = /karaoke/i.test(u.searchParams.get("q")); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: k ? "KKKKKKKKKKK" : "OOOOOOOOOOO", title: k ? "I Love the Lord (Karaoke)" : "I Love the Lord", channel: k ? "Sing King" : "Whitney Houston", thumb: "" }] }) }); });
+    await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (window !== window.top) return; window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; document.getElementById(el).replaceWith(f); this.getPlayerState = () => -1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events.onReady({}), 30); } };
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); return c.createMediaStreamDestination().stream; };
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kr", name: "Sky", mode: "kid" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Gospel"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Gospel" }) }).first().click(); await pg.waitForTimeout(800);
+    await pg.locator("[data-ref]").first().click(); await pg.waitForSelector("#vxRefBox iframe", { timeout: 5000 });
+    assert(/embed\/OOOOOOOOOOO/.test(await pg.locator("#vxRefBox iframe").getAttribute("src")) && pg.url().includes("/app.html"), "the reference should play inside the app");
+    await pg.locator("[data-rs]").click(); await pg.waitForSelector(".kk-stage", { timeout: 6000 });
+    const k = await pg.evaluate(() => KK.songs.map((x) => x.yt + "|" + x.title)); assert(k[0] === "KKKKKKKKKKK|I Love the Lord – Whitney Houston", "Sing it should add the karaoke version and open it: " + k);
+    assert(await pg.evaluate(() => !!micStream), "the mic should be on while singing");
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(300); await pg.locator("#eBack").click(); await pg.waitForTimeout(400);
+    for (let i = 0; i < 4 && !(await pg.locator("#homeSearch").isVisible()); i++) { await pg.locator("#eBack").click().catch(() => {}); await pg.waitForTimeout(300); }
+    assert(await pg.evaluate(() => !micStream), "the mic should turn off back home");
+    await q.fill(""); await q.click(); await pg.keyboard.type("Gospel"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Gospel" }) }).first().click(); await pg.waitForTimeout(800);
+    assert(await pg.evaluate(() => !!micStream), "opening an exercise turns it back on");
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    assert(await pg.evaluate(() => !micStream), "leaving the app (not mid-run) should turn the mic off");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("📏 REAL TAPS: Karaoke TV delay — Measure plays 3 beeps, hears them come back through the mic and sets the delay (1.2 s over a pretend TV), says so plainly when it can't hear them", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
