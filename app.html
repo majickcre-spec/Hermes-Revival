@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="98eb2f478fa8";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="7e30c3b76d92";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2123,7 +2123,7 @@ function autoCorrelateAC(buf,sr){
 function stopMic(){
   if(toneRAF)cancelAnimationFrame(toneRAF);toneRAF=null;
   if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
-  toneAnalyser=null;window.MIC_NODE=null;
+  toneAnalyser=null;window.MIC_NODE=null;window.VOX_AN=null;
   setTimeout(audioPlaybackCategory,60);
 }
 function micHelp(){var iOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -2147,6 +2147,9 @@ async function ensureMic(){
     src.connect(mg);mg.connect(toneAnalyser);window.MIC_NODE=mg;
     /* Safari/iPhone only feeds a listener that leads to the speakers: route it into a silent gain so it always gets the mic */
     var sink=a.createGain();sink.gain.value=0;toneAnalyser.connect(sink);sink.connect(a.destination);
+    /* voice band for pitch: cut kick/bass rumble and cymbal hiss from the speaker so the voice stands out (like a pro vocal tuner) */
+    try{var hp=a.createBiquadFilter(),hp2=a.createBiquadFilter(),lp=a.createBiquadFilter();hp.type=hp2.type="highpass";hp.frequency.value=hp2.frequency.value=75;lp.type="lowpass";lp.frequency.value=1800;
+      window.VOX_AN=a.createAnalyser();VOX_AN.fftSize=2048;VOX_AN.smoothingTimeConstant=0;mg.connect(hp);hp.connect(hp2);hp2.connect(lp);lp.connect(VOX_AN);VOX_AN.connect(sink);}catch(e){window.VOX_AN=null;}
     return true;
   }catch(e){return false;}
 }
@@ -2363,12 +2366,21 @@ function voxPreload(){try{sfLoadInst("oohs");sfLoadInst("choir");}catch(e){}}
 var VOX_BUF=null;
 /* voice gate: a pitch only counts when the mic is clearly louder than the room — and louder than the app's own music, learned during the listen moments (so the phone hearing its own speaker is never scored as singing) */
 var VOXG={a:[],r:[],mus:0,ratio:0};
+/* recording a performance from inside the app: everything the app plays (output tap) + the mic, mixed */
+var MIXREC=null;
+function mixRecStart(){try{var a=ac(),d=a.createMediaStreamDestination(),t=outTap(a);if(t)t.connect(d);var mg=a.createGain();mg.gain.value=0.35;if(window.MIC_NODE){window.MIC_NODE.connect(mg);mg.connect(d);}
+  var mt=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(function(x){return window.MediaRecorder&&MediaRecorder.isTypeSupported(x);})||"";var r=new MediaRecorder(d.stream,mt?{mimeType:mt}:undefined),ch=[];r.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};r.start(500);MIXREC={r:r,ch:ch,d:d,t:t,mg:mg,mt:r.mimeType||mt};return true;}catch(e){MIXREC=null;return false;}}
+function mixRecStop(cb){var M=MIXREC;MIXREC=null;if(!M){cb&&cb(null);return;}M.r.onstop=function(){try{M.t&&M.t.disconnect(M.d);}catch(e){}try{window.MIC_NODE&&window.MIC_NODE.disconnect(M.mg);}catch(e){}cb&&cb(M.ch.length?new Blob(M.ch,{type:M.mt||"audio/webm"}):null);};try{M.r.stop();}catch(e){cb&&cb(null);}}
+function mixRecShow(box,blob,name){if(!box)return;if(!blob){box.innerHTML='<div class="site-note">The recording didn\'t save — try again.</div>';return;}var url=URL.createObjectURL(blob),ext=/mp4/.test(blob.type)?"m4a":"webm",fn=(name||"mmu-take")+"."+ext;
+  box.innerHTML='<div class="site-note" style="margin-top:8px">⏺ Your performance</div><audio controls src="'+url+'" style="width:100%"></audio><div class="actions" style="margin-top:6px"><button class="btn" type="button" data-mx="share">Share / Save</button></div>';
+  box.querySelector("[data-mx]").onclick=async function(){try{var file=new File([blob],fn,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"My performance"});return;}}catch(e){if(e&&e.name==="AbortError")return;}var a2=document.createElement("a");a2.href=url;a2.download=fn;document.body.appendChild(a2);a2.click();a2.remove();};}
 function voxGateReset(){VOXG.a=[];VOXG.r=[];VOXG.mus=0;VOXG.ratio=0;}
 function voxGateLearn(v){if(!(v>0))return;var o=outRecent();VOXG.a.push(v);if(VOXG.a.length>900)VOXG.a.shift();var s=VOXG.a.slice().sort(function(x,y){return x-y;});VOXG.mus=s[Math.floor(s.length*0.5)];
   if(o>0.004){VOXG.r.push(v/o);if(VOXG.r.length>900)VOXG.r.shift();var r=VOXG.r.slice().sort(function(x,y){return x-y;});VOXG.ratio=r[Math.floor(r.length*0.6)];}}
 function voxGate(){var fl=0.004;try{fl=MIC.floor||fl;}catch(e){}var base=Math.max(0.006,Math.min(0.012,fl*2));
   if(VOXG.ratio>0)return Math.max(base,VOXG.ratio*outRecent()*1.15);return Math.max(base,VOXG.mus*1.08);}
-function voxPitch(raw){if(!toneAnalyser)return -1;if(!VOX_BUF||VOX_BUF.length!==toneAnalyser.fftSize)VOX_BUF=new Float32Array(toneAnalyser.fftSize);toneAnalyser.getFloatTimeDomainData(VOX_BUF);var q=0;for(var j=0;j<VOX_BUF.length;j++)q+=VOX_BUF[j]*VOX_BUF[j];if(!raw&&Math.sqrt(q/VOX_BUF.length)<voxGate())return -1;var f=autoCorrelate(VOX_BUF,ac().sampleRate);return (f>=55&&f<=1400)?69+12*Math.log2(f/440):-1;}
+var VOXF_BUF=null;
+function voxPitch(raw){if(!toneAnalyser)return -1;if(!raw&&voxRms()<voxGate())return -1;var an=window.VOX_AN||toneAnalyser;if(!VOXF_BUF||VOXF_BUF.length!==an.fftSize)VOXF_BUF=new Float32Array(an.fftSize);an.getFloatTimeDomainData(VOXF_BUF);var f=autoCorrelate(VOXF_BUF,ac().sampleRate);return (f>=55&&f<=1400)?69+12*Math.log2(f/440):-1;}
 /* a hiss is soft and lives in the highs (3–10 kHz): measure that band in dB, smoothed, so a quiet "ssss" still registers clearly over the room */
 var VOX_FBUF=null,VOX_HS=null;
 function voxHissDb(){if(!toneAnalyser)return -120;var n=toneAnalyser.frequencyBinCount;if(!VOX_FBUF||VOX_FBUF.length!==n)VOX_FBUF=new Float32Array(n);toneAnalyser.getFloatFrequencyData(VOX_FBUF);
@@ -2678,7 +2690,7 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
     '<div class="rrow2"><span class="rlab">Times</span><span class="rchips tight">'+VX_REPS.map(function(r){return '<button class="rchip sm'+((VXG.reps||0)===r[0]?" sel":"")+'" data-gnr="'+r[0]+'">'+r[1]+'</button>';}).join("")+'</span></div>'+
     '<div class="rrow2"><span class="rlab">Options</span><span class="rchips tight"><button class="rchip sm'+(VXG.guide?" sel":"")+'" id="gnGuide">🎹 Melody while I sing</button><button class="rchip sm'+(VXG.slow?" sel":"")+'" id="gnSlow">🐢 Slower</button></span></div>'+
     '<div class="tuner" style="margin-top:8px"><div class="t-note" id="gnCur" style="font-size:1.4rem">'+esc(L0.t)+'</div><div class="wmLaneBox"><canvas id="gnLane" class="gnLane"></canvas></div><div class="t-hint" id="gnHint">Focus: <b>'+G.focus+'</b> · tap Start</div></div>'+
-    '<div class="actions" style="justify-content:center;margin-top:8px"><button class="btn" id="gnGo">▶ Start</button></div><div class="feedback" id="gnFb" style="min-height:22px"></div></div>';
+    '<div class="actions" style="justify-content:center;margin-top:8px"><button class="btn" id="gnGo">▶ Start</button><button class="rchip sm'+(GN_REC?" sel":"")+'" id="gnRec" type="button" aria-pressed="'+(GN_REC?"true":"false")+'">⏺ Record</button></div><div class="feedback" id="gnFb" style="min-height:22px"></div><div id="gnTake"></div></div>';
   voxBack(function(){try{if(R.running)rStop();}catch(e){}toneMenu();});
   $("#gnPrev").onclick=function(){VXG.line[id]=li-1;vxgSave();renderGenre(id);};$("#gnNext").onclick=function(){VXG.line[id]=li+1;vxgSave();renderGenre(id);};
   view.querySelectorAll("[data-gno]").forEach(function(b){b.onclick=function(){VXG.oct[id]=+b.dataset.gno;vxgSave();renderGenre(id);};});
@@ -2687,8 +2699,10 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
   $("#gnSlow").onclick=function(){VXG.slow=!VXG.slow;this.classList.toggle("sel",VXG.slow);vxgSave();};
   var notes=L0.n.map(function(n,i){return {midi:key+n,b0:L0.st[i],b1:L0.st[i]+L0.ln[i],txt:L0.sy[i]};}),all=notes.map(function(n){return n.midi;});
   var lane={lo:Math.min.apply(null,all)-2,hi:Math.max.apply(null,all)+2,vt:-2,ahead:8,trace:[],notes:notes};requestAnimationFrame(function(){warmLane(lane,"gnLane");});
+  var gr=$("#gnRec");if(gr)gr.onclick=function(){GN_REC=!GN_REC;gr.classList.toggle("sel",GN_REC);gr.setAttribute("aria-pressed",GN_REC?"true":"false");var tk=$("#gnTake");if(tk&&GN_REC&&!tk.innerHTML)tk.innerHTML='<div class="site-note">⏺ Your next run will be recorded — music and voice.</div>';};
   $("#gnGo").onclick=function(){var go=$("#gnGo");voxMicThen(go,$("#gnHint"),function(){teardown=function(){voxStopLoop();try{if(R.running)rStop();}catch(e){}try{stopMic();}catch(e){}};gnRun(id,G,L0,key,passes);});};}
-function gnRun(id,G,L0,key,passes){unlockAudio();voxGateReset();var go=$("#gnGo"),fb=$("#gnFb"),hint=$("#gnHint");fb.className="feedback";fb.innerHTML="";
+var GN_REC=false;
+function gnRun(id,G,L0,key,passes){unlockAudio();voxGateReset();var tk=$("#gnTake");if(tk)tk.innerHTML="";if(GN_REC&&!mixRecStart()&&tk)tk.innerHTML='<div class="site-note">Recording isn\'t available in this browser.</div>';var go=$("#gnGo"),fb=$("#gnFb"),hint=$("#gnHint");fb.className="feedback";fb.innerHTML="";
   var gp=RHYTHM_PATTERNS.find(function(p){return p.id===G.groove;}),gi=RHYTHM_PATTERNS.indexOf(gp);if(R.running)rStop();
   var saved={patIdx:R.patIdx,bpm:R.bpm,countIn:R.countIn,speak:R.speak,gv:R.gv,onBar:R.onBar};R.patIdx=gi;R.bpm=Math.round(G.bpm*(VXG.slow?0.85:1));R.countIn=1;R.speak=false;R.gv=0.55;R.onBar=null;rStart();
   var a=ac(),barDur=(gp.kit?32:16)*rCellDur(),e8=barDur/8,t0=R.countEndTime,bars=2+2*passes,lat=rLat();
@@ -2703,7 +2717,7 @@ function gnRun(id,G,L0,key,passes){unlockAudio();voxGateReset();var go=$("#gnGo"
   var lane={lo:Math.min.apply(null,L0.n)+key-2,hi:Math.max.apply(null,L0.n)+key+2,vt:-8,ahead:8,trace:[],notes:[]};
   for(var q=0;q<=passes;q++)L0.n.forEach(function(n,i){lane.notes.push({midi:key+n,b0:q*16+L0.st[i],b1:q*16+L0.st[i]+L0.ln[i],txt:L0.sy[i],cue:q===0});});
   go.disabled=false;go.textContent="■ Stop";var done=false,bleed=false,bleedDone=false,cueF=0,cueHit=0;VOX.on=true;
-  function finish(stopped){if(done)return;done=true;VOX.on=false;var musLv=VOXG.mus;voxGateReset();var tEnd=a.currentTime-lat;try{rStop();}catch(x){}Object.assign(R,saved);go.textContent="▶ Again";go.onclick=function(){gnRun(id,G,L0,key,passes);};
+  function finish(stopped){if(done)return;done=true;VOX.on=false;if(MIXREC)setTimeout(function(){mixRecStop(function(b){mixRecShow($("#gnTake"),b,"mmu-"+id);});},600);var musLv=VOXG.mus;voxGateReset();var tEnd=a.currentTime-lat;try{rStop();}catch(x){}Object.assign(R,saved);go.textContent="▶ Again";go.onclick=function(){gnRun(id,G,L0,key,passes);};
     /* stopping early still scores every pass you finished */
     var full=sungN.filter(function(n){var last=sungN.filter(function(m){return m.p===n.p;}).pop();return last.t+last.d<=tEnd+0.05;});
     if(stopped&&(!full.length||(id==="alt"&&!full.some(function(n){return n.p%2===0;})))){hint.innerHTML="Stopped.";return;}gnScore(id,G,stopped?full:sungN,fb,hint,bleed,musLv);}
@@ -2818,6 +2832,10 @@ function kkParseUltra(txt){var H={},notes=[],lines=[],cur=[];String(txt).split(/
   notes.forEach(function(n){n.t=gap/1000+n.b*bs;n.d=Math.max(.08,n.l*bs);n.m=n.p+60;});return {src:"ultrastar",title:H.TITLE||"",artist:H.ARTIST||"",video:H.VIDEOURL||H.VIDEO||H.YOUTUBE||"",notes:notes,lines:lines};}
 /* keep only what scoring and lyrics use, so many melodies fit on the phone */
 function kkMelSlim(m){if(!m)return m;(m.notes||[]).forEach(function(n){delete n.b;delete n.l;delete n.p;n.t=Math.round(n.t*1000)/1000;n.d=Math.round(n.d*1000)/1000;if(!n.gold)delete n.gold;if(!n.free)delete n.free;if(!n.rap)delete n.rap;if(!n.sy)delete n.sy;});delete m.video;return m;}
+function kkBad(s){return !!(s&&s.yt&&(s.chk==="blocked"||s.chk==="gone"||s.ext));}
+/* ask the server which saved videos YouTube allows inside apps; flag the rest (checked once, quietly) */
+function kkCheckSongs(){var D=kkData(),ids=D.songs.filter(function(x){return x.yt&&!x.chk;}).map(function(x){return x.yt;});if(!ids.length||kkCheckSongs.busy||navigator.onLine===false)return;kkCheckSongs.busy=1;
+  _api("/api/yt-check?ids="+ids.slice(0,40).join(",")).then(function(r){var ch=0;D.songs.forEach(function(x){var st=r&&r[x.yt];if(st&&st!=="unknown"&&x.chk!==st){x.chk=st;ch++;}});if(ch){kkSave();if(document.getElementById("kkSongs")){var m0=document.getElementById("kkMsg"),keep=m0?m0.innerHTML:"",y=window.scrollY;renderKaraoke();var m1=document.getElementById("kkMsg");if(m1&&keep)m1.innerHTML=keep;window.scrollTo(0,y);}}}).catch(function(){}).then(function(){kkCheckSongs.busy=0;});}
 function kkNorm(x){return String(x||"").toLowerCase().replace(/\(.*?\)|\[.*?\]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim();}
 function kkSaveOk(){kkSave();try{var k=(typeof _pk==="function"&&_pk("majick-karaoke"))||"majick-karaoke",v=localStorage.getItem(k);return !!v&&v.length===JSON.stringify(KK).length;}catch(e){return false;}}
 function kkReadFile(f){return new Promise(function(res){var rd=new FileReader(),midi=/\.midi?$/i.test(f.name);rd.onload=function(){var m=null;try{m=midi?kkParseMidi(rd.result):kkParseUltra(rd.result);}catch(e){}res(m);};rd.onerror=function(){res(null);};if(midi)rd.readAsArrayBuffer(f);else rd.readAsText(f);});}
@@ -2902,6 +2920,7 @@ function kkCss(){return '<style>.kk-r{display:flex;flex-wrap:wrap;gap:8px;align-
   'body.kkBig:not(.kkExt) .kk-ly,body.kkBig:not(.kkExt) #kkHint,body.kkBig:not(.kkExt) #kkExtRow{display:none}body.kkBig .kk-meter{font-size:.85rem;margin:0}body.kkBig #kkLane{min-height:0}'+
   'body.kkBig .kk-acts{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);gap:6px;z-index:3}body.kkBig .kk-acts #kkStart{padding:8px 16px;min-height:0;width:auto;flex:none;font-size:.9rem}'+
   'body.kkBig.kkExt .kk-vid{display:none!important}body.kkBig.kkExt #kkSide{top:40px;bottom:0;height:auto;padding:6px 10px;background:#05070c;pointer-events:auto}body.kkBig.kkExt .kk-acts{position:static}}'+
+  '.kk-song.bad{flex-wrap:wrap}.kk-song.bad .t{flex:1 1 calc(100% - 60px)}.kk-song.bad [data-kv]{flex:1}'+
   '.kk-found{display:grid;gap:6px;margin:6px 0 4px}.kk-vr{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.04);color:inherit;font:inherit;cursor:pointer}.kk-vr img{width:96px;height:54px;object-fit:cover;border-radius:8px;flex:none;background:#111}.kk-vr span{flex:1;min-width:0}.kk-vr b{display:block;font-size:.85rem;line-height:1.2;max-height:2.4em;overflow:hidden}.kk-vr small{color:var(--muted);font-size:.75rem}.kk-vr em{font-style:normal;font-weight:800;color:var(--gold);font-size:.85rem;flex:none}'+
   '.kk-deck{display:grid;gap:8px;margin-top:8px}.kk-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03)}.kk-card .t{flex:1;min-width:0}.kk-card .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kk-card small{color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kk-card .tag{font-size:.72rem;font-weight:800;color:var(--gold)}</style>';}
 function kkSingers(){var D=kkData();if(!D.singers.length){var n=activeName()||"Singer 1";D.singers=[{name:n,pid:activeId()}];kkSave();}return D.singers;}
@@ -2919,7 +2938,7 @@ function renderKaraoke(){voxScreen();teardown=function(){};var D=kkData(),S=kkSi
    '<div style="margin-top:16px;font-weight:800">Or search</div><div class="kk-row" style="margin-top:6px"><input id="kkQ" placeholder="Song or artist" value="'+esc(D.lastQ||"")+'" maxlength="80" style="flex:1;min-width:160px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><button class="btn" id="kkFind" type="button">🔍 Find</button></div><div id="kkFound" class="kk-found"></div>'+
    '<div class="site-note" style="margin-top:6px">Or on YouTube: <b>Share → Copy link</b>, then <b>📋 Paste &amp; add</b> · <a href="https://www.youtube.com/@singkingkaraoke/videos" target="_blank" rel="noopener">Sing King</a> · <a href="https://www.youtube.com/@karafun/videos" target="_blank" rel="noopener">KaraFun</a></div>'+
    '<div class="actions" style="margin-top:8px"><button class="btn" id="kkPaste">📋 Paste &amp; add</button></div>'+
-   '<div style="margin-top:14px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap">Songs<button class="rchip sm" id="kkMelAll" type="button">🎯 Load melody files</button><input type="file" id="kkMelFiles" accept=".txt,.mid,.midi" multiple hidden></div><div id="kkSongs">'+(D.songs.length?D.songs.map(function(s,i){return '<div class="kk-song"><span style="font-size:1.4rem">'+(s.mel?"🎯":"🎵")+'</span><span class="t"><b>'+esc(s.title||"Song")+'</b><small>'+(s.mel?"Melody loaded · exact note scoring":"Scored on your voice")+(s.end?" · section":"")+'</small></span><button class="rchip sm" data-ke="'+i+'" aria-label="Song settings">⚙</button>'+(s.yt?'<button class="btn" data-ks="'+i+'">▶ Sing</button>':'<button class="btn ghost" data-kv="'+i+'">🔍 Find video</button>')+'</div>';}).join(""):'<div class="site-note" style="margin-top:6px">No songs yet — paste a YouTube karaoke link below.</div>')+'</div>'+
+   '<div style="margin-top:14px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap">Songs<button class="rchip sm" id="kkMelAll" type="button">🎯 Load melody files</button><input type="file" id="kkMelFiles" accept=".txt,.mid,.midi" multiple hidden></div><div id="kkSongs">'+(D.songs.length?D.songs.map(function(s,i){return '<div class="kk-song'+(kkBad(s)?" bad":"")+'"><span style="font-size:1.4rem">'+(s.mel?"🎯":"🎵")+'</span><span class="t"><b>'+esc(s.title||"Song")+'</b><small>'+(kkBad(s)?'<span style="color:#ffb35c">⚠️ Won\'t play in the app'+(s.chk==="gone"?" (video removed)":"")+'</span>':(s.mel?"Melody loaded · exact note scoring":"Scored on your voice")+(s.end?" · section":""))+'</small></span><button class="rchip sm" data-ke="'+i+'" aria-label="Song settings">⚙</button>'+(!s.yt?'<button class="btn ghost" data-kv="'+i+'">🔍 Find video</button>':kkBad(s)?(s.chk!=="gone"?'<button class="rchip sm" data-ks="'+i+'" aria-label="Sing with TV mode">📺</button>':'')+'<button class="btn ghost" data-kv="'+i+'">🔍 Find one that plays</button>':'<button class="btn" data-ks="'+i+'">▶ Sing</button>')+'</div>';}).join(""):'<div class="site-note" style="margin-top:6px">No songs yet — paste a YouTube karaoke link below.</div>')+'</div>'+
    '<div class="kk-row" style="margin-top:12px"><input id="kkLink" placeholder="…or paste a YouTube karaoke link" style="flex:2;min-width:180px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><input id="kkTitle" placeholder="Song name" maxlength="60" style="flex:1;min-width:120px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><button class="btn" id="kkAdd">＋ Add</button></div><div class="site-note" id="kkMsg" style="margin-top:6px"></div>'+
    (tonight.length?'<div style="margin-top:16px;font-weight:800">🏆 Tonight</div><table class="kk-lb">'+tonight.slice(0,10).map(function(r,i){return '<tr><td>'+(i===0?"👑 ":(i+1)+". ")+esc(r.name)+'</td><td><small>'+esc(r.song)+'</small></td><td class="s">'+r.score+'</td></tr>';}).join("")+'</table>':'')+
    '<div class="rrow2" style="margin-top:14px"><span class="rlab">TV delay</span><span class="rchips tight"><button class="rchip sm" id="kkMeasure" type="button">📏 Measure</button>'+(function(){var L=[0,.3,.6,1,1.5,2],d=D.tvDelay||0;if(!L.some(function(v){return Math.abs(v-d)<.01;}))L.push(d);L.sort(function(x,y){return x-y;});return L;})().map(function(v){return '<button class="rchip sm'+(Math.abs((D.tvDelay||0)-v)<.01?" sel":"")+'" data-kd="'+v+'">'+(v?v+" s":"No TV delay")+'</button>';}).join("")+'</span><div class="muted" id="kkTvMsg" style="width:100%;font-size:12.5px;margin-top:4px">'+(KK_TVMSG||"")+'</div></div>'+
@@ -2932,14 +2951,14 @@ function renderKaraoke(){voxScreen();teardown=function(){};var D=kkData(),S=kkSi
   function addSinger(inp){var v=inp.value.trim();inp.value="";if(!v)return;if(D.singers.some(function(x){return x.name.toLowerCase()===v.toLowerCase();}))return renderKaraoke();var pr=getProfiles().find(function(p){return p.name.toLowerCase()===v.toLowerCase();});D.singers.push({name:v,pid:pr?pr.id:null});kkSave();renderKaraoke();}
   $("#kkNew").onkeydown=function(e){if(e.key==="Enter")addSinger(this);};$("#kkNew").onblur=function(){addSinger(this);};
   function addSong(link,title){var id=kkYtId(link);if(!id){$("#kkMsg").textContent="That doesn't look like a YouTube link — on YouTube tap Share → Copy link.";return false;}
-    var pend=D.pendLink&&D.songs.find(function(x){return x.id===D.pendLink&&!x.yt;});if(pend&&!D.songs.some(function(x){return x.yt===id;})){pend.yt=id;D.pendLink=null;D.lastQ="";kkSave();renderKaraoke();$("#kkMsg").textContent="✓ Video added to "+pend.title+" — tap ▶ Sing.";return true;}if(D.songs.some(function(x){return x.yt===id;})){$("#kkMsg").textContent="That song is already on your list.";return false;}
+    var pend=D.pendLink&&D.songs.find(function(x){return x.id===D.pendLink&&(!x.yt||kkBad(x));});if(pend&&!D.songs.some(function(x){return x.yt===id;})){pend.yt=id;delete pend.chk;delete pend.ext;D.pendLink=null;D.lastQ="";kkSave();renderKaraoke();$("#kkMsg").textContent="✓ Video added to "+pend.title+" — tap ▶ Sing.";return true;}if(D.songs.some(function(x){return x.yt===id;})){$("#kkMsg").textContent="That song is already on your list.";return false;}
     D.songs.unshift({id:kkUid(),title:title||D.lastQ||"YouTube song",yt:id,offset:0,start:0,end:0,mel:null});D.lastQ="";kkSave();renderKaraoke();return true;}
   $("#kkAdd").onclick=function(){addSong($("#kkLink").value,$("#kkTitle").value.trim());};
   /* find a song on the big karaoke channels: YouTube opens already searching for it */
   view.querySelectorAll("[data-kf]").forEach(function(b){b.onclick=function(){var q=$("#kkQ").value.trim();D.lastQ=q;kkSave();var ch=b.dataset.kf==="sk"?"Sing King karaoke":"KaraFun karaoke";
     window.open("https://www.youtube.com/results?search_query="+encodeURIComponent((q?q+" ":"")+ch),"_blank","noopener");};});
   $("#kkQ").onchange=function(){D.lastQ=this.value.trim();kkSave();};
-  $("#kkMelAll").onclick=function(){$("#kkMelFiles").click();};
+  $("#kkMelAll").onclick=function(){$("#kkMelFiles").click();};setTimeout(kkCheckSongs,300);
   $("#kkMelFiles").onchange=function(){var fs=[].slice.call(this.files||[]);this.value="";if(fs.length)kkMelBatch(fs,function(t){$("#kkMsg").textContent=t;});};
   view.querySelectorAll("[data-kv]").forEach(function(b){b.onclick=function(){var s2=D.songs[+b.dataset.kv];if(!s2)return;D.pendLink=s2.id;D.lastQ=s2.title;kkSave();
     var row=b.closest(".kk-song"),box=row.nextElementSibling;if(box&&box.classList.contains("kk-found")){box.remove();return;}box=document.createElement("div");box.className="kk-found";row.after(box);findVideos(s2.title.replace(" — "," "),s2.title,box);};});
@@ -6925,7 +6944,7 @@ function tnShow(d){const n=$("#tnuNote");if(!n)return;const inTune=Math.abs(d.fi
 function yinPitch(buf,sr){var n=buf.length>>1,x=new Float32Array(n),rms=0;for(var i=0;i<n;i++){x[i]=(buf[2*i]+buf[2*i+1])*0.5;rms+=x[i]*x[i];}if(Math.sqrt(rms/n)<0.006)return -1;sr/=2;
   var maxT=Math.min(Math.floor(sr/30),n>>1),minT=Math.max(2,Math.floor(sr/1500)),W=n-maxT,d=new Float32Array(maxT+1),c=new Float32Array(maxT+1);
   for(var t=1;t<=maxT;t++){var s=0;for(var j=0;j<W;j++){var df=x[j]-x[j+t];s+=df*df;}d[t]=s;}c[0]=1;var run=0,tau=-1;for(var t2=1;t2<=maxT;t2++){run+=d[t2];c[t2]=run?d[t2]*t2/run:1;}
-  for(var t3=minT;t3<=maxT;t3++){if(c[t3]<0.12){while(t3+1<=maxT&&c[t3+1]<c[t3])t3++;tau=t3;break;}}if(tau<0)return -1;
+  for(var t3=minT;t3<=maxT;t3++){if(c[t3]<0.15){while(t3+1<=maxT&&c[t3+1]<c[t3])t3++;tau=t3;break;}}if(tau<0)return -1;
   var a0=c[tau-1]||c[tau],a1=c[tau],a2=c[tau+1]||c[tau],den=a0+a2-2*a1,bt=den?tau+(a0-a2)/(2*den):tau;return sr/bt;}
 function tnStart(){const c=$("#tnuCents");if(c)c.textContent="turning on the mic…";ensureMic().then(ok=>{if(!ok){const n=$("#tnuNote");if(n)n.textContent="🎤";if(c)c.textContent="I need mic access to hear your instrument.";return;}TN.running=true;TN.prevFft=toneAnalyser.fftSize;try{toneAnalyser.fftSize=8192;}catch(e){}const buf=new Float32Array(toneAnalyser.fftSize),hist=[];let fr=0,cs=null;
   (function loop(){if(!TN.running)return;TN.raf=requestAnimationFrame(loop);if((fr++)%2)return;toneAnalyser.getFloatTimeDomainData(buf);const f=yinPitch(buf,ac().sampleRate);if(f<30||f>1500){if(hist.length)hist.shift();return;}
