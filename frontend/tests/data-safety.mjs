@@ -3111,6 +3111,42 @@ await S.test("🎧 REAL TAPS: genre reference songs play inside the app, 🎤 Si
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🎧🎤 REAL TAPS: after watching a reference video, tapping Start opens the mic fresh (video closed) so it hears you; wired-earbud mics get extra boost", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => { if (!/Access is denied for this document/.test(e.message)) errs.push(e.message); });
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\/yt-search/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "OOOOOOOOOOO", title: "Ref", channel: "Ref", thumb: "" }] }) }));
+    await pg.addInitScript(() => { if (window !== window.top) return; window.__gum = 0;
+      navigator.mediaDevices.getUserMedia = async () => { window.__gum++; const s = new AudioContext().createMediaStreamDestination().stream; const t = s.getAudioTracks()[0]; Object.defineProperty(t, "label", { get: () => "Headset Microphone" }); return s; };
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kr", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Gospel"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Gospel" }) }).first().click(); await pg.waitForTimeout(800);
+    const g0 = await pg.evaluate(() => window.__gum);
+    await pg.locator("[data-ref]").first().click(); await pg.waitForSelector("#vxRefBox iframe", { timeout: 5000 });
+    assert(await pg.evaluate(() => !micStream), "watching a reference turns the mic off");
+    await pg.locator("#gnGo").click(); await pg.waitForTimeout(1500);
+    const r = await pg.evaluate(() => ({ g: window.__gum, mic: !!micStream, ifr: !!document.querySelector("#vxRefBox iframe"), gain: window.MIC_NODE && window.MIC_NODE.gain.value, hs: window.MIC_HS }));
+    assert(r.g > g0 && r.mic, "Start should open the mic again after the video: " + JSON.stringify(r));
+    assert(!r.ifr, "Start should close the reference video");
+    assert(r.hs && r.gain > 10, "a headset/earbud mic should get extra boost: " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🎸 REAL TAPS: Guitar → Play Along held sideways — swiping up/down across the strings strums them (it used to be taken as page scrolling and stayed silent)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } window.__pl = 0; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Guitar"); await pg.waitForTimeout(450);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Guitar$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.locator("#view .card:visible").filter({ hasText: /Play Along/ }).first().click(); await pg.waitForTimeout(1500);
+    await pg.evaluate(() => { const o = window.pluck; window.pluck = function () { window.__pl++; return o.apply(this, arguments); }; document.getElementById("fbZone").scrollIntoView({ block: "center" }); }); await pg.waitForTimeout(400);
+    const r = await pg.evaluate(() => { const r = document.getElementById("fbZone").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, horiz: fbHoriz() }; });
+    assert(r.horiz, "the neck should lie sideways in landscape");
+    const cdp = await ctx.newCDPSession(pg); const X = r.x + r.w / 2; const tp = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: X, y, id: 1 }] });
+    await tp("touchStart", r.y + 4); for (let k = 1; k <= 12; k++) { await tp("touchMove", r.y + 4 + (r.h - 8) * k / 12); await pg.waitForTimeout(16); } await tp("touchEnd"); await pg.waitForTimeout(300);
+    const n = await pg.evaluate(() => window.__pl); assert(n >= 6, "a swipe across all six strings should sound them: " + n);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));

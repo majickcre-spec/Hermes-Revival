@@ -2142,7 +2142,9 @@ function micHelp(){var iOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
 async function micInputs(){try{var ds=await navigator.mediaDevices.enumerateDevices();return ds.filter(function(d){return d.kind==="audioinput";});}catch(e){return [];}}
 async function ensureMic(){
   try{ac().resume();}catch(e){}
-  if(toneAnalyser){var _t=micStream&&micStream.getAudioTracks()[0];if(!_t||_t.readyState!=="ended")return true;stopMic();}/* a call, app switch or lock can end the mic: open it again */
+  /* about to sing: stop any reference video (on iPhone a playing video can silence the mic) */
+  try{var _rb=document.getElementById("vxRefBox");if(_rb&&_rb.querySelector("iframe"))_rb.innerHTML="";}catch(e){}
+  if(toneAnalyser){var _t=micStream&&micStream.getAudioTracks()[0];if(_t&&_t.readyState!=="ended"&&!_t.muted&&!window.__micStale)return true;stopMic();}/* a call, app switch, lock or a video can end or mute the mic: open it again *//* a call, app switch or lock can end the mic: open it again */
   try{
     const a=ac();
     try{if(navigator.audioSession)navigator.audioSession.type="play-and-record";}catch(e){}
@@ -2150,9 +2152,11 @@ async function ensureMic(){
     var cons={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
     if(want&&want.id)cons.deviceId={ideal:want.id};
     micStream=await navigator.mediaDevices.getUserMedia({audio:cons});
-    try{var tr=micStream.getAudioTracks()[0];window.MIC_LABEL=(tr&&tr.label)||"";}catch(e){}
+    window.__micStale=false;try{var tr=micStream.getAudioTracks()[0];window.MIC_LABEL=(tr&&tr.label)||"";}catch(e){}
     const src=a.createMediaStreamSource(micStream);
-    const mg=a.createGain();mg.gain.value=4.4; // boost so quiet notes/singing register
+    /* earbud and headset mics sit far from the mouth and come in much quieter than the phone's own mic: give them more boost */
+    var hs=/headset|earpod|headphone|wired|lightning|hands-?free/i.test(window.MIC_LABEL||"")&&!/iphone|built-?in|macbook|scarlett|focusrite|interface|usb audio/i.test(window.MIC_LABEL||"");window.MIC_HS=hs;
+    const mg=a.createGain();mg.gain.value=hs?13:4.4; // boost so quiet notes/singing register
     toneAnalyser=a.createAnalyser();toneAnalyser.fftSize=2048;toneAnalyser.smoothingTimeConstant=0;
     src.connect(mg);mg.connect(toneAnalyser);window.MIC_NODE=mg;
     /* Safari/iPhone only feeds a listener that leads to the speakers: route it into a silent gain so it always gets the mic */
@@ -2720,7 +2724,7 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
   var gr=$("#gnRec");if(gr)gr.onclick=function(){GN_REC=!GN_REC;gr.classList.toggle("sel",GN_REC);gr.setAttribute("aria-pressed",GN_REC?"true":"false");var tk=$("#gnTake");if(tk&&GN_REC&&!tk.innerHTML)tk.innerHTML='<div class="site-note">⏺ Your next run will be recorded — music and voice.</div>';};
   $("#gnGo").onclick=function(){var go=$("#gnGo");voxMicThen(go,$("#gnHint"),function(){teardown=function(){voxStopLoop();try{if(R.running)rStop();}catch(e){}try{stopMic();}catch(e){}};gnRun(id,G,L0,key,passes);});};}
 /* a reference song plays in a small player right on the genre screen; 🎤 Sing it takes it to Karaoke, where your voice is measured against it */
-function vxRefOpen(r,box,id){box.innerHTML='<div class="site-note">🎧 Finding <b>'+esc(r[1])+'</b>…</div>';
+function vxRefOpen(r,box,id){window.__micStale=true;try{micIdleOff();}catch(e){}box.innerHTML='<div class="site-note">🎧 Finding <b>'+esc(r[1])+'</b>…</div>';
   _api("/api/yt-search?raw=1&q="+encodeURIComponent(r[0]+" "+r[1])).then(function(j){var v=(j&&j.videos||[])[0];if(!v)throw 0;
     box.innerHTML='<div class="vxRefPl"><div class="vxRefV"><iframe src="https://www.youtube.com/embed/'+v.id+'?playsinline=1&rel=0&autoplay=1" allow="autoplay; encrypted-media" allowfullscreen title="'+esc(r[1])+'"></iframe></div>'+
       '<div class="vxRefT"><b>'+esc(r[1])+'</b> · '+esc(r[0])+'<small>Listen for: '+esc(r[2])+'</small></div><div class="actions" style="margin-top:6px"><button class="btn" type="button" data-rs>🎤 Sing it</button><button class="btn ghost" type="button" data-rx>✕ Close</button></div></div>';
@@ -9588,7 +9592,7 @@ function fbBindZone(el){if(!el||el._bound)return;el._bound=true;var st={};var tr
     hit.forEach(function(s,k){fbStrumString(s,k*0.012);});if(hit.length){p.moved=true;var dd=(x>p.x)?"d":"u";if(p.dir!==dd){p.dir=dd;if(FB.onSwipe){try{FB.onSwipe(dd);}catch(_){}}}}p.x=x;}
   function end(id){var p=st[id];delete st[id];if(p&&!p.moved){var xs=fbZoneXs(),b=-1,bd=1e9;for(var i=0;i<xs.length;i++){var d=Math.abs(xs[i]-p.x);if(d<bd){bd=d;b=i;}}if(b>=0&&bd<=30){fbStrumString(b);if(FB.onStringTap){try{FB.onStringTap(b);}catch(_){}}}}}
   if("ontouchstart" in window){
-    var pz={},sc=function(){return el.dataset.scroll==="1";};
+    var pz={},sc=function(){return el.dataset.scroll==="1"&&!fbHoriz();};/* sideways neck: strings run across, so an up/down swipe is a strum, never a page scroll */
     el.addEventListener("touchstart",function(e){unlockAudio();for(var i=0;i<e.changedTouches.length;i++){var c=e.changedTouches[i];if(sc())pz["t"+c.identifier]={x:c.clientX,y:c.clientY};else start("t"+c.identifier,c.clientX);}if(!sc())e.preventDefault();},{passive:false});
     el.addEventListener("touchmove",function(e){for(var i=0;i<e.changedTouches.length;i++){var c=e.changedTouches[i],id="t"+c.identifier,p=pz[id];if(p){var dx=c.clientX-p.x,dy=c.clientY-p.y;if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){delete pz[id];continue;}if(Math.abs(dx)>8){delete pz[id];start(id,p.x);}else continue;}if(!st[id])continue;e.preventDefault();move(id,c.clientX);}},{passive:false});
     var te=function(e){for(var i=0;i<e.changedTouches.length;i++){var id="t"+e.changedTouches[i].identifier,p=pz[id];if(p&&e.type==="touchend"){delete pz[id];start(id,p.x);}delete pz[id];end(id);}};el.addEventListener("touchend",te);el.addEventListener("touchcancel",te);
@@ -11782,7 +11786,8 @@ function prgSchedule(){const a=ac(),ahead=0.1,spb=60/PRG.bpm;
     if(frets&&(b===0||b===2)){const down=(b===0);if(!(PRG.mic&&!PRG.band))strum(PRG.inst,frets,PRG.nextTime,down);PRG.visQ.push({t:PRG.nextTime,strum:down,frets:frets});}
     PRG.nextTime+=spb;PRG.beat++;if(PRG.beat>=4){PRG.beat=0;PRG.idx=(PRG.idx+1)%PRG.chords.length;if(PRG.idx===0)PRG.loops++;}}}
 function prgNeckShow(name){const w=document.getElementById("fbSvgWrap");if(!w||!prgNeckish())return;FB.inst=PRG.inst;FB.mode="chord";FB.adv=false;FB.chord=name;const sh=fbShapeFor(name);FB.win=sh?fbWinFor(sh):1;const sn=FB.showNotes;FB.showNotes=false;FB.pvHeld=true;w.innerHTML=fbSVG();FB.pvHeld=false;FB.showNotes=sn;}
-function fbScrollable(){["fbBox","fbTouch","fbZone"].forEach(function(id){var e=document.getElementById(id);if(e){e.style.touchAction="pan-y";e.dataset.scroll="1";}});}
+function fbScrollable(){var h=false;try{h=fbHoriz();}catch(e){}["fbBox","fbTouch","fbZone"].forEach(function(id){var e=document.getElementById(id);if(e){e.style.touchAction=(h&&id==="fbZone")?"none":"pan-y";e.dataset.scroll="1";}});
+  if(!window.__fbScrRz){window.__fbScrRz=1;addEventListener("resize",function(){if(document.getElementById("fbZone")&&document.getElementById("fbZone").dataset.scroll==="1")fbScrollable();});}}
 function prgNeckMount(box,name){box.style.display="block";box.innerHTML='<div id="fbStage" style="overflow:hidden;border-radius:14px;padding-bottom:14px"><div id="fbScaler" style="transform-origin:0 0;transition:transform .6s ease"><div id="fbBox" style="position:relative"><div id="fbSvgWrap"></div><div id="fbTouch" style="position:absolute;left:0;top:0;right:0;bottom:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none"></div></div><div id="fbZone" style="touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;margin-top:-4.6%;position:relative;overflow:hidden;filter:drop-shadow(0 10px 20px rgba(0,0,0,.45))"></div></div></div>';FB.inst=PRG.inst;prgNeckShow(name);setTimeout(prgCam,50);const z=document.getElementById("fbZone");z.innerHTML=fbZoneSVG();fbBindZone(z);fbBindTouch(document.getElementById("fbTouch"));fbScrollable();}
 function prgStrumViz(down,frets){if(!prgNeckish())return;const z=document.getElementById("fbZone");if(!z)return;const N=frets.length,ord=[];for(let i=0;i<N;i++)ord.push(down?i:N-1-i);let k=0;ord.forEach(function(s){if(frets[s]<0)return;const d=k*30;k++;setTimeout(function(){fbZoneVib(s);},d);});const sw=document.createElement("div");sw.className="pvsweep"+(down?"":" up");z.appendChild(sw);setTimeout(function(){try{sw.remove();}catch(e){}},300);}
 function prgGhost(idx){const n=PRG.chords.length;if(!leadOn()||n<2){FB.ghost=null;FB.ghostF=null;return;}const nx=PRG.chords[(idx+1)%n];if(nx===PRG.chords[idx]){FB.ghost=null;return;}FB.ghost=keyShape(PRG.inst,nx);FB.ghostF=keyFing(PRG.inst,nx);}
