@@ -700,6 +700,20 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
+    for (const mode of ["in", "out", "noapi"]) {
+      const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
+      const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(([m]) => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); if (m === "in") { localStorage.setItem("majick-token", "tok-travis"); localStorage.setItem("majick-acct", "travis"); } }, [mode]);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(900);
+      if (!(await pg.isVisible("#gateSwitch"))) { const chip = pg.locator("#switchProfile"); if (await chip.isVisible()) { await chip.click(); await pg.waitForTimeout(500); } }
+      assert(await pg.isVisible("#gateSwitch"), mode + ": the switch button should be on Who's playing?");
+      await pg.locator("#gateSwitch").click(); await pg.waitForTimeout(500);
+      if (mode === "noapi") assert(/can't be reached/.test(await pg.locator("#cloudBar").innerText()), "no server: it should say accounts can't be reached");
+      else { assert(await pg.isVisible("#caName"), mode + ": it should open the sign-in"); await pg.locator("#gateSwBack").click(); await pg.waitForTimeout(400); assert(await pg.isVisible("#profiles .pcard"), mode + ": ← Back should return to the players"); }
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
   await S.test("Change code: signed in, 'Change code' asks for the current and new code; a wrong current code says so and keeps you signed in; the right one saves (the server gets old + new) — by real taps", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); const sent = [];
     await ctx.route(FAKE_API + "/api/auth/code", async (r) => { const b = JSON.parse(r.request().postData() || "{}"); sent.push(b); const ok = b.old === "1111";
