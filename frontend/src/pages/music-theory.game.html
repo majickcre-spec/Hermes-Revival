@@ -1837,7 +1837,9 @@ var MIC_LIVE=[],MIC_PEND=0;(function(){try{var md=navigator.mediaDevices;if(md&&
 var REC_BOOST=1.7;
 function isIOSdev(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
 function acOut(a){if(!a||a!==AC)return null;if(!a.__out){var g=a.createGain(),lim=a.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;
-  _oConnect.call(g,lim);_oConnect.call(lim,a.destination);a.__out=g;a.__lim=lim;g.gain.value=outK();}return a.__out;}
+  /* loudness for phone speakers: a gentle compressor lifts the body of every sound, then make-up gain; the limiter still catches the peaks so nothing clips */
+  var glue=a.createDynamicsCompressor();glue.threshold.value=-20;glue.knee.value=10;glue.ratio.value=2.6;glue.attack.value=0.006;glue.release.value=0.16;var mk=a.createGain();mk.gain.value=1.9;a.__glue=glue;a.__mk=mk;
+  _oConnect.call(g,glue);_oConnect.call(glue,mk);_oConnect.call(mk,lim);_oConnect.call(lim,a.destination);a.__out=g;a.__lim=lim;g.gain.value=outK();}return a.__out;}
 function outK(){return isIOSdev()&&micLive()?REC_BOOST:1;}
 function outLevel(){try{if(AC&&AC.__out)AC.__out.gain.setTargetAtTime(outK(),AC.currentTime,0.08);}catch(e){}}
 var _oConnect=AudioNode.prototype.connect,_oDisconnect=AudioNode.prototype.disconnect;

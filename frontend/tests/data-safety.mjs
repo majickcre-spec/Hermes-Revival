@@ -3174,6 +3174,16 @@ await S.test("🎸 REAL TAPS: Guitar Play Along held sideways keeps ▶/■ and 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🔊 Speaker loudness: the app's sound comes out loud enough for a phone speaker (piano chord ≈ −13 dB RMS) but never clips (peaks stay under full scale)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage();
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.evaluate(async () => { const a = ac(); await a.resume(); const an = a.createAnalyser(); an.fftSize = 2048; _oConnect.call(acOut(a) && a.__lim, an); window.__m = { pk: 0, sq: 0, n: 0 }; const buf = new Float32Array(2048); window.__iv = setInterval(() => { an.getFloatTimeDomainData(buf); let q = 0; for (const v of buf) { window.__m.pk = Math.max(window.__m.pk, Math.abs(v)); q += v * v; } window.__m.sq += q / buf.length; window.__m.n++; }, 20); [60, 64, 67].forEach((m) => playNote(m, 1.5)); });
+    await pg.waitForTimeout(2200); const m = await pg.evaluate(() => { clearInterval(window.__iv); return window.__m; }); const rms = 10 * Math.log10(m.sq / m.n);
+    assert(rms > -16, "the piano should be loud enough for a phone speaker: " + rms.toFixed(1) + " dB"); assert(m.pk < 1, "and never clip: peak " + m.pk.toFixed(3));
+    await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
