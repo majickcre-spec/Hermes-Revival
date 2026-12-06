@@ -1062,6 +1062,40 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🏮 Realm Memory Lights (real taps): with 3 photos and a heart sensor, it travels lantern lake → firefly forest → waterfall mist → constellations → sunrise garden with the photos on screen in each, pauses when the phone locks, shows the report, Done goes home, and Stop early goes straight home with the music off", async () => {
+    const ctx = await b.newContext({ viewport: process.env.LAND ? { width: 844, height: 390 } : { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900);
+    const mk = (c1, c2) => pg.evaluate(([a, bb]) => { const c = document.createElement("canvas"); c.width = 300; c.height = 400; const g = c.getContext("2d"); g.fillStyle = a; g.fillRect(0, 0, 300, 400); g.fillStyle = bb; g.beginPath(); g.arc(150, 150, 85, 0, 7); g.fill(); g.fillStyle = "#222"; g.fillRect(110, 130, 20, 12); g.fillRect(170, 130, 20, 12); return c.toDataURL("image/jpeg").split(",")[1]; }, [c1, c2]);
+    const files = [["mom.jpg", await mk("#68c", "#fc9")], ["dad.jpg", await mk("#4a7", "#eb8")], ["dog.jpg", await mk("#c66", "#fea")]].map(([n, d]) => ({ name: n, mimeType: "image/jpeg", buffer: Buffer.from(d, "base64") }));
+    await pg.click("#trk"); await pg.waitForTimeout(250);
+    const [fc] = await Promise.all([pg.waitForEvent("filechooser"), pg.click("#joyAdd")]); await fc.setFiles(files);
+    await pg.waitForFunction(() => document.querySelectorAll("#joyTh img").length === 3, null, { timeout: 6000 });
+    assert(await pg.isVisible('[data-mem="5"]'), "Memory Lights should be in the menu");
+    await pg.click("#shX"); await pg.evaluate(() => __hrSim(70)); await pg.waitForTimeout(2500); await pg.click("#trk"); await pg.waitForTimeout(250);
+    await pg.click('[data-mem="5"]'); await pg.waitForTimeout(1500);
+    assert(await pg.evaluate(() => __MEM.on && __S.mt === 8 && document.body.classList.contains("memOn") && getComputedStyle(document.getElementById("memCv")).display === "block"), "Memory Lights should start full screen");
+    assert(await pg.isVisible("#ses") && /Lantern lake/.test(await pg.locator("#sesT").innerText()), "the session bar should show Lantern lake");
+    await pg.waitForFunction(() => __MEM.imgs.length === 3, null, { timeout: 6000 });
+    const e0 = await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); return __MEM.e; });
+    await pg.waitForTimeout(1200); const e1 = await pg.evaluate(() => __MEM.e); await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+    assert(Math.abs(e1 - e0) < .05, "locking the phone should pause the journey");
+    /* walk every place at a faster clock; in each one, check a photo is actually on screen */
+    const seenPhoto = {}; const ms = []; await pg.evaluate(() => { __MEM.spd = 6; });
+    for (let k = 0; k < 400; k++) { await pg.waitForTimeout(150); const o = await pg.evaluate(() => { if (!__MEM.on) return null; const P = __MEM.sc, L = __MEM.L, c = __MEM.cyc, B = __MEM.bloom; let on = 0; if (P === 0) on = L.length; else if (P === 1 || P === 2 || P === 3) on = c && c.pic && c.pic.soft ? 1 : 0; else on = B && B.some((f) => __MEM.e > 0) ? 1 : 0; return { P, on, sc: document.getElementById("sesT").textContent }; }); if (!o) break; if (o.on) seenPhoto[o.P] = 1; if (process.env.SHOTS && !ms[o.P] && o.on) { ms[o.P] = 1; await pg.waitForTimeout(o.P === 3 ? 2600 : o.P === 4 ? 6000 : 1500); await pg.screenshot({ path: "/tmp/mem" + o.P + ".png" }); } }
+    assert(Object.keys(seenPhoto).length === 5, "a photo should appear in all five places: " + JSON.stringify(seenPhoto));
+    await pg.waitForFunction(() => !__MEM.on, null, { timeout: 60000 });
+    const r = await pg.evaluate(() => ({ rep: !document.getElementById("joyRep").hidden, t: document.getElementById("joyRepT").textContent, txt: document.getElementById("joyRepB").innerText, bars: document.querySelectorAll("#joyRep .jbars > div").length, hist: JSON.parse(localStorage.getItem("realm-mem-hist") || "[]") }));
+    if (process.env.SHOTS) await pg.screenshot({ path: "/tmp/memrep.png" });
+    assert(r.rep && /MEMORY LIGHTS/.test(r.t) && r.bars === 5 && /Lantern/.test(r.txt) && /Heart rate/.test(r.txt), "the report should show the five places: " + r.t + " " + r.txt);
+    assert(r.hist.length === 1, "the session should be saved");
+    await pg.click("#joyDone"); await pg.waitForTimeout(2000);
+    assert(await pg.evaluate(() => __S.room === -1 && getComputedStyle(document.getElementById("memCv")).display === "none" && !document.body.classList.contains("memOn")), "Done should go home and clear the pictures");
+    await pg.click("#trk"); await pg.waitForTimeout(250); await pg.click('[data-mem="10"]'); await pg.waitForTimeout(2500); await pg.click("#sesX"); await pg.waitForTimeout(2000);
+    assert(await pg.evaluate(() => !__MEM.on && __S.room === -1 && getComputedStyle(document.getElementById("memCv")).display === "none"), "Stop in the first minute should go straight home");
+    await pg.waitForTimeout(500); assert((await pg.evaluate(() => __RM.mt)) === 0, "the music should stop after leaving");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("Realm: no room folds, flips or turns inside out", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto(url + "/realm.html"); await pg.waitForTimeout(900);
