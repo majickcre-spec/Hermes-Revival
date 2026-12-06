@@ -3156,7 +3156,11 @@ await S.test("🎸 REAL TAPS: Guitar Play Along held sideways keeps ▶/■ and 
     await pg.locator("#view .card:visible").filter({ hasText: /Play Along/ }).first().click(); await pg.waitForTimeout(1200);
     await pg.evaluate(() => document.getElementById("fbZone").scrollIntoView({ block: "center" })); await pg.waitForTimeout(700);
     assert(await pg.isVisible("#pmBar"), "the sideways controls should show while the real Start is off screen");
+    await pg.evaluate(() => { window.__sw = []; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.classList && n.classList.contains("pvsweep")) window.__sw.push(n.className); }))).observe(document.getElementById("fbZone"), { childList: true }); });
     await pg.tap("#pmGo"); await pg.waitForTimeout(1000); assert(/■/.test(await pg.locator("#pmGo").innerText()) && /Stop/.test(await pg.locator("#prgStart").innerText()), "▶ should start the progression");
+    await pg.waitForFunction(() => window.__sw.length > 0, null, { timeout: 6000 });
+    const sw = await pg.evaluate(() => { const z = document.getElementById("fbZone"), a = z.querySelector('.szs[data-s="0"]').getBoundingClientRect(), b2 = z.querySelector('.szs[data-s="5"]').getBoundingClientRect(); return { c: window.__sw[0], lowTop: a.top < b2.top }; });
+    assert(/\bv\b/.test(sw.c) && (/\bup\b/.test(sw.c) === !sw.lowTop), "a down strum should sweep across the strings from the low E toward the high e: " + JSON.stringify(sw));
     await pg.tap("#pmGo"); await pg.waitForTimeout(800); assert(/▶/.test(await pg.locator("#pmGo").innerText()), "■ should stop it");
     await pg.tap("#pmMn"); await pg.waitForTimeout(300); await pg.selectOption("#pmSel", { index: 2 }); await pg.waitForTimeout(700);
     assert((await pg.evaluate(() => document.getElementById("prgList").selectedIndex)) === 2, "the mini menu should switch the progression");
