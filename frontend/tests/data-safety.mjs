@@ -3147,6 +3147,28 @@ await S.test("🎸 REAL TAPS: Guitar → Play Along held sideways — swiping up
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🎸 REAL TAPS: Guitar Play Along held sideways keeps ▶/■ and a mini menu at the left edge once the real Start scrolls away — it starts and stops Progressions and Strums, the menu switches the progression, and it's gone in portrait and after ← back", async () => {
+    const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Guitar"); await pg.waitForTimeout(450);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Guitar$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.locator("#view .card:visible").filter({ hasText: /Play Along/ }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => document.getElementById("fbZone").scrollIntoView({ block: "center" })); await pg.waitForTimeout(700);
+    assert(await pg.isVisible("#pmBar"), "the sideways controls should show while the real Start is off screen");
+    await pg.tap("#pmGo"); await pg.waitForTimeout(1000); assert(/■/.test(await pg.locator("#pmGo").innerText()) && /Stop/.test(await pg.locator("#prgStart").innerText()), "▶ should start the progression");
+    await pg.tap("#pmGo"); await pg.waitForTimeout(800); assert(/▶/.test(await pg.locator("#pmGo").innerText()), "■ should stop it");
+    await pg.tap("#pmMn"); await pg.waitForTimeout(300); await pg.selectOption("#pmSel", { index: 2 }); await pg.waitForTimeout(700);
+    assert((await pg.evaluate(() => document.getElementById("prgList").selectedIndex)) === 2, "the mini menu should switch the progression");
+    await pg.evaluate(() => window.scrollTo(0, 0)); await pg.locator("#view button:visible").filter({ hasText: /^Strums$/ }).first().click(); await pg.waitForTimeout(1500);
+    assert(await pg.isVisible("#pmBar"), "Strums sideways should have the controls too"); await pg.tap("#pmGo"); await pg.waitForTimeout(1200);
+    assert(/Stop/.test(await pg.locator("#stGo").innerText()), "▶ should start the strum trainer"); await pg.tap("#pmGo"); await pg.waitForTimeout(600);
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(900); assert(!(await pg.isVisible("#pmBar")), "no sideways controls in portrait");
+    await pg.evaluate(() => window.scrollTo(0, 0)); await pg.locator("#eBack").click(); await pg.waitForTimeout(500); await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(900);
+    assert(!(await pg.isVisible("#pmBar")), "gone after leaving");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));

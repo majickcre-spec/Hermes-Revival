@@ -609,6 +609,7 @@ select.bigsel{background-image:linear-gradient(45deg,transparent 50%,#9BA1AC 50%
 .bgvNeck .bgcell.next::after{content:attr(data-l);font:900 .8rem system-ui;color:var(--gold)}
 .bgvNeck .bgcell.glow{background:var(--gold)!important}.bgvNeck .bgcell.glow::after{color:#241800}
 body.gated #sensFab,body.gated #brainFab{display:none!important}/* connect a sensor only after picking who is playing */
+#pmBar{position:fixed;left:8px;top:50%;transform:translateY(-50%);z-index:40;display:none;flex-direction:column;gap:12px}#pmBar button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(18,18,26,.88);color:#fff;font-size:20px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent}#pmBar button:active{transform:scale(.92)}#pmGo{background:linear-gradient(#f5b942,#e09a2a)!important;color:#1a1206!important;border:0!important}#pmGo.on{background:#e5534b!important;color:#fff!important}#pmMenu{position:fixed;left:70px;top:50%;transform:translateY(-50%);z-index:41;display:flex;flex-direction:column;gap:8px;background:rgba(18,18,26,.97);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px;max-width:min(320px,60vw);box-shadow:0 8px 28px rgba(0,0,0,.6)}#pmMenu select,#pmMenu button{min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#23232e;color:#fff;font:700 .95rem system-ui;padding:0 12px;text-align:left}
 </style>
 
 <canvas id="sky"></canvas>
@@ -11786,6 +11787,27 @@ function prgSchedule(){const a=ac(),ahead=0.1,spb=60/PRG.bpm;
     if(frets&&(b===0||b===2)){const down=(b===0);if(!(PRG.mic&&!PRG.band))strum(PRG.inst,frets,PRG.nextTime,down);PRG.visQ.push({t:PRG.nextTime,strum:down,frets:frets});}
     PRG.nextTime+=spb;PRG.beat++;if(PRG.beat>=4){PRG.beat=0;PRG.idx=(PRG.idx+1)%PRG.chords.length;if(PRG.idx===0)PRG.loops++;}}}
 function prgNeckShow(name){const w=document.getElementById("fbSvgWrap");if(!w||!prgNeckish())return;FB.inst=PRG.inst;FB.mode="chord";FB.adv=false;FB.chord=name;const sh=fbShapeFor(name);FB.win=sh?fbWinFor(sh):1;const sn=FB.showNotes;FB.showNotes=false;FB.pvHeld=true;w.innerHTML=fbSVG();FB.pvHeld=false;FB.showNotes=sn;}
+/* sideways guitar/ukulele: the neck fills the screen and the real Start button and menus scroll out of sight — a slim column at the left edge keeps ▶/■ and a mini menu one thumb away */
+function pmTick(){var bar=document.getElementById("pmBar");var land=innerWidth>innerHeight,vw=document.getElementById("view");
+  var btn=null;["prgStart","stGo","melGo"].some(function(id){var e=document.getElementById(id);if(e&&e.offsetParent!==null){btn=e;return true;}return false;});
+  var neck=document.getElementById("fbZone")||document.getElementById("stNeck");
+  var show=land&&vw&&!vw.hidden&&btn&&neck&&neck.offsetParent!==null;
+  if(show){var r=btn.getBoundingClientRect();if(r.top>=0&&r.bottom<=innerHeight)show=false;}
+  if(!show){if(bar)bar.style.display="none";var m0=document.getElementById("pmMenu");if(m0)m0.remove();return;}
+  if(!bar){bar=document.createElement("div");bar.id="pmBar";bar.innerHTML='<button type="button" id="pmGo" aria-label="Start or stop">▶</button><button type="button" id="pmMn" aria-label="Menu">☰</button>';document.body.appendChild(bar);
+    document.getElementById("pmGo").onclick=function(){var b=pmBtn();if(b)b.click();setTimeout(pmTick,60);};
+    document.getElementById("pmMn").onclick=function(){var m=document.getElementById("pmMenu");if(m){m.remove();return;}pmMenu();};}
+  bar.style.display="flex";var stop=/■|stop/i.test(btn.textContent||"");var g=document.getElementById("pmGo");g.textContent=stop?"■":"▶";g.classList.toggle("on",stop);}
+function pmBtn(){var b=null;["prgStart","stGo","melGo"].some(function(id){var e=document.getElementById(id);if(e&&e.offsetParent!==null){b=e;return true;}return false;});return b;}
+function pmMenu(){var vw=document.getElementById("view"),m=document.createElement("div");m.id="pmMenu";
+  var sel=[].slice.call(vw.querySelectorAll("select")).filter(function(s){return s.offsetParent!==null&&s.options.length>1;})[0];
+  var set=[].slice.call(vw.querySelectorAll("button")).filter(function(b){return /^\s*⚙️\s*Settings/.test(b.textContent)&&b.offsetParent!==null;})[0];
+  var h="";if(sel){h+='<select id="pmSel" aria-label="Choose">'+[].map.call(sel.options,function(o){return '<option value="'+o.value.replace(/"/g,"&quot;")+'"'+(o.value===sel.value?" selected":"")+'>'+esc(o.textContent)+'</option>';}).join("")+'</select>';}
+  if(set)h+='<button type="button" id="pmSet">⚙️ Settings</button>';h+='<button type="button" id="pmAll">⬆ All controls</button>';m.innerHTML=h;document.body.appendChild(m);
+  var ps=document.getElementById("pmSel");if(ps)ps.onchange=function(){sel.value=ps.value;sel.dispatchEvent(new Event("change",{bubbles:true}));m.remove();setTimeout(pmTick,80);};
+  var pt=document.getElementById("pmSet");if(pt)pt.onclick=function(){m.remove();set.click();};
+  document.getElementById("pmAll").onclick=function(){m.remove();var b=pmBtn();if(b)b.scrollIntoView({block:"center",behavior:"smooth"});};}
+setInterval(pmTick,400);addEventListener("resize",function(){setTimeout(pmTick,120);});
 function fbScrollable(){var h=false;try{h=fbHoriz();}catch(e){}["fbBox","fbTouch","fbZone"].forEach(function(id){var e=document.getElementById(id);if(e){e.style.touchAction=(h&&id==="fbZone")?"none":"pan-y";e.dataset.scroll="1";}});
   if(!window.__fbScrRz){window.__fbScrRz=1;addEventListener("resize",function(){if(document.getElementById("fbZone")&&document.getElementById("fbZone").dataset.scroll==="1")fbScrollable();});}}
 function prgNeckMount(box,name){box.style.display="block";box.innerHTML='<div id="fbStage" style="overflow:hidden;border-radius:14px;padding-bottom:14px"><div id="fbScaler" style="transform-origin:0 0;transition:transform .6s ease"><div id="fbBox" style="position:relative"><div id="fbSvgWrap"></div><div id="fbTouch" style="position:absolute;left:0;top:0;right:0;bottom:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none"></div></div><div id="fbZone" style="touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;margin-top:-4.6%;position:relative;overflow:hidden;filter:drop-shadow(0 10px 20px rgba(0,0,0,.45))"></div></div></div>';FB.inst=PRG.inst;prgNeckShow(name);setTimeout(prgCam,50);const z=document.getElementById("fbZone");z.innerHTML=fbZoneSVG();fbBindZone(z);fbBindTouch(document.getElementById("fbTouch"));fbScrollable();}
