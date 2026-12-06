@@ -1,0 +1,56 @@
+// DEPENDENCY TEST: what else could this change break?
+// Compares the app with the last pushed version function by function, follows the call chain upward
+// (a change to the mic code also hits every screen that uses the mic), maps that to features, and runs
+// those features' full REAL TAPS walkthroughs. Run before every push: node tests/deps.mjs [base-ref]
+import { execSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const FILE = "src/pages/music-theory.game.html", REALM = "public/realm.html";
+const base = process.argv[2] || "HEAD", head = process.argv[3] || null;  /* optional: compare two pushed versions (DRY=1 lists without running) */
+const show = (ref, f) => { try { return execSync(`git show ${ref}:./${f}`, { maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch (e) { return ""; } };
+
+/* top-level functions and declarations, each with its text */
+function parts(src) {
+  const out = new Map(), rx = /^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(|^(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=/gm; const hits = [];
+  let m; while ((m = rx.exec(src))) hits.push([m.index, m[1] || m[2]]);
+  hits.forEach(([i, n], k) => { const end = k + 1 < hits.length ? hits[k + 1][0] : src.length; out.set(n, (out.get(n) || "") + src.slice(i, end)); });
+  return out;
+}
+/* features: which code belongs to which feature, and the walkthroughs that prove it still works (Travis's protected flows) */
+const FEATURES = [
+  ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["Karaoke"]],
+  ["Vocal genre training", /^(vx|VX|renderStyleMenu|toneMenu|voxOpen|voxScreen|renderTone|playSing)/, ["Sing in a style", "genre reference", "Vocal Training", "after watching a reference"]],
+  ["Microphone", /^(ensureMic|stopMic|micReady|micIdleOff|micBusy|micLive|voxGate|voxPitch|voxRms|VOXG|VOX_AN|MIC$|mixRec)/, ["Sing in a style", "Karaoke", "after watching a reference", "TV delay"]],
+  ["Sound output", /^(acOut|outK|outLevel|outTap|outRms|outRecent|ac$|AC$|pluck|playNote|_oConnect|audioPlaybackCategory)/, ["Speaker loudness", "Sing in a style", "Play Along held sideways", "Strum patterns"]],
+  ["Guitar & ukulele", /^(fb|FB|prg|PRG|st[A-Z]|ST$|renderStrings|renderFretboard|renderStrumTrainer|pm[A-Z]|hwy|HWY|mel[A-Z]|MEL$)/, ["Guitar section", "Play Along held sideways", "keeps ▶/■", "Strum patterns"]],
+  ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving", "Heart"]],
+  ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "Change code", "One person", "Heads of Things is private"]],
+  ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Lyric Lab", "two windows"]],
+  ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime", "Metronome"]],
+  ["Saved data (everything)", /^(save|load|_pk|_aid|ktsTouch|devBackup|devRestore)$/, ["damaged save", "two windows", "Backups"]],
+];
+
+const oldA = parts(show(base, FILE)), newA = parts(head ? show(head, FILE) : readFileSync(FILE, "utf8"));
+const changed = new Set(); for (const [n, t] of newA) if (oldA.get(n) !== t) changed.add(n); for (const n of oldA.keys()) if (!newA.has(n)) changed.add(n);
+/* who calls what */
+const names = [...newA.keys()], callers = new Map(names.map((n) => [n, new Set()]));
+for (const [n, t] of newA) for (const m of names) if (m !== n && m.length > 2 && t.includes(m) && new RegExp("\\b" + m.replace(/\$/g, "\\$") + "\\b").test(t)) callers.get(m).add(n);
+const hit = new Set(changed); let frontier = [...changed];
+for (let d = 0; d < 3 && frontier.length; d++) { const nx = []; for (const n of frontier) for (const c of callers.get(n) || []) if (!hit.has(c)) { hit.add(c); nx.push(c); } frontier = nx; }
+const realmChanged = show(base, REALM) !== (head ? show(head, REALM) : readFileSync(REALM, "utf8"));
+
+const feats = FEATURES.filter(([, rx]) => [...hit].some((n) => rx.test(n)));
+const tests = new Set(feats.flatMap(([, , t]) => t)); if (realmChanged) ["Realm Joy", "Joy Journey", "Realm Heart sync"].forEach((t) => tests.add(t));
+console.log("Dependency check against " + base + ":");
+console.log("  changed code: " + ([...changed].slice(0, 30).join(", ") || "none") + (changed.size > 30 ? " …(+" + (changed.size - 30) + ")" : "") + (realmChanged ? " · Realm" : ""));
+console.log("  features it can reach: " + (feats.map((f) => f[0]).join(", ") || "none") + (realmChanged ? (feats.length ? ", " : "") + "Realm" : ""));
+if (!tests.size) { console.log("  nothing else to re-test."); process.exit(0); }
+if (process.env.DRY) { console.log("  would re-test: " + [...tests].join(" · ")); process.exit(0); }
+let ok = true; const t0 = Date.now();
+for (const t of tests) for (const suite of ["tests/data-safety.mjs", "tests/smoke.mjs"]) {
+  const r = spawnSync("node", [suite], { env: { ...process.env, ONLY: t, QUICK: "", SHARD: "" }, encoding: "utf8", timeout: 400000 });
+  const lines = (r.stdout || "").split("\n").filter((l) => /^\s+[✓✗]/.test(l) || /^\s{6}\S/.test(l));
+  lines.forEach((l) => console.log(l.slice(0, 170))); if (lines.some((l) => /✗/.test(l)) || r.status === null) ok = false;
+}
+console.log("  " + (ok ? "✓ every affected feature still works" : "✗ something this change reaches is broken — do not push") + "  (" + Math.round((Date.now() - t0) / 1000) + "s)");
+process.exit(ok ? 0 : 1);
