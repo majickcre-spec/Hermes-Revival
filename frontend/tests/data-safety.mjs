@@ -3258,10 +3258,12 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
         if (yt) window.YT = { Player: function (el, o) { const self = this; let st = -1, base = o.playerVars && o.playerVars.start || 0, t0 = 0, pos = base; const DUR = 16;
           const now = () => st === 1 ? Math.min(DUR, pos + (performance.now() - t0) / 1000) : pos;
           self.getCurrentTime = () => now(); self.getPlayerState = () => st; self.seekTo = (t) => { pos = t; t0 = performance.now(); };
-          self.playVideo = () => { if (st !== 1) { if (!window.__tap && st === -1) { window.__blocked++; return; } t0 = performance.now(); st = 1; } }; self.pauseVideo = () => { if (st === 1) { pos = now(); st = 2; } }; self.destroy = () => { st = -1; };
+          self.playVideo = () => { if (st !== 1) { if (!window.__tap) { window.__blocked++; return; } t0 = performance.now(); st = 1; } }; self.pauseVideo = () => { if (st === 1) { pos = now(); st = 2; } }; self.destroy = () => { st = -1; };
+          /* like iPhone: switching the mic on pauses a playing video, and only a tap can resume it */
+          (window.__yts = window.__yts || []).push(self); self.__micPause = () => { if (st === 1) { pos = now(); st = 2; window.__pausedByMic = (window.__pausedByMic || 0) + 1; } };
           setInterval(() => { if (st === 1 && now() >= DUR) { pos = DUR; st = 0; o.events && o.events.onStateChange && o.events.onStateChange({ data: 0 }); } }, 100);
           setTimeout(() => o.events && o.events.onReady && o.events.onReady({}), 50); } };
-        navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); /* a real mic takes a moment to switch on */ const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
+        navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); /* a real mic takes a moment to switch on */ (window.__yts || []).forEach((p) => p.__micPause && p.__micPause()); const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const og = c.createGain(); og.gain.value = 0; o.connect(og); og.connect(d); o.start();
           window.__voice = { sing: (f) => { if (f) { o.frequency.setValueAtTime(f, c.currentTime); og.gain.setTargetAtTime(0.06, c.currentTime, 0.02); } else og.gain.setTargetAtTime(0, c.currentTime, 0.02); } }; return d.stream; };
       }, yt);
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
@@ -3290,8 +3292,10 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
       await pg.evaluate((shift) => { clearInterval(window.__iv); const s = KK.songs[0]; window.__iv = setInterval(() => { const ifr = 0; const p = document.querySelector("#kkV"); let mt = null; try { mt = window.__kkt ? window.__kkt() : null; } catch (e) {} }, 1000); }, shift);
       // drive the fake voice from the melody and the stand-in clock
       await pg.evaluate((shift) => { clearInterval(window.__iv2); const mel = KK.songs[0].mel; const t0 = performance.now(); window.__iv2 = setInterval(() => { const t = (performance.now() - t0) / 1000; const n = mel.notes.find((n) => t >= n.t && t < n.t + n.d); window.__voice.sing(n ? 440 * Math.pow(2, (n.m + shift - 69) / 12) : 0); }, 30); }, shift);
+      if (process.env.SHOTS && !globalThis.__kkShot) { globalThis.__kkShot = 1; await pg.waitForTimeout(5000); await pg.screenshot({ path: "/tmp/kklane.png" }); }
       for (let k = 0; k < 80 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) await pg.waitForTimeout(400);
       assert((await pg.evaluate(() => window.__blocked)) === 0, "the video should start right on the Start tap (iPhone refuses a play that waits for the mic)");
+      assert(!(await pg.evaluate(() => window.__pausedByMic)), "switching the mic on must not pause the song (iPhone pauses a playing video when the mic starts)");
       await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); }); return pg.locator("#kkRes").innerText(); };
     const r1 = await singRun(0); const s1 = +(r1.match(/\n(\d+)\n/) || [])[1];
     assert(/Sky/.test(r1) && /Melody/.test(r1) && /\d+\/\d+ notes/.test(r1) && /Pitch/.test(r1) && /Rhythm/.test(r1) && /Overall/.test(r1) && s1 >= 70, "an on-melody run should score well with Melody / Pitch / Rhythm / Overall: " + r1);
