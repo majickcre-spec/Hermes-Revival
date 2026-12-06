@@ -123,7 +123,7 @@ export function suite(name, opt = {}) {
   const results = [];
   return {
     async test(label, fn) {
-      if (process.env.ONLY && !label.includes(process.env.ONLY)) return;   // ONLY="part of a name" runs just that test
+      if (process.env.ONLY && !process.env.ONLY.split("||").some((o) => o && label.includes(o))) return;   // ONLY="part of a name" (or several, joined by ||) runs just those tests
       if (process.env.QUICK && !opt.always && (SLOW_RX.test(label) || !DATA_RX.test(label))) return;
       const my = _idx++;
       if (SHARD.length === 2 && SHARD[1] > 1 && my % SHARD[1] !== SHARD[0]) return;

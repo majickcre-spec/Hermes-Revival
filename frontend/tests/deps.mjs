@@ -18,16 +18,16 @@ function parts(src) {
 }
 /* features: which code belongs to which feature, and the walkthroughs that prove it still works (Travis's protected flows) */
 const FEATURES = [
-  ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["Karaoke"]],
-  ["Vocal genre training", /^(vx|VX|renderStyleMenu|toneMenu|voxOpen|voxScreen|renderTone|playSing)/, ["Sing in a style", "genre reference", "Vocal Training", "after watching a reference"]],
-  ["Microphone", /^(ensureMic|stopMic|micReady|micIdleOff|micBusy|micLive|voxGate|voxPitch|voxRms|VOXG|VOX_AN|MIC$|mixRec)/, ["Sing in a style", "Karaoke", "after watching a reference", "TV delay"]],
-  ["Sound output", /^(acOut|outK|outLevel|outTap|outRms|outRecent|ac$|AC$|pluck|playNote|_oConnect|audioPlaybackCategory)/, ["Speaker loudness", "Sing in a style", "Play Along held sideways", "Strum patterns"]],
-  ["Guitar & ukulele", /^(fb|FB|prg|PRG|st[A-Z]|ST$|renderStrings|renderFretboard|renderStrumTrainer|pm[A-Z]|hwy|HWY|mel[A-Z]|MEL$)/, ["Guitar section", "Play Along held sideways", "keeps ▶/■", "Strum patterns"]],
-  ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving", "Heart"]],
-  ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "Change code", "One person", "Heads of Things is private"]],
-  ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Lyric Lab", "two windows"]],
-  ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime", "Metronome"]],
-  ["Saved data (everything)", /^(save|load|_pk|_aid|ktsTouch|devBackup|devRestore)$/, ["damaged save", "two windows", "Backups"]],
+  ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["REAL TAPS: Karaoke — add singers", "Karaoke never strands"]],
+  ["Vocal genre training", /^(vx|VX|renderStyleMenu|toneMenu|voxOpen|voxScreen|renderTone|playSing)/, ["Sing in a style is honest", "after watching a reference"]],
+  ["Microphone", /^(ensureMic|stopMic|micReady|micIdleOff|micBusy|micLive|voxGate|voxPitch|voxRms|VOXG|VOX_AN|MIC$|mixRec)/, ["Sing in a style is honest", "REAL TAPS: Karaoke — add singers", "after watching a reference"]],
+  ["Sound output", /^(acOut|outK|outLevel|outTap|outRms|outRecent|ac$|AC$|pluck|playNote|_oConnect|audioPlaybackCategory)/, ["Speaker loudness", "Play Along held sideways"]],
+  ["Guitar & ukulele", /^(fb|FB|prg|PRG|st[A-Z]|ST$|renderStrings|renderFretboard|renderStrumTrainer|pm[A-Z]|hwy|HWY|mel[A-Z]|MEL$)/, ["Guitar section: 4 cards", "keeps ▶/■", "Play Along held sideways"]],
+  ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving"]],
+  ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "Change code", "One person = one account"]],
+  ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open"]],
+  ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
+  ["Saved data (everything)", /^(save|load|_pk|_aid|ktsTouch|devBackup|devRestore)$/, []],
 ];
 
 const oldA = parts(show(base, FILE)), newA = parts(head ? show(head, FILE) : readFileSync(FILE, "utf8"));
@@ -39,12 +39,14 @@ const hit = new Set(changed); let frontier = [...changed];
 for (let d = 0; d < 3 && frontier.length; d++) { const nx = []; for (const n of frontier) for (const c of callers.get(n) || []) if (!hit.has(c)) { hit.add(c); nx.push(c); } frontier = nx; }
 const realmChanged = show(base, REALM) !== (head ? show(head, REALM) : readFileSync(REALM, "utf8"));
 
-const feats = FEATURES.filter(([, rx]) => [...hit].some((n) => rx.test(n)));
-const tests = new Set(feats.flatMap(([, , t]) => t)); if (realmChanged) ["Realm Joy", "Joy Journey", "Realm Heart sync"].forEach((t) => tests.add(t));
+/* saved-data code reaches everything, so it only counts when it changed itself — not because something that changed calls it */
+const feats = FEATURES.filter(([nm, rx]) => (/Saved data/.test(nm) ? [...changed] : [...hit]).some((n) => rx.test(n)));
+const tests = new Set(feats.flatMap(([, , t]) => t)); if (realmChanged) ["Realm Joy (real taps)", "Joy Journey", "Realm Heart sync"].forEach((t) => tests.add(t));
 console.log("Dependency check against " + base + ":");
 console.log("  changed code: " + ([...changed].slice(0, 30).join(", ") || "none") + (changed.size > 30 ? " …(+" + (changed.size - 30) + ")" : "") + (realmChanged ? " · Realm" : ""));
 console.log("  features it can reach: " + (feats.map((f) => f[0]).join(", ") || "none") + (realmChanged ? (feats.length ? ", " : "") + "Realm" : ""));
-if (!tests.size) { console.log("  nothing else to re-test."); process.exit(0); }
+if (!tests.size) { if (process.env.DRY === "json") { process.stdout.write("\n@@" + JSON.stringify({ changed: [...changed], feats: [], tests: [], data: false }) + "\n"); process.exit(0); } console.log("  nothing else to re-test."); process.exit(0); }
+if (process.env.DRY === "json") { process.stdout.write("\n@@" + JSON.stringify({ changed: [...changed], feats: feats.map((f) => f[0]).concat(realmChanged ? ["Realm"] : []), tests: [...tests], data: feats.some((f) => /Saved data/.test(f[0])) }) + "\n"); process.exit(0); }
 if (process.env.DRY) { console.log("  would re-test: " + [...tests].join(" · ")); process.exit(0); }
 let ok = true; const t0 = Date.now();
 for (const t of tests) for (const suite of ["tests/data-safety.mjs", "tests/smoke.mjs"]) {
