@@ -3198,6 +3198,37 @@ await S.test("🔊 Speaker loudness: the app's sound comes out loud enough for a
     await ctx.close();
   });
 
+await S.test("🎄 REAL TAPS: Karaoke built-in carols — tap a carol, it opens with no video, ▶ Start plays the count-in + piano + melody guide, the words show line by line on the note grid, singing the melody scores, and it ends on its own", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.addInitScript(() => { if (window !== window.top) return; window.__notes = 0;
+      navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const g = c.createGain(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__voice = { o, g, c }; return d.stream; };
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+    assert((await pg.locator("[data-kcar]").count()) === 4, "four carols should be offered in the holiday season");
+    await pg.locator('[data-kcar="jingle"]').click(); await pg.waitForTimeout(1200);
+    assert(/Jingle Bells/.test(await pg.locator("#kkV").innerText()) && !(await pg.locator("#kkV iframe").count()), "the carol should open with its own card, no video");
+    await pg.evaluate(() => { const o = window.playTone, p = window.sfPlayKey; window.playTone = function () { window.__notes++; return o.apply(this, arguments); }; window.sfPlayKey = function () { const r = p.apply(this, arguments); if (r) window.__notes++; return r; }; });
+    await pg.locator("#kkStart").click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
+    /* sing the melody: follow the carol's own notes */
+    await pg.evaluate(() => { const c = KK_CAROLS.find((x) => x.id === "jingle"), mel = kkCarolMel(c), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 40) setTimeout(go, 20); })(); });
+    await pg.waitForTimeout(4500);
+    const mid = await pg.evaluate(() => ({ ly: document.getElementById("kkLy").innerText, n: window.__notes }));
+    if (process.env.SHOTS) await pg.screenshot({ path: "/tmp/carol1.png" });
+    assert(mid.n > 10, "the piano backing and melody guide should be playing: " + mid.n + " notes");
+    assert(/Jin/.test(mid.ly) && /bells/.test(mid.ly), "the words should show: " + mid.ly);
+    for (let k = 0; k < 120 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) await pg.waitForTimeout(500);
+    const res = await pg.locator("#kkRes").innerText();
+    if (process.env.SHOTS) await pg.screenshot({ path: "/tmp/carol2.png" });
+    assert(/Sing again/.test(await pg.locator("#kkStart").innerText()), "the carol should end on its own");
+    assert(!/too short/.test(res) && /\d/.test(res), "singing the melody should give a score: " + res.slice(0, 120));
+    const saved = await pg.evaluate(() => JSON.parse(localStorage.getItem("majick-karaoke")).songs.find((s) => s.carol === "jingle"));
+    assert(saved && !saved.yt, "the carol should be in My songs (no video)");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));

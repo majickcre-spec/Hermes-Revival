@@ -18,7 +18,7 @@ function parts(src) {
 }
 /* features: which code belongs to which feature, and the walkthroughs that prove it still works (Travis's protected flows) */
 const FEATURES = [
-  ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["REAL TAPS: Karaoke — add singers", "Karaoke never strands"]],
+  ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["REAL TAPS: Karaoke — add singers", "Karaoke never strands", "built-in carols"]],
   ["Vocal genre training", /^(vx|VX|renderStyleMenu|toneMenu|voxOpen|voxScreen|renderTone|playSing)/, ["Sing in a style is honest", "after watching a reference"]],
   ["Microphone", /^(ensureMic|stopMic|micReady|micIdleOff|micBusy|micLive|voxGate|voxPitch|voxRms|VOXG|VOX_AN|MIC$|mixRec)/, ["Sing in a style is honest", "REAL TAPS: Karaoke — add singers", "after watching a reference"]],
   ["Sound output", /^(acOut|outK|outLevel|outTap|outRms|outRecent|ac$|AC$|pluck|playNote|_oConnect|audioPlaybackCategory)/, ["Speaker loudness", "Play Along held sideways"]],
