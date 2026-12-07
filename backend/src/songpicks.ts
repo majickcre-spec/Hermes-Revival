@@ -77,13 +77,19 @@ export async function ytSearch(acc: string, q0: string, raw = false): Promise<{ 
   /* Karaoke Find shows karaoke versions only — never the original music video, a live clip, a reaction or a lesson */
   const kar = (v: any) => isKaraokeVideo(v, pref);
   const ok = vids.filter(kar);
-  ok.sort((a: any, b: any) => (pref.test(b.channel) ? 1 : 0) - (pref.test(a.channel) ? 1 : 0));
+  ok.sort((a: any, b: any) => karaokeRank(b, pref) - karaokeRank(a, pref));
   return { videos: ok.slice(0, 5) };
 }
 
 export function isKaraokeVideo(v: { title: string; channel: string }, pref = /sing king|karafun|stingray|sing2piano|zoom karaoke|karaoke version/i): boolean {
   return (/karaoke|sing[ -]?along|backing track|instrumental|minus one|no vocals?|without vocals?|piano accompaniment/i.test(v.title) || pref.test(v.channel))
     && !/reaction|tutorial|lesson|how to sing|vocal cover|\bcover\b(?!.*karaoke)|official (music )?video|\blive\b(?!.*karaoke)/i.test(v.title);
+}
+/* best karaoke version first: trusted karaoke channels and proper 'karaoke version / with lyrics' uploads; odd variants (slowed, sped up, 8D, remix, changed key) last */
+export function karaokeRank(v: { title: string; channel: string }, pref = /sing king|karafun|stingray|sing2piano|zoom karaoke|karaoke version/i): number {
+  let r = 0; if (pref.test(v.channel)) r += 3; if (/karaoke version|karaoke with lyrics|\(karaoke\)|\[karaoke\]|karaoke - |- karaoke/i.test(v.title)) r += 2; else if (/karaoke/i.test(v.title)) r += 1;
+  if (/slowed|sped up|speed up|8d|reverb|remix|nightcore|lower key|higher key|male key|female key|key of|-\d semitones?|\+\d semitones?|acoustic version|piano version|guitar version|short|#shorts/i.test(v.title)) r -= 3;
+  return r;
 }
 const ytChk = new Map<string, { st: string; at: number }>();
 export async function ytCheck(ids0: string): Promise<Record<string, string>> {

@@ -808,8 +808,32 @@ export async function run() {
       const res = (await pg.locator("#kkRes").innerText()).trim();
       if (id === "wish") await pg.screenshot({ path: "/tmp/carol-wish-grade.png" });
       assert(/\d/.test(res) && !/too short/i.test(res), id + ": stopping part-way should still grade what you sang: " + JSON.stringify(res.slice(0, 160)));
+      { const mm = res.match(/(\d+)\/(\d+) notes/); assert(mm && +mm[1] >= +mm[2] * 0.6, id + ": singing the melody right should score most notes (a 0 means the mic went deaf): " + res.replace(/\n/g, " ").slice(0, 160)); }
       assert(!errs.length, errs.join(" | ")); await ctx.close();
     }
+  });
+
+  await S.test("🏆 REAL TAPS: Karaoke leaderboard keeps singers straight — ▶ Sing again scores the SAME singer; only “Name's turn” moves to the next person", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.addInitScript(() => { if (window !== window.top) return;
+      navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__voice = { o, g, c }; return d.stream; };
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.evaluate(() => { const D = kkData(); D.singers = [{ name: "Ana" }, { name: "Ben" }]; D.turn = 0; D.results = []; kkSave(); renderKaraoke(); }); await pg.waitForTimeout(400);
+    await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
+    const round = async (btn) => { await pg.locator(btn).click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
+      await pg.evaluate(() => { const mel = kkCarolMel(KK_CAROLS.find((x) => x.id === "wish")), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 14) setTimeout(go, 20); })(); });
+      await pg.waitForTimeout(12500); await pg.locator("#kkStart").click(); await pg.waitForTimeout(1200);
+      return { who: await pg.locator("#kkRes .kk-who").innerText().catch(() => ""), names: await pg.evaluate(() => kkData().results.map((r) => r.name)) }; };
+    const r1 = await round("#kkStart"); assert(r1.who === "Ana" && r1.names.join() === "Ana", "first round should be Ana's: " + JSON.stringify(r1));
+    assert(/Ana/.test(await pg.locator("#kkWho").innerText()), "after a score, the singer should still be Ana until Next");
+    const r2 = await round("#kkStart"); assert(r2.names.join() === "Ana,Ana", "▶ Sing again must score Ana again, not Ben: " + JSON.stringify(r2));
+    const r3 = await round("#kkNext"); assert(r3.who === "Ben" && r3.names.join() === "Ana,Ana,Ben", "“Ben's turn” should score Ben: " + JSON.stringify(r3));
+    await pg.screenshot({ path: "/tmp/kk-turns.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {

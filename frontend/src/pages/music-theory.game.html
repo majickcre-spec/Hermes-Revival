@@ -2134,10 +2134,10 @@ function autoCorrelateAC(buf,sr){
 function micBusy(){try{return !!(VOX.on||(typeof LUC!=="undefined"&&LUC.on)||(typeof MED!=="undefined"&&MED.jSess)||MIXREC);}catch(e){return false;}}
 function micIdleOff(){if(micStream&&!micBusy())stopMic();}
 /* iPhone can cut the mic in the middle of a session (a notification, Siri, another app's audio, a video): the track ends, goes muted,
-   or sends pure digital silence — and the screen sits there deaf. While a vocal session is listening, reopen it (at most every 3 s). */
-var MICDOG={zero:0,last:0};setInterval(function(){try{if(!VOX.on||document.hidden||!micStream)return;var t=micStream.getAudioTracks()[0],now=performance.now(),dead=!t||t.readyState==="ended"||t.muted;
-  if(!dead){if(voxRms()===0){if(!MICDOG.zero)MICDOG.zero=now;dead=now-MICDOG.zero>1500;}else MICDOG.zero=0;}
-  if(dead&&now-MICDOG.last>3000){MICDOG.last=now;MICDOG.zero=0;window.__micStale=true;try{ac().resume();}catch(e){}ensureMic();}}catch(e){}},700);
+   — and the screen sits there deaf. While a vocal session is listening, reopen it (at most every 3 s). */
+/* only when iPhone really cut it (the track ended or went muted) — and never while a karaoke video is on screen, since opening the mic pauses a playing video on iPhone */
+var MICDOG={last:0};setInterval(function(){try{if(!VOX.on||document.hidden||!micStream)return;if(document.querySelector("#kkV iframe"))return;var t=micStream.getAudioTracks()[0],now=performance.now(),dead=!t||t.readyState==="ended"||t.muted;
+  if(dead&&now-MICDOG.last>3000){MICDOG.last=now;window.__micStale=true;try{ac().resume();}catch(e){}ensureMic();}}catch(e){}},700);
 document.addEventListener("visibilitychange",function(){if(document.hidden)micIdleOff();});
 function micReady(fn){if(toneAnalyser){fn();return;}ensureMic().then(function(ok){if(ok)fn();});}
 function stopMic(){
@@ -3231,12 +3231,12 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
       var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R});if(D.results.length>300)D.results.splice(0,D.results.length-300);
       var bean=0;if(me.pid&&me.pid===activeId())bean=earn("karaoke",gr==="S"?10:gr==="A"?8:gr==="B"?6:gr==="C"?3:1,40);
       var best=D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).reduce(function(m,r){return Math.max(m,r.score);},0);
-      D.turn=((D.turn||0)+1)%S.length;kkSave();var nx=S[D.turn%S.length];
+      /* the turn only moves on when you tap "Next's turn" — "Sing again" is the same singer, so a retry never lands on the next person's name */var nxI=((D.turn||0)+1)%S.length,nx=S[nxI];
       var parts=card.html;
       $("#kkRes").innerHTML='<div class="idea-fb" style="text-align:center;margin-top:10px"><div class="kk-who">'+esc(me.name)+'</div><div style="font:900 3rem/1.1 system-ui;color:var(--gold)">'+sc+'</div><div style="font-weight:800">'+gr+(sc>=best&&D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).length>1?' · 🎉 personal best':'')+'</div><div style="font-size:.8rem;color:var(--muted);margin-top:2px">Overall</div>'+parts+(voice.msg&&!R?'<div class="site-note">'+voice.msg+'</div>':'')+(bean?'<div class="bean-note">+'+bean+' 🫘</div>':'')+
         '<div class="actions" style="justify-content:center"><button class="btn" id="kkNext">🎤 '+esc(nx.name)+'’s turn</button><button class="btn ghost" id="kkBoard">🏆 Leaderboard</button></div></div>';
-      $("#kkWho").textContent="🎤 "+nx.name;who=nx;
-      $("#kkNext").onclick=function(){$("#kkRes").innerHTML="";$("#kkStart").click();};$("#kkBoard").onclick=function(){teardown();teardown=function(){};renderKaraoke();};}
+      
+      $("#kkNext").onclick=function(){D.turn=nxI;kkSave();who=nx;$("#kkWho").textContent="🎤 "+nx.name;$("#kkRes").innerHTML="";$("#kkStart").click();};$("#kkBoard").onclick=function(){teardown();teardown=function(){};renderKaraoke();};}
     return {stop:stop};}}
 
 function vfReps(){var d=load(mk("voice","flowReps"),null);return d==null?1:+d;}
