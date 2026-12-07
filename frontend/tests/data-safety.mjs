@@ -700,6 +700,33 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🔑 REAL TAPS: sign-in on an iPhone — a code with an autofill trailing space or a \"smart\" dash still signs in (as typed is tried first), 👁 shows the code, and a real wrong code says which name was tried", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); await fakeApi(ctx, null);
+    const tried = [];
+    await ctx.route(/api\.test\/api\/auth\/login/, (r) => { const q = JSON.parse(r.request().postData() || "{}"); tried.push(q.code);
+      const ok = String(q.username).trim().toLowerCase() === "sky" && q.code === "sky--1234";
+      return r.fulfill({ status: ok ? 200 : 401, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify(ok ? { token: "tok-sky", username: "Sky" } : { error: "Wrong name or code." }) }); });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700);
+    await pg.locator("#gateSwitch").click(); await pg.waitForTimeout(300);
+    await pg.locator("#caName").fill("Sky"); await pg.locator("#caCode").fill("sky\u20141234 ");   /* what an iPhone can put in the box: smart dash + trailing space */
+    assert(await pg.locator("#caCode").getAttribute("type") === "password", "code should start hidden");
+    await pg.locator("#caEye").click(); assert(await pg.locator("#caCode").getAttribute("type") === "text", "👁 should show the code");
+    await pg.screenshot({ path: "/tmp/signin-eye.png" });
+    await pg.locator("#caEye").click(); assert(await pg.locator("#caCode").getAttribute("type") === "password", "👁 again should hide it");
+    await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
+    assert(tried[0] === "sky\u20141234 ", "the code as typed must be tried first: " + JSON.stringify(tried));
+    assert(/Signed in as/i.test(await pg.locator("#cloudBar").innerText()), "Sky should be signed in after the cleaned retry — tried " + JSON.stringify(tried));
+    /* a really wrong code: one try, no retry, a clear message naming who was tried */
+    await pg.evaluate(() => acctSwitch()); await pg.waitForTimeout(300); tried.length = 0;
+    await pg.locator("#caName").fill("Sky"); await pg.locator("#caCode").fill("nope9999"); await pg.locator("#caGo").click(); await pg.waitForTimeout(900);
+    const fb = await pg.locator("#caFb").innerText(); assert(tried.length === 1, "a clean wrong code should be tried once: " + tried.length);
+    assert(/Sky/.test(fb) && /👁/.test(fb), "the error should name who was tried and point to 👁: " + fb);
+    await pg.screenshot({ path: "/tmp/signin-wrong.png" });
+    const wide = await pg.evaluate(() => [...document.querySelectorAll("#gate *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "something runs off the right edge");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
