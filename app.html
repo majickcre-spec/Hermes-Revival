@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="0eb97dd81e79";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="396019505afe";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2147,7 +2147,7 @@ function stopMic(){
   setTimeout(audioPlaybackCategory,60);
 }
 function micHelp(){var iOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
-  return iOS?"Allow the mic — in Bluefy: aA menu → Website Settings → Microphone → Allow, then try again."
+  return iOS?"Allow the mic: tap aA in the address bar → Website Settings → Microphone → Allow, then try again."
   :"Allow the mic: click the 🎙/🔒 icon by the address bar → Microphone → Allow. On a Mac, also check System Settings → Privacy & Security → Microphone and switch your browser on, then reload.";}
 async function micInputs(){try{var ds=await navigator.mediaDevices.enumerateDevices();return ds.filter(function(d){return d.kind==="audioinput";});}catch(e){return [];}}
 async function ensureMic(){
@@ -3179,11 +3179,17 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
     pw.document.head.innerHTML='<style>body{margin:0;padding:10px;background:#0b0f17;color:#fff;font-family:system-ui}.btn,.rchip{font:inherit}#kkHint,#kkExtRow,#kkRes,#kkBig,#kkPop,#kkBigX{display:none!important}</style>'+kkCss();
     pw.document.body.appendChild(side);setTimeout(function(){drawLane(0,[]);},60);pw.addEventListener("pagehide",function(){home.appendChild(side);});}catch(e){hint.textContent="Pop out isn't available in this browser.";}};
   document.querySelectorAll("[data-kn]").forEach(function(b){b.onclick=function(){s.offset=Math.round(((s.offset||0)+(+b.dataset.kn))*10)/10;kkSave();hint.textContent="Melody moved "+(s.offset>0?"+":"")+s.offset.toFixed(1)+" s";};});
-  $("#kkStart").onclick=function(){var b=this;if(run){run.stop(false);return;}
+  $("#kkStart").onclick=function(){var b=this;if(run){run.stop(false);return;}if(b.dataset.wait){delete b.dataset.wait;try{player&&player.pauseVideo();}catch(e){}b.textContent="▶ Start";return;}b.dataset.wait="1";
     /* iPhone only lets a video start right inside the tap: start it now, then switch the mic on (and nudge play again in case the mic switch paused it) */
     var now=pReady&&player&&!s.ext;if(now){try{player.seekTo(s.start||0,true);player.playVideo();}catch(e){}}
-    micReady(function(){ready.then(function(p){if(!p)return;try{if(!now){p.seekTo(s.start||0,true);p.playVideo();}}catch(e){}if(p.ext)hint.textContent="📺 Following YouTube — sing!";b.textContent="■ Stop";try{document.querySelector(".kk-stage").scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}
-      ensureMic().then(function(ok){if(!ok){hint.innerHTML="🎤 I can’t reach the mic. "+micHelp();return;}run=kkRun(s,p,b);});});});};
+    /* never hang on the mic: the words, the note lane and the score start together with the music; the mic gets 2.5 s, and if it still isn't there we say so and keep trying */
+    var micP=Promise.race([ensureMic().catch(function(){return false;}),new Promise(function(r){setTimeout(function(){r("slow");},2500);})]);
+    ready.then(function(p){if(!p)return;try{if(!now){p.seekTo(s.start||0,true);p.playVideo();}}catch(e){}if(p.ext)hint.textContent="📺 Following YouTube — sing!";b.textContent="■ Stop";try{document.querySelector(".kk-stage").scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}
+      micP.then(function(ok){if(run||!document.body.contains(b)||!b.dataset.wait)return;delete b.dataset.wait;run=kkRun(s,p,b);
+        if(ok!==true){hint.innerHTML="🎤 The mic isn’t on yet — the words and music keep going. "+(ok==="slow"?"Trying again…":micHelp());(function retry(n){ensureMic().then(function(k){if(k){if(run)hint.textContent="🎤 Mic on — sing!";}else if(n<4&&run)setTimeout(function(){retry(n+1);},2000);});})(0);}
+        /* iPhone can pause a playing video when the mic switches on: press play again, and if it won't, say how */
+        if(!p.ext&&p.getPlayerState){setTimeout(function(){try{if(run&&p.getPlayerState()!==1){p.playVideo();setTimeout(function(){try{if(run&&p.getPlayerState()!==1)hint.textContent="▶ Tap play on the video to keep going — your score follows it.";}catch(e){}},700);}}catch(e){}},400);}
+      });});};
   /* note lines with names on every natural note (C lines brighter), so you can read where you are */
   function kkGrid(x,W,H,lo,hi,Y){var NN=["C","","D","","E","F","","G","","A","","B"];x.font="600 10px system-ui";for(var m=Math.ceil(lo);m<=hi;m++){var pc=((m%12)+12)%12;if(!NN[pc])continue;var y=Y(m);x.strokeStyle=pc===0?"rgba(255,255,255,.3)":"rgba(255,255,255,.09)";x.beginPath();x.moveTo(26,y);x.lineTo(W,y);x.stroke();x.fillStyle=pc===0?"rgba(255,255,255,.75)":"rgba(255,255,255,.42)";x.fillText(NN[pc]+(Math.floor(m/12)-1),3,y+3.5);}}
   var trC=null;
