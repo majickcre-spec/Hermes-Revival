@@ -3213,17 +3213,18 @@ await S.test("🎄 REAL TAPS: Karaoke built-in carols — tap a carol, it opens 
     await pg.evaluate(() => { const o = window.playTone, p = window.sfPlayKey; window.playTone = function () { window.__notes++; return o.apply(this, arguments); }; window.sfPlayKey = function () { const r = p.apply(this, arguments); if (r) window.__notes++; return r; }; });
     await pg.locator("#kkStart").click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
     /* sing the melody: follow the carol's own notes */
-    await pg.evaluate(() => { const c = KK_CAROLS.find((x) => x.id === "jingle"), mel = kkCarolMel(c), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 40) setTimeout(go, 20); })(); });
+    await pg.evaluate(() => { const c = KK_CAROLS.find((x) => x.id === "jingle"), mel = kkCarolMel(c), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < mel.notes[mel.notes.length - 1].t + 3) setTimeout(go, 20); })(); });
     await pg.waitForTimeout(4500);
     const mid = await pg.evaluate(() => ({ ly: document.getElementById("kkLy").innerText, n: window.__notes }));
     if (process.env.SHOTS) await pg.screenshot({ path: "/tmp/carol1.png" });
     assert(mid.n > 10, "the piano backing and melody guide should be playing: " + mid.n + " notes");
-    assert(/Jin/.test(mid.ly) && /bells/.test(mid.ly), "the words should show: " + mid.ly);
-    for (let k = 0; k < 120 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) await pg.waitForTimeout(500);
+    assert(/Dash/.test(mid.ly) && /snow/.test(mid.ly), "the words should show, starting with verse 1: " + mid.ly);
+    for (let k = 0; k < 340 && !/Sing again/.test(await pg.locator("#kkStart").innerText()); k++) { if (k === 100) { const v2 = await pg.locator("#kkLy").innerText(); assert(/bells|Jin|day|ride|Fan/.test(v2), "the later verses and chorus should show: " + v2); } await pg.waitForTimeout(500); }
     const res = await pg.locator("#kkRes").innerText();
     if (process.env.SHOTS) await pg.screenshot({ path: "/tmp/carol2.png" });
     assert(/Sing again/.test(await pg.locator("#kkStart").innerText()), "the carol should end on its own");
     assert(!/too short/.test(res) && /\d/.test(res), "singing the melody should give a score: " + res.slice(0, 120));
+    { const mm = res.match(/(\d+)\/(\d+) notes/); assert(mm && +mm[1] >= +mm[2] * .8, "singing straight through a whole carol should keep counting — the melody score must not stop after 30 s: " + res.slice(0, 160)); }
     const saved = await pg.evaluate(() => JSON.parse(localStorage.getItem("majick-karaoke")).songs.find((s) => s.carol === "jingle"));
     assert(saved && !saved.yt, "the carol should be in My songs (no video)");
     assert(!errs.length, errs.join(" | ")); await ctx.close();

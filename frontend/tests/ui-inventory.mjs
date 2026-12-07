@@ -11,7 +11,7 @@ const P = { width: 390, height: 844 }, L = { width: 844, height: 390 };
 
 /* what's on screen right now (visible, inside the page, not inside lists of the player's own data) */
 const COLLECT = () => {
-  const DYN = "#dayPlan,#kkDeck,#kkFound,#kkSongs,#kkTonight,#profiles .pcard:not(.add),[data-dyn],#pmMenu,#hrv,#hrChip,.toast";
+  const DYN = "#dayPlan,#homeDay,#kkDeck,#kkFound,#kkSongs,#kkTonight,#profiles .pcard:not(.add),[data-dyn],#pmMenu,#hrv,#hrChip,.toast";
   const norm = (s) => String(s || "").replace(/[0-9]+/g, "").replace(/[·:•]/g, " ").replace(/\s+/g, " ").trim().slice(0, 48);
   const out = new Set();
   document.querySelectorAll("button,a[href],input:not([type=hidden]),select,textarea,[role=button],.card").forEach((e) => {
