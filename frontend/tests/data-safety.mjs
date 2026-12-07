@@ -727,6 +727,91 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🔑 REAL TAPS: admin Reset a code — from Who's playing, set a new code by name; only the code changes (server test proves songs + progress stay); a wrong name lists accounts like it; not shown to others", async () => {
+    const { execSync } = await import("node:child_process");
+    const out = execSync("npx tsx tests/reset-code-keeps-data.ts", { cwd: new URL("../../backend/", import.meta.url).pathname, encoding: "utf8", timeout: 60000 });
+    assert(/PASS/.test(out), "server reset test: " + out);
+    for (const who of ["guest", "travis"]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); await fakeApi(ctx, who); const sent = [];
+      await ctx.route(/api\.test\/api\/admin\/setcode/, (r) => { const q = JSON.parse(r.request().postData() || "{}"); sent.push(q); const ok = q.username.trim().toLowerCase() === "sky";
+        return r.fulfill({ status: ok ? 200 : 404, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify(ok ? { ok: true, username: "sky" } : { error: "No account named “" + q.username + "”. Accounts like it: sky" }) }); });
+      const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
+      const link = pg.locator("#cloudReset");
+      if (who !== "travis") { assert((await link.count()) === 0, "Reset a code shown to a non-admin"); await ctx.close(); continue; }
+      await link.click(); await pg.waitForTimeout(200);
+      await pg.locator("#rsName").fill("skyy"); await pg.locator("#rsCode").fill("5678"); await pg.locator("#rsSave").click(); await pg.waitForTimeout(600);
+      assert(/Accounts like it: sky/.test(await pg.locator("#rsFb").innerText()), "wrong name should list similar accounts");
+      assert(/Signed in as/.test(await pg.locator("#cloudBar").innerText()), "a 404 must not sign the admin out");
+      await pg.locator("#rsName").fill("Sky"); await pg.locator("#rsSave").click(); await pg.waitForTimeout(600);
+      const done = await pg.locator("#resetForm").innerText(); assert(/sky can sign in/.test(done) && /untouched/.test(done), "reset should confirm: " + done);
+      assert(sent.length === 2 && sent[1].code === "5678", "sent: " + JSON.stringify(sent));
+      await pg.screenshot({ path: "/tmp/reset-done.png" });
+      for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) { await pg.setViewportSize(vp); await pg.locator("#cloudReset").click(); await pg.waitForTimeout(200); await pg.locator("#resetForm").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/reset-" + vp.width + ".png" });
+        const wide = await pg.evaluate(() => [...document.querySelectorAll("#cloudBar *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width); await pg.locator("#rsCancel").click(); }
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
+  await S.test("🪕🎤 REAL TAPS: Singer-Songwriter hears you — a quiet, noisy earbud mic isn't shut out by the backing getting fuller; the mic reconnects if iPhone cuts it mid-session (ended or muted); Higher +½ raises the key", async () => {
+    for (const cut of ["", "stop", "mute"]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (window !== window.top) return; window.__gum = 0; window.__tracks = []; window.__vv = 0.05;
+        navigator.mediaDevices.getUserMedia = async () => { window.__gum++; await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); o.type = "sawtooth"; o.frequency.value = 220; g.gain.value = window.__sing ? window.__vv : 0; o.connect(g); g.connect(d); o.start();
+          const n = c.createOscillator(), ng = c.createGain(); n.frequency.value = 4100; ng.gain.value = 0.015; n.connect(ng); ng.connect(d); n.start(); const t = d.stream.getAudioTracks()[0]; t.__g = g; window.__tracks.push(t); return d.stream; };
+        if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kr", name: "Sky", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Singer-Songwriter"); await pg.waitForTimeout(450);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Singer-Songwriter" }) }).first().click(); await pg.waitForTimeout(800);
+      await pg.waitForSelector("#gnGo", { timeout: 8000 }); await pg.waitForTimeout(300);
+      if (!cut) { const set = async () => { await pg.locator("button:visible", { hasText: /Settings/ }).first().click(); await pg.waitForTimeout(700); };
+        await pg.waitForTimeout(1200); await set(); await pg.locator('[data-gno="18"]:visible').click(); await pg.waitForTimeout(600);
+        assert(await pg.evaluate(() => VXG.oct.ss) === 18, "Higher +½ should set +18 semitones");
+        if (!(await pg.locator('[data-gno="18"]:visible').count())) await set(); assert(/sel/.test(await pg.locator('[data-gno="18"]:visible').getAttribute("class")), "Higher +½ should show as picked");
+        await pg.screenshot({ path: "/tmp/ss-range.png" });
+        await pg.locator('[data-gno="0"]:visible').click(); await pg.waitForTimeout(600);
+        const dn = pg.locator("button:visible", { hasText: /^Done$/ }); if (await dn.count()) { await dn.first().click(); await pg.waitForTimeout(400); } }
+      await pg.locator("#gnGo").click(); let gates = [], ratio = 1;
+      for (let k = 0; k < 80; k++) { await pg.waitForTimeout(500);
+        const st = await pg.evaluate(() => { const on = /Sing!|soft|power/.test(document.getElementById("gnHint")?.innerText || ""); window.__sing = on; window.__tracks.forEach((t) => { if (t.readyState === "live" && !t.__cut) t.__g.gain.value = on ? window.__vv : 0; }); return { on, go: document.getElementById("gnGo")?.innerText, g: voxGate(), r: VOXG.ratio }; });
+        if (st.on) { gates.push(st.g); ratio = st.r; }
+        if (k === 9 && cut) await pg.evaluate((cut) => { const t = window.__tracks[window.__tracks.length - 1]; t.__cut = 1; t.__g.gain.value = 0; if (cut === "mute") { Object.defineProperty(t, "muted", { get: () => true, configurable: true }); t.dispatchEvent(new Event("mute")); } else t.stop(); }, cut);
+        if (/Again/.test(st.go)) break; }
+      const fb = await pg.locator("#gnFb").innerText(), gum = await pg.evaluate(() => window.__gum);
+      assert(!/barely heard|couldn't hear/i.test(fb), (cut || "no cut") + ": the session should hear the voice — " + fb.slice(0, 90) + " (mic opened " + gum + "x)");
+      if (!cut) { assert(ratio < 0.02, "a mic that doesn't hear the speaker must not learn speaker bleed from room noise: " + ratio); assert(Math.max(...gates) - Math.min(...gates) < 0.01, "the bar must not ride the backing: " + gates.map((g) => g.toFixed(3)).join(",")); }
+      else assert(gum >= 2, cut + ": the mic should reopen after iPhone cuts it");
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
+  await S.test("🎄 REAL TAPS: every carol shows its words while you sing, and stopping part-way still gives a grade (We Wish You, Silent Night, Deck the Halls, Jingle Bells)", async () => {
+    for (const id of ["wish", "silent", "deck", "jingle"]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort());
+      await pg.addInitScript(() => { if (window !== window.top) return;
+        navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); o.type = "triangle"; const g = c.createGain(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__voice = { o, g, c }; return d.stream; };
+        if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+      await pg.locator('[data-kcar="' + id + '"]').click(); await pg.waitForTimeout(1200);
+      await pg.locator("#kkStart").click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
+      await pg.evaluate((id) => { const mel = kkCarolMel(KK_CAROLS.find((x) => x.id === id)), v = window.__voice, t0 = performance.now(); window.__first = mel.notes[0].sy.trim(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 40) setTimeout(go, 20); })(); }, id);
+      const seen = [];
+      for (let k = 0; k < 24; k++) { await pg.waitForTimeout(500); seen.push((await pg.locator("#kkLy").innerText()).trim()); }
+      const first = await pg.evaluate(() => window.__first);
+      if (id === "wish") await pg.screenshot({ path: "/tmp/carol-wish.png" });
+      assert(seen.some((x) => x.includes(first)), id + ": the words should show while singing (looking for “" + first + "”), saw: " + JSON.stringify(seen.slice(2, 10)));
+      assert(seen.filter((x) => x.length > 3).length >= 16, id + ": the words should stay on screen while singing, saw: " + JSON.stringify(seen));
+      await pg.locator("#kkStart").click(); await pg.waitForTimeout(1500);   /* stop part-way */
+      const res = (await pg.locator("#kkRes").innerText()).trim();
+      if (id === "wish") await pg.screenshot({ path: "/tmp/carol-wish-grade.png" });
+      assert(/\d/.test(res) && !/too short/i.test(res), id + ": stopping part-way should still grade what you sang: " + JSON.stringify(res.slice(0, 160)));
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);

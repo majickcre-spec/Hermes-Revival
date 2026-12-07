@@ -2133,6 +2133,11 @@ function autoCorrelateAC(buf,sr){
 /* the mic stays off unless something is listening right now (iPhone's orange dot shouldn't stay on) */
 function micBusy(){try{return !!(VOX.on||(typeof LUC!=="undefined"&&LUC.on)||(typeof MED!=="undefined"&&MED.jSess)||MIXREC);}catch(e){return false;}}
 function micIdleOff(){if(micStream&&!micBusy())stopMic();}
+/* iPhone can cut the mic in the middle of a session (a notification, Siri, another app's audio, a video): the track ends, goes muted,
+   or sends pure digital silence — and the screen sits there deaf. While a vocal session is listening, reopen it (at most every 3 s). */
+var MICDOG={zero:0,last:0};setInterval(function(){try{if(!VOX.on||document.hidden||!micStream)return;var t=micStream.getAudioTracks()[0],now=performance.now(),dead=!t||t.readyState==="ended"||t.muted;
+  if(!dead){if(voxRms()===0){if(!MICDOG.zero)MICDOG.zero=now;dead=now-MICDOG.zero>1500;}else MICDOG.zero=0;}
+  if(dead&&now-MICDOG.last>3000){MICDOG.last=now;MICDOG.zero=0;window.__micStale=true;try{ac().resume();}catch(e){}ensureMic();}}catch(e){}},700);
 document.addEventListener("visibilitychange",function(){if(document.hidden)micIdleOff();});
 function micReady(fn){if(toneAnalyser){fn();return;}ensureMic().then(function(ok){if(ok)fn();});}
 function stopMic(){
@@ -2399,11 +2404,15 @@ function mixRecStop(cb){var M=MIXREC;MIXREC=null;if(!M){cb&&cb(null);return;}M.r
 function mixRecShow(box,blob,name){if(!box)return;if(!blob){box.innerHTML='<div class="site-note">The recording didn\'t save — try again.</div>';return;}var url=URL.createObjectURL(blob),ext=/mp4/.test(blob.type)?"m4a":"webm",fn=(name||"mmu-take")+"."+ext;
   box.innerHTML='<div class="site-note" style="margin-top:8px">⏺ Your performance</div><audio controls src="'+url+'" style="width:100%"></audio><div class="actions" style="margin-top:6px"><button class="btn" type="button" data-mx="share">Share / Save</button></div>';
   box.querySelector("[data-mx]").onclick=async function(){try{var file=new File([blob],fn,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"My performance"});return;}}catch(e){if(e&&e.name==="AbortError")return;}var a2=document.createElement("a");a2.href=url;a2.download=fn;document.body.appendChild(a2);a2.click();a2.remove();};}
-function voxGateReset(){VOXG.a=[];VOXG.r=[];VOXG.mus=0;VOXG.ratio=0;}
-function voxGateLearn(v){if(!(v>0))return;var o=outRecent();VOXG.a.push(v);if(VOXG.a.length>900)VOXG.a.shift();var s=VOXG.a.slice().sort(function(x,y){return x-y;});VOXG.mus=s[Math.floor(s.length*0.5)];
-  if(o>0.004){VOXG.r.push(v/o);if(VOXG.r.length>900)VOXG.r.shift();var r=VOXG.r.slice().sort(function(x,y){return x-y;});VOXG.ratio=r[Math.floor(r.length*0.55)];}}
+function voxGateReset(){VOXG.a=[];VOXG.r=[];VOXG.mus=0;VOXG.ratio=0;VOXG.room=0;}
+/* While you listen (silent), learn two separate things from the mic: the ROOM (its quiet floor) and how much of the SPEAKER it picks up.
+   Speaker bleed only counts what rises above the room as the music gets louder — with earbuds (or a mic that doesn't hear the speaker)
+   that's ~0, so the bar stays at the room level instead of rising with the backing and shutting out a soft voice. */
+function voxGateLearn(v){if(!(v>0))return;var o=outRecent();VOXG.a.push([v,o]);if(VOXG.a.length>900)VOXG.a.shift();
+  var vs=VOXG.a.map(function(x){return x[0];}).sort(function(x,y){return x-y;});VOXG.mus=vs[Math.floor(vs.length*0.5)];VOXG.room=vs[Math.floor(vs.length*0.2)];
+  var r=[];VOXG.a.forEach(function(x){if(x[1]>0.004)r.push(Math.max(0,x[0]-VOXG.room)/x[1]);});if(r.length>=10){r.sort(function(x,y){return x-y;});VOXG.ratio=r[Math.floor(r.length*0.55)];}}
 function voxGate(){var fl=0.004;try{fl=MIC.floor||fl;}catch(e){}var base=Math.max(0.006,Math.min(0.012,fl*2));
-  if(VOXG.ratio>0)return Math.max(base,VOXG.ratio*outRecent()*1.15);return Math.max(base,VOXG.mus*1.08);}
+  if(VOXG.a.length>=10)return Math.max(base,VOXG.room*1.4,VOXG.room+VOXG.ratio*outRecent()*1.15);return Math.max(base,VOXG.mus*1.08);}
 var VOXF_BUF=null;
 function voxPitch(raw){if(!toneAnalyser)return -1;if(!raw&&voxRms()<voxGate())return -1;var an=window.VOX_AN||toneAnalyser;if(!VOXF_BUF||VOXF_BUF.length!==an.fftSize)VOXF_BUF=new Float32Array(an.fftSize);an.getFloatTimeDomainData(VOXF_BUF);var f=autoCorrelate(VOXF_BUF,ac().sampleRate);return (f>=55&&f<=1400)?69+12*Math.log2(f/440):-1;}
 /* a hiss is soft and lives in the highs (3–10 kHz): measure that band in dB, smoothed, so a quiet "ssss" still registers clearly over the room */
@@ -2712,7 +2721,7 @@ function renderGenre(id){voxScreen();vxgLoad();var G=VX_STYLES[id],li=((VXG.line
     '<div class="vxSay">'+G.say+' Listen 2 bars, then sing. 🎧 helps.</div>'+
     (G.ref?'<div class="vxRef">🎧 '+G.ref.map(function(r,i){return '<a href="https://www.youtube.com/results?search_query='+encodeURIComponent(r[0]+" "+r[1])+'" target="_blank" rel="noopener" data-ref="'+i+'" title="Listen for: '+esc(r[2])+'"><b>'+esc(r[1])+'</b> · '+esc(r[0])+'<small>'+esc(r[2])+'</small></a>';}).join("")+'</div><div id="vxRefBox"></div>':'')+
     '<div class="rrow2"><span class="rlab">Line</span><span class="rchips tight"><button class="rchip sm" id="gnPrev" aria-label="Previous line">◀</button><span class="rchip sm" style="pointer-events:none;min-width:64px;text-align:center">'+(li+1)+' / '+G.lines.length+'</span><button class="rchip sm" id="gnNext" aria-label="Next line">▶</button></span></div>'+
-    '<div class="rrow2"><span class="rlab">Octave</span><span class="rchips tight">'+[[-12,"Lower"],[0,"My range"],[12,"Higher"]].map(function(o){return '<button class="rchip sm'+(oc===o[0]?" sel":"")+'" data-gno="'+o[0]+'">'+o[1]+'</button>';}).join("")+'<span class="site-note" style="margin:0 0 0 6px;align-self:center">'+rng+'</span></span></div>'+
+    '<div class="rrow2"><span class="rlab">Octave</span><span class="rchips tight">'+[[-12,"Lower"],[0,"My range"],[12,"Higher"],[18,"Higher +½"]].map(function(o){return '<button class="rchip sm'+(oc===o[0]?" sel":"")+'" data-gno="'+o[0]+'">'+o[1]+'</button>';}).join("")+'<span class="site-note" style="margin:0 0 0 6px;align-self:center">'+rng+'</span></span></div>'+
     '<div class="rrow2"><span class="rlab">Times</span><span class="rchips tight">'+VX_REPS.map(function(r){return '<button class="rchip sm'+((VXG.reps||0)===r[0]?" sel":"")+'" data-gnr="'+r[0]+'">'+r[1]+'</button>';}).join("")+'</span></div>'+
     '<div class="rrow2"><span class="rlab">Options</span><span class="rchips tight"><button class="rchip sm'+(VXG.guide?" sel":"")+'" id="gnGuide">🎹 Melody while I sing</button><button class="rchip sm'+(VXG.slow?" sel":"")+'" id="gnSlow">🐢 Slower</button></span></div>'+
     '<div class="tuner" style="margin-top:8px"><div class="t-note" id="gnCur" style="font-size:1.4rem">'+esc(L0.t)+'</div><div class="wmLaneBox"><canvas id="gnLane" class="gnLane"></canvas></div><div class="t-hint" id="gnHint">Focus: <b>'+G.focus+'</b> · tap Start</div></div>'+
@@ -18521,8 +18530,8 @@ function acctSignIn(mode,u,c){var p=(mode==="register")?acctRegister(u,c):acctLo
 (function(){try{var s=document.createElement("style");s.textContent="#cloudBar{margin:20px auto 0;max-width:420px}.cloudnote{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.55}.cloudnote a{color:var(--muted)}.cloudtabs{display:flex;gap:6px;margin-bottom:10px}.ctab{flex:1;padding:.5rem;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--muted);cursor:pointer;font-size:.86rem}.ctab.sel{background:rgba(52,224,198,.18);color:#fff;border-color:rgba(52,224,198,.5)}";document.head.appendChild(s);}catch(e){}})();
 function renderCloudBar(){var el=$("#cloudBar");if(!el)return;
   if(!syncOn()){el.innerHTML='<div class="cloudnote">On the full site you can create an account to sync your players across devices.</div>';return;}
-  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudCode">Change code</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};var cc0=$("#cloudCode");if(cc0)cc0.onclick=function(e){e.preventDefault();showCodeForm();};
-    var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};
+  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudCode">Change code</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a> · <a href="#" id="cloudReset">🔑 Reset a code</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};var cc0=$("#cloudCode");if(cc0)cc0.onclick=function(e){e.preventDefault();showCodeForm();};
+    var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};var cr=$("#cloudReset");if(cr)cr.onclick=function(e){e.preventDefault();showResetForm();};
     if(!medAcc().admin)medRefresh().then(function(){if(medAcc().admin&&!$("#cloudUsage")&&!gate.hidden)renderCloudBar();});return;}
   el.innerHTML='<button class="btn ghost" id="cloudBtn" style="width:100%">☁ Sign In / Sign Up — sync your progress across devices</button><div id="cloudForm"></div>';
   var b=$("#cloudBtn");if(b)b.onclick=showCloudForm;}
@@ -18540,6 +18549,16 @@ function renderMedAccess(){gate.hidden=true;home.hidden=true;view.hidden=false;w
   $("#maAdd").onclick=function(){var n=($("#maName").value||"").trim();if(n.length<2){fb.textContent="Type their account name.";return;}send(n,true);};
   $("#maName").onkeydown=function(e){if(e.key==="Enter")$("#maAdd").click();};
   _api("/api/admin/access",{}).then(function(j){if(j&&j.error){fb.textContent=j.error;return;}paint((j&&j.meditation)||[]);}).catch(function(){fb.textContent="Can't reach the server — check your internet.";});}
+/* admin only: give someone a new sign-in code by account name. Only the code changes — their songs and progress stay exactly as they are. */
+function showResetForm(){var el=$("#cloudBar");if(!el)return;var old=$("#resetForm");if(old){if(old.querySelector("#rsName"))return;old.remove();}el.insertAdjacentHTML("beforeend",'<div id="resetForm" class="cloudform" style="max-width:420px;margin:10px auto 0;display:flex;flex-direction:column;gap:8px">'+
+  '<label class="sw-sub" for="rsName">Their account name</label><input class="pin-input name" id="rsName" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24" style="margin:0">'+
+  '<label class="sw-sub" for="rsCode">New code — 4+ characters</label><input class="pin-input name" id="rsCode" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" style="margin:0">'+
+  '<div class="sw-sub" style="text-align:center">Only the code changes. Their songs and progress stay.</div>'+
+  '<div id="rsFb" class="sw-sub" style="min-height:1.2em;text-align:center"></div><div style="display:flex;gap:8px"><button class="btn ghost" id="rsCancel" style="flex:1">Cancel</button><button class="btn" id="rsSave" style="flex:2">Set new code</button></div></div>');
+  var fb=$("#rsFb");$("#rsName").focus();$("#rsCancel").onclick=function(){var f=$("#resetForm");if(f)f.remove();};
+  $("#rsSave").onclick=function(){var u=($("#rsName").value||"").trim(),c=$("#rsCode").value||"";if(u.length<2){fb.textContent="Type their account name.";return;}if(c.length<4){fb.textContent="New code must be at least 4 characters.";return;}fb.textContent="Saving…";
+    _api("/api/admin/setcode",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,code:c})}).then(function(j){var f=$("#resetForm");if(f)f.innerHTML='<div class="sw-sub" style="text-align:center;color:#4ecdc4"><b>✓ '+esc((j&&j.username)||u)+' can sign in with the new code now.</b> Their songs and progress are untouched.</div>';setTimeout(function(){var f2=$("#resetForm");if(f2)f2.remove();},6000);})
+      .catch(function(e){fb.textContent=(e&&e.message)||"Couldn't reach the server — check your internet.";});};}
 /* change your own sign-in code: current code + new code (4+), right on the Who's playing screen */
 function showCodeForm(){var el=$("#cloudBar");if(!el||$("#codeForm"))return;el.insertAdjacentHTML("beforeend",'<div id="codeForm" class="cloudform" style="max-width:420px;margin:10px auto 0;display:flex;flex-direction:column;gap:8px">'+
   '<label class="sw-sub" for="ccOld">Current code</label><input id="ccOld" type="password" autocomplete="current-password" style="min-height:44px;font-size:1.1rem;text-align:center">'+

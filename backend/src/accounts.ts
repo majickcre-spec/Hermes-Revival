@@ -113,6 +113,12 @@ export async function setCode(username: string, code: string): Promise<boolean> 
   if (sql) await sql`UPDATE accounts SET code_hash = ${hashCode(code)} WHERE id = ${acc.id}`; else acc.code_hash = hashCode(code);
   return true;
 }
+/* admin: names that look like the one typed (so a mistyped or different account name can be found) */
+export async function similarNames(q: string): Promise<string[]> {
+  const n = String(q || '').trim().toLowerCase().replace(/[%_\\]/g, ''); if (n.length < 2) return [];
+  if (sql) { const r = await sql`SELECT username FROM accounts WHERE username LIKE ${'%' + n + '%'} ORDER BY username LIMIT 10`; return r.map((x: any) => x.username); }
+  return [...mem.accounts.values()].map((a: any) => a.username).filter((u: string) => u.includes(n)).slice(0, 10);
+}
 /* a signed-in person changes their own code (needs the current one) */
 export async function changeCode(id: string, oldCode: string, code: string) {
   const acc = sql ? ((await sql`SELECT id, code_hash FROM accounts WHERE id = ${id}`)[0] as any) : null;

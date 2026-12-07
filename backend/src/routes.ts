@@ -5,7 +5,7 @@ import type { Express, Request, Response } from 'express';
 import { storage } from './storage.js';
 import { initTakes, listTakes, getTake, putTake, vaultSongs, vaultFind, TAKE_MAX } from './takes.js';
 import { versionsFind } from './takes.js';
-import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount, changeCode } from './accounts.js';
+import { register, login, verifyToken, loadState, saveState, accountsMode, isAdmin, findSongs, canHeads, canMeditate, medGranted, setMedAccess, accountCount, changeCode, setCode, similarNames } from './accounts.js';
 import { recordUsage, usageStats } from './usage.js';
 import { lyricLines, lyricAiOn } from './lyriclines.js';
 import { songPicks, songAiOn, ytSearch, ytOn, ytCheck } from './songpicks.js';
@@ -154,6 +154,15 @@ export function registerRoutes(app: Express) {
     if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
     try { res.json({ meditation: await setMedAccess(req.body?.username, !!req.body?.meditation) }); }
     catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || e?.message || 'Could not save.' }); }
+  });
+  // admin: set a new sign-in code for someone by account name (from the app — no Railway needed)
+  app.post('/api/admin/setcode', express.json(), async (req: Request, res: Response) => {
+    const acc = requireAuth(req, res); if (!acc) return;
+    if (!(await isAdmin(acc))) { res.status(403).json({ error: 'Admin only.' }); return; }
+    try { const u = String(req.body?.username || ''), code = String(req.body?.code || '');
+      if (!(await setCode(u, code))) { const like = await similarNames(u); res.status(404).json({ error: 'No account named “' + u.trim() + '”.' + (like.length ? ' Accounts like it: ' + like.join(', ') : ''), similar: like }); return; }
+      res.json({ ok: true, username: u.trim().toLowerCase() }); }
+    catch (e: any) { res.status(e?.status || 500).json({ error: e?.msg || 'Could not set the code.' }); }
   });
   // anonymous usage: a random device id + minutes + short event names (sent as text/plain so no preflight / works with sendBeacon)
   app.post('/api/usage', express.text({ type: '*/*', limit: '8kb' }), async (req: Request, res: Response) => {
