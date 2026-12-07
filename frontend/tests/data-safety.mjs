@@ -836,6 +836,39 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("🎤⏳ REAL TAPS: Karaoke never hangs on the mic (iPhone) — mic that never answers, mic refused, slow mic: the words and lane still run, it says what's wrong, Stop works, and a slow mic still scores once it's on", async () => {
+    for (const kind of ["hang", "deny", "slow"]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort());
+      await pg.addInitScript((kind) => { if (window !== window.top) return; window.__calls = 0;
+        navigator.mediaDevices.getUserMedia = async () => { window.__calls++;
+          if (kind === "hang") return new Promise(() => {});
+          if (kind === "deny") throw new DOMException("denied", "NotAllowedError");
+          if (window.__calls === 1) await new Promise((r) => setTimeout(r, 2500));   /* the first open (when the screen opens) is slow */
+          await new Promise((r) => setTimeout(r, kind === "slow" ? 1200 : 40));
+          const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__voice = { o, g, c }; return d.stream; };
+        if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } }, kind);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+      await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(300);   /* tap Start quickly, while the mic is still opening */
+      await pg.evaluate(() => { window.__kkT0 = performance.now(); }); await pg.locator("#kkStart").click();
+      await pg.waitForFunction(() => /Stop/.test(document.getElementById("kkStart").innerText), null, { timeout: 2000 });
+      if (kind === "slow") await pg.waitForFunction(() => window.__voice, null, { timeout: 8000 }).then(() => pg.evaluate(() => { const mel = kkCarolMel(KK_CAROLS.find((x) => x.id === "wish")), v = window.__voice; (function go() { const t = (performance.now() - window.__kkT0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 30) setTimeout(go, 20); })(); }));
+      const seen = []; for (let k = 0; k < 14; k++) { await pg.waitForTimeout(500); seen.push((await pg.locator("#kkLy").innerText()).trim()); }
+      assert(seen.some((x) => /wish|Christ/.test(x)), kind + ": the words must show even without the mic: " + JSON.stringify(seen.slice(4, 9)));
+      const hint = await pg.locator("#kkHint").innerText();
+      if (kind !== "slow") assert(/mic/i.test(hint), kind + ": should say the mic isn't on: " + hint);
+      if (kind === "deny") await pg.screenshot({ path: "/tmp/kk-nomic.png" });
+      await pg.waitForTimeout(kind === "slow" ? 4000 : 0);
+      await pg.locator("#kkStart").click(); await pg.waitForTimeout(1200);
+      assert(/Sing again|Start/.test(await pg.locator("#kkStart").innerText()), kind + ": Stop should stop");
+      const res = (await pg.locator("#kkRes").innerText()).trim(); assert(res.length > 0, kind + ": stopping should show a result or a clear note");
+      if (kind === "slow") { const mm = res.match(/(\d+)\/(\d+) notes/); assert(mm && +mm[1] >= 3, "slow mic: once it's on, notes should count: " + res.replace(/\n/g, " ").slice(0, 140)); }
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
