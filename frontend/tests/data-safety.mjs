@@ -822,16 +822,20 @@ export async function run() {
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
     await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
     await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
-    await pg.evaluate(() => { const D = kkData(); D.singers = [{ name: "Ana" }, { name: "Ben" }]; D.turn = 0; D.results = []; kkSave(); renderKaraoke(); }); await pg.waitForTimeout(400);
+    await pg.evaluate(() => { const D = kkData(); D.singers = [{ name: "Ana" }, { name: "Ben" }]; D.turn = 0; D.results = Array.from({ length: 12 }, (_, i) => ({ name: "Zed", song: "Old song " + i, score: 97, t: Date.now() - 600000 + i })); kkSave(); renderKaraoke(); }); await pg.waitForTimeout(400);
     await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
     const round = async (btn) => { await pg.locator(btn).click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
       await pg.evaluate(() => { const mel = kkCarolMel(KK_CAROLS.find((x) => x.id === "wish")), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 14) setTimeout(go, 20); })(); });
       await pg.waitForTimeout(12500); await pg.locator("#kkStart").click(); await pg.waitForTimeout(1200);
       return { who: await pg.locator("#kkRes .kk-who").innerText().catch(() => ""), names: await pg.evaluate(() => kkData().results.map((r) => r.name)) }; };
-    const r1 = await round("#kkStart"); assert(r1.who === "Ana" && r1.names.join() === "Ana", "first round should be Ana's: " + JSON.stringify(r1));
+    const r1 = await round("#kkStart"); assert(r1.who === "Ana" && r1.names.slice(12).join() === "Ana", "first round should be Ana's: " + JSON.stringify(r1));
     assert(/Ana/.test(await pg.locator("#kkWho").innerText()), "after a score, the singer should still be Ana until Next");
-    const r2 = await round("#kkStart"); assert(r2.names.join() === "Ana,Ana", "▶ Sing again must score Ana again, not Ben: " + JSON.stringify(r2));
-    const r3 = await round("#kkNext"); assert(r3.who === "Ben" && r3.names.join() === "Ana,Ana,Ben", "“Ben's turn” should score Ben: " + JSON.stringify(r3));
+    const r2 = await round("#kkStart"); assert(r2.names.slice(12).join() === "Ana,Ana", "▶ Sing again must score Ana again, not Ben: " + JSON.stringify(r2));
+    const r3 = await round("#kkNext"); assert(r3.who === "Ben" && r3.names.slice(-3).join() === "Ana,Ana,Ben", "“Ben's turn” should score Ben: " + JSON.stringify(r3));
+    /* the board updates: one row per singer, the newest score shown, even when it's lower than a full board of old high scores */
+    await pg.locator("#kkResX").click(); await pg.locator(".play-top .back:visible").first().click(); await pg.waitForTimeout(700);
+    const lb = await pg.locator(".kk-lb").innerText(); assert(/Ana/.test(lb) && /Ben/.test(lb) && /just now/.test(lb), "the board should show Ana and Ben and the newest score: " + lb);
+    assert((lb.match(/Zed/g) || []).length === 1, "one row per singer, not one per attempt: " + lb);
     await pg.screenshot({ path: "/tmp/kk-turns.png" });
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
@@ -889,9 +893,26 @@ export async function run() {
         if (r.t.length > 3) { if (!r.vis || !r.top) off = JSON.stringify(r); else seen.add(r.t.split("\n")[0]); } }
       const tag = vp.width + "x" + vp.height + (big ? " ⛶" : "");
       if (big) await pg.screenshot({ path: "/tmp/carol-words-" + vp.width + ".png" });
+      if (big) { await pg.locator("#kkStart").click(); await pg.waitForTimeout(1200); await pg.screenshot({ path: "/tmp/carol-score-" + vp.width + ".png" });
+        if ((await pg.locator("#kkRes").innerText()).trim()) { const x = pg.locator("#kkResX"); assert(await x.isVisible(), tag + ": the score card needs a ✕ you can see"); const bb = await x.boundingBox(); assert(bb && bb.y >= 0 && bb.y + bb.height <= vp.height && bb.x + bb.width <= vp.width, tag + ": ✕ must be on screen: " + JSON.stringify(bb)); await x.click(); await pg.waitForTimeout(200); assert(!(await pg.locator("#kkRes").innerText()).trim(), tag + ": ✕ should close the score card"); } }
       assert(seen.size >= 2, tag + ": the words should be on screen and change with the song — saw " + JSON.stringify([...seen]) + (off ? " · hidden/covered: " + off : ""));
       assert(!errs.length, errs.join(" | ")); await ctx.close();
     }
+  });
+
+  await S.test("⏺ recorded take: a quiet raw mic voice sits on top of the backing (not buried), and loud moments don't clip", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const r = await pg.evaluate(async () => { const a = ac(); await a.resume();
+      const take = async (voice, back) => { const vo = a.createOscillator(), vg = a.createGain(); vo.frequency.value = 220; vg.gain.value = voice; vo.connect(vg); vo.start(); window.MIC_NODE = vg;
+        mixRecStart(); let bo = null; if (back) { bo = a.createOscillator(); const bgn = a.createGain(); bgn.gain.value = back; bo.frequency.value = 523; bo.connect(bgn); bgn.connect(outTap(a)); bo.start(); }
+        await new Promise((res) => setTimeout(res, 2200)); const blob = await new Promise((res) => mixRecStop(res)); vo.stop(); if (bo) bo.stop(); window.MIC_NODE = null;
+        const buf = await a.decodeAudioData(await blob.arrayBuffer()); const d = buf.getChannelData(0); let sq = 0, pk = 0, n = 0; for (let i = Math.floor(d.length * .3); i < d.length * .9; i++) { sq += d[i] * d[i]; pk = Math.max(pk, Math.abs(d[i])); n++; } return { rms: Math.sqrt(sq / n), pk }; };
+      return { voice: await take(0.04, 0), back: await take(0, 0.6), both: await take(0.04, 0.9) }; });
+    assert(r.voice.rms >= r.back.rms * 0.8, "the voice (quiet raw mic) should be about as loud as the backing in the take: " + JSON.stringify(r));
+    assert(r.both.pk <= 1.0, "loud moments must not clip: " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
@@ -3545,6 +3566,13 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     assert(/Paused/.test(await pg.locator("#kkHint").innerText()), "locking should pause: " + await pg.locator("#kkHint").innerText());
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(500); await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
     const r3 = await pg.locator("#kkRes").innerText(); assert(/song's key/.test(r3) && /Pitch/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
+    /* the session stops by itself when the video ends (no melody, no set end), and the score card closes with ✕ */
+    await pg.locator("#kkStart").click(); await pg.evaluate(() => { const sc = [60, 64, 67]; let i = 0; window.__iv2 = setInterval(() => { i++; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (sc[Math.floor(i / 25) % 3] - 69) / 12) : 0); }, 40); });
+    let auto = false; for (let k = 0; k < 60; k++) { await pg.waitForTimeout(500); if (/Sing again/.test(await pg.locator("#kkStart").innerText())) { auto = true; break; } }
+    await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
+    assert(auto, "when the video ends the session should stop by itself");
+    assert(await pg.locator("#kkResX").isVisible(), "the score card needs a ✕"); await pg.locator("#kkResX").click(); await pg.waitForTimeout(200);
+    assert((await pg.locator("#kkRes").innerText()).trim() === "", "✕ should close the score card");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
     // no YouTube: says so plainly
     const n = await mkCtx(false); await n.pg.locator("#kkLink").fill("https://youtu.be/abcdefghijk"); await n.pg.locator("#kkAdd").click(); await n.pg.waitForTimeout(300);

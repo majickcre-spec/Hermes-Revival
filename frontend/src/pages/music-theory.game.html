@@ -2398,9 +2398,13 @@ var VOX_BUF=null;
 var VOXG={a:[],r:[],mus:0,ratio:0};
 /* recording a performance from inside the app: everything the app plays (output tap) + the mic, mixed */
 var MIXREC=null;
-function mixRecStart(){try{var a=ac(),d=a.createMediaStreamDestination(),t=outTap(a);if(t)t.connect(d);var mg=a.createGain();mg.gain.value=0.35;if(window.MIC_NODE){window.MIC_NODE.connect(mg);mg.connect(d);}
-  var mt=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(function(x){return window.MediaRecorder&&MediaRecorder.isTypeSupported(x);})||"";var r=new MediaRecorder(d.stream,mt?{mimeType:mt}:undefined),ch=[];r.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};r.start(500);MIXREC={r:r,ch:ch,d:d,t:t,mg:mg,mt:r.mimeType||mt};return true;}catch(e){MIXREC=null;return false;}}
-function mixRecStop(cb){var M=MIXREC;MIXREC=null;if(!M){cb&&cb(null);return;}M.r.onstop=function(){try{M.t&&M.t.disconnect(M.d);}catch(e){}try{window.MIC_NODE&&window.MIC_NODE.disconnect(M.mg);}catch(e){}cb&&cb(M.ch.length?new Blob(M.ch,{type:M.mt||"audio/webm"}):null);};try{M.r.stop();}catch(e){cb&&cb(null);}}
+/* the mic comes in raw (no auto-volume, so pitch tracking stays honest) — in the take, the voice gets a clean-up chain so it sits on top: low cut, compressor, ~3x level; the backing goes to ~half; a limiter on the mix stops loud moments from crackling */
+function mixRecStart(){try{var a=ac(),d=a.createMediaStreamDestination(),t=outTap(a),lim=a.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;lim.connect(d);
+  var bg=a.createGain();bg.gain.value=0.5;if(t){t.connect(bg);bg.connect(lim);}
+  var hp=a.createBiquadFilter();hp.type="highpass";hp.frequency.value=90;var vc=a.createDynamicsCompressor();vc.threshold.value=-34;vc.knee.value=8;vc.ratio.value=5;vc.attack.value=0.004;vc.release.value=0.18;var mg=a.createGain();mg.gain.value=3.2;
+  if(window.MIC_NODE){window.MIC_NODE.connect(hp);hp.connect(vc);vc.connect(mg);mg.connect(lim);}
+  var mt=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(function(x){return window.MediaRecorder&&MediaRecorder.isTypeSupported(x);})||"";var r=new MediaRecorder(d.stream,mt?{mimeType:mt}:undefined),ch=[];r.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};r.start(500);MIXREC={r:r,ch:ch,d:d,t:t,mg:mg,hp:hp,bg:bg,lim:lim,mt:r.mimeType||mt};return true;}catch(e){MIXREC=null;return false;}}
+function mixRecStop(cb){var M=MIXREC;MIXREC=null;if(!M){cb&&cb(null);return;}M.r.onstop=function(){try{M.t&&M.t.disconnect(M.bg);}catch(e){}try{window.MIC_NODE&&window.MIC_NODE.disconnect(M.hp);}catch(e){}try{M.lim.disconnect();}catch(e){}cb&&cb(M.ch.length?new Blob(M.ch,{type:M.mt||"audio/webm"}):null);};try{M.r.stop();}catch(e){cb&&cb(null);}}
 function mixRecShow(box,blob,name){if(!box)return;if(!blob){box.innerHTML='<div class="site-note">The recording didn\'t save — try again.</div>';return;}var url=URL.createObjectURL(blob),ext=/mp4/.test(blob.type)?"m4a":"webm",fn=(name||"mmu-take")+"."+ext;
   box.innerHTML='<div class="site-note" style="margin-top:8px">⏺ Your performance</div><audio controls src="'+url+'" style="width:100%"></audio><div class="actions" style="margin-top:6px"><button class="btn" type="button" data-mx="share">Share / Save</button></div>';
   box.querySelector("[data-mx]").onclick=async function(){try{var file=new File([blob],fn,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"My performance"});return;}}catch(e){if(e&&e.name==="AbortError")return;}var a2=document.createElement("a");a2.href=url;a2.download=fn;document.body.appendChild(a2);a2.click();a2.remove();};}
@@ -2867,6 +2871,11 @@ async function kkMeasure(btn){var D=kkData(),say=function(t){KK_TVMSG=t;var m=do
   finally{var b2=document.getElementById("kkMeasure");if(b2)b2.disabled=false;}}
 function kkData(){if(!KK){KK=load("majick-karaoke",null)||{};KK.songs=KK.songs||[];KK.singers=KK.singers||[];KK.results=KK.results||[];KK.tvDelay=KK.tvDelay||0;}return KK;}
 function kkSave(){save("majick-karaoke",KK);}
+/* tonight's board: one row per singer (their best tonight), newest score shown so it visibly updates after every song */
+function kkBoardHtml(D,hi){var T=(D.results||[]).filter(function(r){return Date.now()-r.t<6*3600e3;});if(!T.length)return "";var by={},last=T[T.length-1];
+  T.forEach(function(r){var k=r.name;if(!by[k]||r.score>by[k].score)by[k]={name:r.name,score:r.score,song:r.song,n:0,lastS:0,lastT:0};});T.forEach(function(r){var b=by[r.name];b.n++;if(r.t>=b.lastT){b.lastT=r.t;b.lastS=r.score;}});
+  var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.score-a.score;});
+  return '<table class="kk-lb">'+rows.slice(0,10).map(function(r,i){var me=hi&&r.name===hi,isLast=r.name===last.name;return '<tr'+(me?' style="background:rgba(242,193,78,.12)"':'')+'><td>'+(i===0?"👑 ":(i+1)+". ")+esc(r.name)+'</td><td><small>'+esc(r.song)+(r.n>1?' · '+r.n+' songs':'')+(isLast?' · <b style="color:var(--gold)">just now '+last.score+'</b>':'')+'</small></td><td class="s">'+r.score+'</td></tr>';}).join("")+'</table>';}
 function kkYtId(u){u=String(u||"").trim();var m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);if(m)return m[1];return /^[A-Za-z0-9_-]{11}$/.test(u)?u:null;}
 function kkUid(){return "s"+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);}
 /* YouTube player: loaded only when needed; says so plainly if it can't load */
@@ -3062,7 +3071,7 @@ function renderKaraoke(){voxScreen();kkRootOff();document.body.classList.remove(
    '<div class="kk-r"><span class="rlab">Era</span><span class="rchips tight">'+KK_E.map(function(g){return '<button class="rchip sm'+(kkDeck().e===g[0]?" sel":"")+'" data-ke2="'+g[0]+'">'+g[1]+'</button>';}).join("")+'</span></div>'+
    '<div class="actions" style="margin-top:8px"><button class="btn ghost" id="kkDeal" type="button">🔄 3 more</button></div>'+
    '<div class="site-note" id="kkDeckMsg"></div><div class="kk-deck" id="kkDeck">'+kkDeckHtml()+'</div>'+
-   (tonight.length?'<div style="margin-top:16px;font-weight:800">🏆 Tonight</div><table class="kk-lb">'+tonight.slice(0,10).map(function(r,i){return '<tr><td>'+(i===0?"👑 ":(i+1)+". ")+esc(r.name)+'</td><td><small>'+esc(r.song)+'</small></td><td class="s">'+r.score+'</td></tr>';}).join("")+'</table>':'')+
+   (tonight.length?'<div style="margin-top:16px;font-weight:800">🏆 Tonight</div>'+kkBoardHtml(D,null):'')+
    '<div class="rrow2"><span class="rlab">Paste a link</span><div class="kk-row" style="flex:1;min-width:0"><input id="kkLink" placeholder="…or paste a YouTube karaoke link" style="flex:2;min-width:180px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><input id="kkTitle" placeholder="Song name" maxlength="60" style="flex:1;min-width:120px;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit"><button class="btn" id="kkAdd">＋ Add</button><button class="btn ghost" id="kkPaste" type="button">📋 Paste</button></div></div>'+
    '<div class="rrow2" style="margin-top:14px"><span class="rlab">TV delay</span><span class="rchips tight"><button class="rchip sm" id="kkMeasure" type="button">📏 Measure</button>'+(function(){var L=[0,.3,.6,1,1.5,2],d=D.tvDelay||0;if(!L.some(function(v){return Math.abs(v-d)<.01;}))L.push(d);L.sort(function(x,y){return x-y;});return L;})().map(function(v){return '<button class="rchip sm'+(Math.abs((D.tvDelay||0)-v)<.01?" sel":"")+'" data-kd="'+v+'">'+(v?v+" s":"No TV delay")+'</button>';}).join("")+'</span><div class="muted" id="kkTvMsg" style="width:100%;font-size:12.5px;margin-top:4px">'+(KK_TVMSG||"")+'</div></div>'+
    '<div class="rrow2"><span class="rlab">Mic</span><span class="rchips tight"><select id="kkMic" style="max-width:220px;padding:8px;border-radius:10px;background:transparent;color:inherit;border:1px solid var(--line)"><option>Phone mic</option></select></span></div>'+
@@ -3198,6 +3207,8 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
     var X=function(t){return W*.25+(t-mt)*W/6;},Y=function(m){return H-6-(m-lo)/(hi-lo)*(H-12);};
     x.fillStyle="rgba(255,255,255,.05)";x.fillRect(0,0,W,H);kkGrid(x,W,H,lo,hi,Y);x.strokeStyle="rgba(255,255,255,.5)";x.beginPath();x.moveTo(X(mt),0);x.lineTo(X(mt),H);x.stroke();
     win.forEach(function(n){if(n.free)return;x.fillStyle=n.gold?"#ffd34d":n.t<=mt&&mt<n.t+n.d?"#f4b740":"rgba(244,183,64,.45)";var yy=Y(n.m);x.fillRect(X(n.t),yy-4,Math.max(3,n.d*W/6-2),8);});
+    /* the word for each note, written just above its bar (like vocal practice) — the one you're on in white, the rest softer */
+    x.font="700 "+Math.max(11,Math.min(15,H/14))+"px system-ui";x.textBaseline="bottom";win.forEach(function(n){if(n.free||!n.sy)return;var w=String(n.sy).replace(/^~$/,"").replace(/-$/,"").trim();if(!w)return;var x0=X(n.t),bw=Math.max(3,n.d*W/6-2),cur=n.t<=mt&&mt<n.t+n.d;if(x0+bw<0||x0>W)return;x.fillStyle=cur?"#fff":"rgba(255,240,210,.7)";x.save();x.beginPath();x.rect(x0-1,0,Math.max(bw+18,x.measureText(w).width+4),H);x.clip();x.fillText(w,x0,Y(n.m)-6);x.restore();});
     x.fillStyle="#5fe0a8";tr.forEach(function(f){if(f.mt<mt-2||!f.s||f.m<=0)return;var nn=win.find(function(n){return f.mt>=n.t&&f.mt<n.t+n.d;}),m=nn?nn.m+kkFold(f.m,nn.m):f.m;x.fillRect(X(f.mt)-1,Y(m)-1.5,3,3);});}
   /* no melody file: your voice as a moving line on a note grid, so you can see pitch and steadiness */
   function drawTrail(mt,tr){var W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);if(!W||!H)return;if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}var x=cv.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
@@ -3229,7 +3240,7 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
         live.textContent=sing&&m>0?noteNameOct(Math.round(m)):"·";drawLane(v+(s.offset||0),fr);drawLyrics(v+(s.offset||0));}
       if(paused&&!document.hidden){paused=false;pauseSaid=true;hint.textContent="Paused — tap the video to keep singing, or Stop for your score.";}
       if(st===2&&!document.hidden&&!pauseSaid){pauseSaid=true;hint.innerHTML="<b>⏸ The video paused</b> — tap ▶ on the video to keep going.";}else if(st===1&&pauseSaid){pauseSaid=false;hint.textContent="Sing it! I'm listening for pitch, steady notes and holds.";}
-      if(end&&v>=end){stop(false);return;}
+      /* stop by itself when the song is over: the set end, the video finishing, or (with a melody) a few seconds after its last note */if((end&&v>=end)||st===0||(mel&&!p.ext&&!s.end&&mel.notes.length&&v>=mel.notes[mel.notes.length-1].t+mel.notes[mel.notes.length-1].d+6-(s.offset||0))){stop(false);return;}
       VOX.raf=requestAnimationFrame(loop);})();
     function stop(silent){if(done)return;done=true;VOX.on=false;voxStopLoop();document.removeEventListener("visibilitychange",vis);try{p.pauseVideo();}catch(e){}btn.textContent="▶ Sing again";run=null;/* the mic stays on while you're on this screen (switching it on would pause the next song on iPhone); leaving turns it off */if(silent)return;
       var span=fr.length?fr[fr.length-1].t-fr[0].t:0;var R=mel?kkScoreMel(fr,mel,(fr[0]||{mt:0}).mt,(fr[fr.length-1]||{mt:0}).mt):null;var voice=kkScoreVoice(fr,span);var res=R||voice,card=kkCard(R,voice);res={score:card.score,parts:res.parts};
@@ -3239,10 +3250,10 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
       var best=D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).reduce(function(m,r){return Math.max(m,r.score);},0);
       /* the turn only moves on when you tap "Next's turn" — "Sing again" is the same singer, so a retry never lands on the next person's name */var nxI=((D.turn||0)+1)%S.length,nx=S[nxI];
       var parts=card.html;
-      $("#kkRes").innerHTML='<div class="idea-fb" style="text-align:center;margin-top:10px"><div class="kk-who">'+esc(me.name)+'</div><div style="font:900 3rem/1.1 system-ui;color:var(--gold)">'+sc+'</div><div style="font-weight:800">'+gr+(sc>=best&&D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).length>1?' · 🎉 personal best':'')+'</div><div style="font-size:.8rem;color:var(--muted);margin-top:2px">Overall</div>'+parts+(voice.msg&&!R?'<div class="site-note">'+voice.msg+'</div>':'')+(bean?'<div class="bean-note">+'+bean+' 🫘</div>':'')+
+      $("#kkRes").innerHTML='<div class="idea-fb" style="text-align:center;margin-top:10px;position:relative"><button type="button" id="kkResX" aria-label="Close score" style="position:absolute;top:6px;right:6px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--cream);font-size:1.2rem;cursor:pointer">✕</button><div class="kk-who">'+esc(me.name)+'</div><div style="font:900 3rem/1.1 system-ui;color:var(--gold)">'+sc+'</div><div style="font-weight:800">'+gr+(sc>=best&&D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).length>1?' · 🎉 personal best':'')+'</div><div style="font-size:.8rem;color:var(--muted);margin-top:2px">Overall</div>'+parts+(voice.msg&&!R?'<div class="site-note">'+voice.msg+'</div>':'')+(bean?'<div class="bean-note">+'+bean+' 🫘</div>':'')+
         '<div class="actions" style="justify-content:center"><button class="btn" id="kkNext">🎤 '+esc(nx.name)+'’s turn</button><button class="btn ghost" id="kkBoard">🏆 Leaderboard</button></div></div>';
       
-      $("#kkNext").onclick=function(){D.turn=nxI;kkSave();who=nx;$("#kkWho").textContent="🎤 "+nx.name;$("#kkRes").innerHTML="";$("#kkStart").click();};$("#kkBoard").onclick=function(){teardown();teardown=function(){};renderKaraoke();};}
+      $("#kkResX").onclick=function(){$("#kkRes").innerHTML="";};$("#kkNext").onclick=function(){D.turn=nxI;kkSave();who=nx;$("#kkWho").textContent="🎤 "+nx.name;$("#kkRes").innerHTML="";$("#kkStart").click();};$("#kkBoard").onclick=function(){teardown();teardown=function(){};renderKaraoke();};}
     return {stop:stop};}}
 
 function vfReps(){var d=load(mk("voice","flowReps"),null);return d==null?1:+d;}
@@ -18681,7 +18692,7 @@ function showCreate(preName){
 }
 /* a player's own saved songs, ideas, projects and metronome live in memory: re-read them whenever the player changes,
    so nothing from the last player shows — or gets saved — under the new one */
-function playerReload(){try{IDEAS=load("mjk-ideas",[]);SONGLIB=load("mjk-songs",[]);PROJECTS=load("mjk-proj2",[]);BLSESS=load("mjk-beatlab",[]);CLICK_VOL=load("mjk-clickvol",0.2);
+function playerReload(){KK=null;/* karaoke singers + scores are per player: drop the last player's copy so the board and saves follow who is signed in */try{IDEAS=load("mjk-ideas",[]);SONGLIB=load("mjk-songs",[]);PROJECTS=load("mjk-proj2",[]);BLSESS=load("mjk-beatlab",[]);CLICK_VOL=load("mjk-clickvol",0.2);
   if(!MET.on){MET.bpm=load("mjk-met-bpm",90);MET.beats=load("mjk-met-beats",4);MET.vol=load("mjk-met-vol",0.6);MET.snd=load("mjk-met-snd","click");MET.src=load("mjk-met-src","set");MET.mult=load("mjk-met-mult",1);}}catch(e){}}
 function activate(id){save("majick-active",id);playerReload();showHome();try{bioCloud();}catch(e){}}
 function showHome(){leaveScreen();document.body.classList.remove("gated");if(window.__lucPending){var lp0=window.__lucPending;window.__lucPending=null;setTimeout(function(){lucResume(lp0);},0);}gate.hidden=true;view.hidden=true;home.hidden=false;
