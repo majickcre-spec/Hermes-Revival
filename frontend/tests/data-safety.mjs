@@ -3566,6 +3566,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     assert(/Paused/.test(await pg.locator("#kkHint").innerText()), "locking should pause: " + await pg.locator("#kkHint").innerText());
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(500); await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
     const r3 = await pg.locator("#kkRes").innerText(); assert(/song's key/.test(r3) && /Pitch/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
+    { const rm = r3.match(/Rhythm\s*\n\s*\S+\s*\n\s*(\d+)%/); assert(rm && +rm[1] >= 50, "notes sung on a steady beat should get a real rhythm score (it was stuck at 0%): " + r3.replace(/\n/g, " ").slice(0, 200)); }
     /* the session stops by itself when the video ends (no melody, no set end), and the score card closes with ✕ */
     await pg.locator("#kkStart").click(); await pg.evaluate(() => { const sc = [60, 64, 67]; let i = 0; window.__iv2 = setInterval(() => { i++; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (sc[Math.floor(i / 25) % 3] - 69) / 12) : 0); }, 40); });
     let auto = false; for (let k = 0; k < 60; k++) { await pg.waitForTimeout(500); if (/Sing again/.test(await pg.locator("#kkStart").innerText())) { auto = true; break; } }
