@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="ae402bb24b01";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="088c29375e44";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2947,12 +2947,14 @@ function kkScoreVoice(fr,dur){var sung=fr.filter(function(f){return f.s&&f.m>0;}
   var sangT=sung.length/Math.max(1,fr.length),sang=Math.min(1,sangT/.45);
   /* pitch: each held note — how close to a true note, and how still */
   var pt=0;held.forEach(function(s){var mu=s.reduce(function(a,f){return a+f.m;},0)/s.length,sd=Math.sqrt(s.reduce(function(a,f){return a+(f.m-mu)*(f.m-mu);},0)/s.length)*100,off=Math.abs(mu-Math.round(mu))*100;pt+=.5*Math.max(0,1-off/50)+.5*Math.max(0,1-sd/45);});var pitch=held.length?pt/held.length:0;
-  var rhythm=kkRhythm(segs.map(function(s){return s[0].t;}));
+  var rhythm=kkRhythm(kkOnsets(fr));
   var melody=key,score=Math.round(100*(.3*melody+.3*pitch+.2*(rhythm==null?pitch:rhythm)+.2*sang));
   return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100),pitch:Math.round(pitch*100),rhythm:rhythm==null?null:Math.round(rhythm*100)}};}
 /* rhythm without a melody file: how tightly your note starts sit on one steady beat grid (60–180 bpm, in 8ths) */
-function kkRhythm(on){if(on.length<12)return null;var best=0;for(var P=.17;P<=.5;P+=.004){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});var R=Math.sqrt(c*c+s*s)/on.length;if(R>best)best=R;}
-  return Math.max(0,Math.min(1,(best-.28)/.47));}
+/* real note starts only: singing after a gap, or a jump of more than 1½ semitones that holds — vibrato, scoops and consonants used to count as new notes, landed randomly and pinned rhythm at 0% */
+function kkOnsets(fr){var on=[],lastOn=-9,prevV=false,lastT=-9,cur=0,pend=0;fr.forEach(function(f){var v=f.s&&f.m>0;if(v){if(!prevV||f.t-lastT>.1){if(f.t-lastOn>.12){on.push(f.t);lastOn=f.t;}cur=f.m;pend=0;}else if(Math.abs(f.m-cur)>1.5){cur=f.m;pend=f.t;}else if(pend&&f.t-pend>=.15){if(pend-lastOn>.12){on.push(pend);lastOn=pend;}pend=0;}lastT=f.t;}prevV=v;});return on;}
+function kkRhythm(on){if(on.length<8)return null;var best=0;for(var P=.12;P<=.75;P+=.0025){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});var R=Math.sqrt(c*c+s*s)/on.length;if(R>best)best=R;}
+  var base=Math.min(.6,1.6/Math.sqrt(on.length));/* what random note starts would reach by chance */return Math.max(0,Math.min(1,(best-base)/(.85-base)));}
 function kkScoreMel(fr,mel,a,b){var ns=mel.notes.filter(function(n){return n.t>=a-.05&&n.t+n.d<=b+.05;});if(!ns.length)return null;var W=0,H=0,offs=[],hitN=0;
   ns.forEach(function(n){var w=n.gold?2:1;W+=w;var win=fr.filter(function(f){return f.mt>=n.t+Math.min(.06,n.d*.2)&&f.mt<n.t+n.d-Math.min(.06,n.d*.2);});if(!win.length)return;
     var sang=win.filter(function(f){return f.s;});if(n.free||n.rap){if(sang.length>=win.length*.4){H+=w;hitN++;}return;}
