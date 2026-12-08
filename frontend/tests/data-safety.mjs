@@ -869,6 +869,31 @@ export async function run() {
     }
   });
 
+  await S.test("🎄🖥 REAL TAPS: carol words show while it plays on a big screen and in phone landscape, normal and ⛶ full screen — on screen, readable, changing with the song", async () => {
+    for (const vp of [{ width: 1512, height: 860, m: false }, { width: 844, height: 390, m: true }, { width: 390, height: 844, m: true }]) for (const big of [false, true]) {
+      const ctx = await b.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.m, isMobile: vp.m }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort());
+      await pg.addInitScript(() => { if (window !== window.top) return; navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); return new AudioContext().createMediaStreamDestination().stream; };
+        if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+      await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
+      if (big) { await pg.locator("#kkBig").click(); await pg.waitForTimeout(500); }
+      await pg.locator("#kkStart").click();
+      const seen = new Set(); let off = "";
+      for (let k = 0; k < 16; k++) { await pg.waitForTimeout(500);
+        const r = await pg.evaluate(() => { const e = document.getElementById("kkLy"); if (!e) return { t: "", vis: false }; const b = e.getBoundingClientRect(), cs = getComputedStyle(e); const pe = []; for (let q = e; q; q = q.parentElement) { pe.push([q, q.style.pointerEvents]); q.style.pointerEvents = "auto"; }
+          const mid = document.elementFromPoint(Math.min(innerWidth - 2, Math.max(1, b.left + b.width / 2)), Math.min(innerHeight - 2, Math.max(1, b.top + Math.min(b.height / 2, 20))));
+          pe.forEach(([q, v]) => { q.style.pointerEvents = v; }); return { t: e.innerText.trim(), vis: cs.display !== "none" && cs.visibility !== "hidden" && b.width > 50 && b.height > 10 && b.top >= 0 && b.bottom <= innerHeight + 1, top: !!mid && (e === mid || e.contains(mid)), px: parseFloat(cs.fontSize) }; });
+        if (r.t.length > 3) { if (!r.vis || !r.top) off = JSON.stringify(r); else seen.add(r.t.split("\n")[0]); } }
+      const tag = vp.width + "x" + vp.height + (big ? " ⛶" : "");
+      if (big) await pg.screenshot({ path: "/tmp/carol-words-" + vp.width + ".png" });
+      assert(seen.size >= 2, tag + ": the words should be on screen and change with the song — saw " + JSON.stringify([...seen]) + (off ? " · hidden/covered: " + off : ""));
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
