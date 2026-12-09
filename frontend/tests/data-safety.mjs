@@ -915,6 +915,16 @@ export async function run() {
       return { voice: await take(0.04, 0), back: await take(0, 0.6), both: await take(0.04, 0.9) }; });
     assert(r.voice.rms >= r.back.rms * 0.8, "the voice (quiet raw mic) should be about as loud as the backing in the take: " + JSON.stringify(r));
     assert(r.both.pk <= 1.0, "loud moments must not clip: " + JSON.stringify(r));
+    /* what you hear: a very quiet take (raw studio mic) is mastered to a normal listening level on playback, without clipping */
+    const pb = await pg.evaluate(async () => { const a = ac(); await a.resume(); const vo = a.createOscillator(), vg = a.createGain(); vo.frequency.value = 220; vg.gain.value = 0.004; vo.connect(vg); vo.start(); window.MIC_NODE = vg; mixRecStart();
+      await new Promise((res) => setTimeout(res, 2200)); const blob = await new Promise((res) => mixRecStop(res)); vo.stop(); window.MIC_NODE = null;
+      const raw = await a.decodeAudioData(await blob.arrayBuffer()); const box = document.createElement("div"); document.body.appendChild(box); mixRecShow(box, blob, "t");
+      for (let k = 0; k < 40 && !box.querySelector("audio"); k++) await new Promise((res) => setTimeout(res, 100));
+      const au = box.querySelector("audio"); if (!au) return { err: "no player" }; const ab = await (await fetch(au.src)).arrayBuffer(); const buf = await a.decodeAudioData(ab);
+      const m = (b) => { const d = b.getChannelData(0); let sq = 0, pk = 0, n = 0; for (let i = Math.floor(d.length * .3); i < d.length * .9; i++) { sq += d[i] * d[i]; pk = Math.max(pk, Math.abs(d[i])); n++; } return { rms: +Math.sqrt(sq / n).toFixed(4), pk: +pk.toFixed(3) }; };
+      const share = !!box.querySelector("[data-mx]"); box.remove(); return { before: m(raw), after: m(buf), share }; });
+    assert(!pb.err && pb.after.rms >= 0.1 && pb.after.rms <= 0.3, "a quiet take should play back at a normal level: " + JSON.stringify(pb));
+    assert(pb.after.pk <= 0.99 && pb.share, "mastered playback must not clip, and Share/Save stays: " + JSON.stringify(pb));
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
