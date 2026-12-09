@@ -735,8 +735,10 @@ export async function run() {
       const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); await fakeApi(ctx, who); const sent = [];
       await ctx.route(/api\.test\/api\/admin\/setcode/, (r) => { const q = JSON.parse(r.request().postData() || "{}"); sent.push(q); const ok = q.username.trim().toLowerCase() === "sky";
         return r.fulfill({ status: ok ? 200 : 404, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify(ok ? { ok: true, username: "sky" } : { error: "No account named “" + q.username + "”. Accounts like it: sky" }) }); });
+      /* the server's "you're the admin" answer can arrive late: the links must still appear */
+      await ctx.route(/api\.test\/api\/access/, async (r) => { await new Promise((res) => setTimeout(res, 2500)); return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify({ meditation: true, admin: who === "travis" }) }); });
       const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
-      await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(5500);
       const link = pg.locator("#cloudReset");
       if (who !== "travis") { assert((await link.count()) === 0, "Reset a code shown to a non-admin"); await ctx.close(); continue; }
       await link.click(); await pg.waitForTimeout(200);
