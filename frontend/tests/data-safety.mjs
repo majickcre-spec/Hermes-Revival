@@ -2232,7 +2232,7 @@ export async function run() {
       pick("Trap halftime"); out.trap = R.bpm; out.lanes = document.querySelectorAll(".htLanes .htL").length; out.felt = document.querySelectorAll(".rcell.felt").length;
       pick("D&B halftime"); out.dnb = R.bpm; let calls = 0; const o = window.htKitStep; window.htKitStep = function () { calls++; return o.apply(this, arguments); };
       R.countIn = 0; document.getElementById("rStart").click(); await w(700); rStop(); window.htKitStep = o; out.kitSteps = calls;
-      out.quizClean = RHYTHM_PATTERNS.filter((p) => !p.kit).length === RHYTHM_PATTERNS.length - 2;
+      out.quizClean = RHYTHM_PATTERNS.filter((p) => p.kit).map((p) => p.id).sort().join() === "ht_dnb,ht_trap,vf_boombap,vf_trap" && RHYTHM_PATTERNS.filter((p) => p.kit).every((p) => p.id.startsWith("ht_") || p.vfOnly);/* the quiz pool is !p.kit: only the halftime kits and the Rap & Flow-only kits are kits */
       renderIdeaLab(); await w(700); const s = swSong(); if (!s.setup) { s.setup = true; } s.bpm = 90; s.sections = s.sections || []; const before = JSON.stringify(s.sections); swSave(); swDraw(); await w(200);
       document.getElementById("bkSet").open = true; [...document.querySelectorAll("[data-bkg]")].find((x) => x.dataset.bkg === "ht_trap").click(); await w(200);
       document.getElementById("bkGo").click(); await w(300); out.song = swSong().bpm; out.drums = R.bpm; out.words = JSON.stringify(swSong().sections) === before; bkStop(); return out; });
@@ -3082,7 +3082,31 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) moves the whole guide an octave and is remembered per player; 8 lines with ◀ ▶; Times 4× loops 4 passes with a counter; ∞ keeps looping until ■ Stop and still scores the finished passes; Rap & Flow 2× raps 6 bars and Stop scores", async () => {
+await S.test("🎙️ REAL TAPS: Rap & Flow — every groove (Trap halftime, D&B halftime, Boom bap, Trap) plays a real drum backing, not a bare click; the metronome's own menu doesn't list the Rap & Flow kits", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.evaluate(() => { const o = window.lvDrumSynth; window.__hits = {}; window.lvDrumSynth = function (a, g, when, id) { window.__hits[id] = (window.__hits[id] || 0) + 1; return o.apply(this, arguments); }; });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Rap & Flow"); await pg.waitForTimeout(450);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Rap & Flow" }) }).first().click(); await pg.waitForTimeout(800);
+    for (const g of ["Trap halftime", "D&B halftime", "Boom bap", "Trap"]) {
+      await pg.locator("[data-vfg]").filter({ hasText: new RegExp("^" + g.replace("&", "&") + "$") }).first().click(); await pg.waitForTimeout(500);
+      await pg.evaluate(() => { window.__hits = {}; }); await pg.locator("#vfGo").click(); await pg.waitForTimeout(4500);
+      const h = await pg.evaluate(() => window.__hits); assert((h.kick || 0) >= 2 && (h.snare || 0) >= 1 && (h.hhc || 0) >= 4, g + ": should play a real kit (kick, snare, hats): " + JSON.stringify(h));
+      const go = pg.locator("#vfGo"); if (/Stop|Rap|■/.test(await go.innerText())) { await go.click(); await pg.waitForTimeout(600); }
+    }
+    await pg.screenshot({ path: "/tmp/rap-flow.png" });
+    for (let k = 0; k < 3 && !(await q.isVisible()); k++) { await pg.locator("#view .play-top .back, #eBack").first().click().catch(() => {}); await pg.waitForTimeout(400); }
+    await q.fill(""); await q.click(); await pg.keyboard.type("Metronome Flow"); await pg.waitForTimeout(450);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: "Metronome Flow" }) }).first().click(); await pg.waitForTimeout(800);
+    const hasKit = await pg.evaluate(() => /boom bap kit|trap kit/i.test(document.body.innerText));
+    assert(/metronome/i.test(await pg.locator("#view").innerText()), "should have reached Metronome Flow by taps");
+    assert(!hasKit, "the metronome menu shouldn't list the Rap & Flow kits");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+  await S.test("REAL TAPS: Sing in a style — Octave (Lower / My range / Higher) moves the whole guide an octave and is remembered per player; 8 lines with ◀ ▶; Times 4× loops 4 passes with a counter; ∞ keeps looping until ■ Stop and still scores the finished passes; Rap & Flow 2× raps 6 bars and Stop scores", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
