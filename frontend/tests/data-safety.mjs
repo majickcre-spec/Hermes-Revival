@@ -945,6 +945,33 @@ export async function run() {
     await ctx.close();
   });
 
+  await S.test("🌙⏰ REAL TAPS: Majick Sleep — gentle bed (soft beat tones + a pad in the journey's own key, E); when the phone alarm pauses our sound the app does NOT grab it back (that cut the alarm off); a tap brings it back; the morning tap ends the night rule; other sessions still keep sound on", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/sounds\//, (r) => r.fulfill({ status: 404, body: "" }));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home button").filter({ hasText: /^Meditation$/ }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#home").getByText("Brainwave binaural beats", { exact: false }).first().click(); await pg.waitForTimeout(1000);
+    await pg.locator("#view button").filter({ hasText: /^Brainwave Journey/ }).first().click(); await pg.waitForTimeout(1000);
+    await pg.locator("#jTypes button").filter({ hasText: /Majick Sleep/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#jPlay").click(); await pg.waitForTimeout(3000);
+    const st = await pg.evaluate(() => ({ run: !!MED.master, pad: !!MED.pad, night: nightHold() }));
+
+    assert(st.run && st.pad && st.night, "Majick Sleep should run with the gentle pad and the night rule on: " + JSON.stringify(st));
+    /* the alarm rings: iPhone pauses our sound */
+    await pg.evaluate(() => AC.suspend()); await pg.waitForTimeout(4000);
+    assert(await pg.evaluate(() => AC.state) !== "running", "during a sleep night the app must not take the sound back by itself (that silences the alarm)");
+    await pg.mouse.click(195, 420); await pg.waitForTimeout(800);
+    assert(await pg.evaluate(() => AC.state) === "running", "a tap should bring the sound back");
+    /* morning: stop the journey, then the first tap ends the night rule */
+    await pg.locator("#jPlay").click(); await pg.waitForTimeout(800); await pg.evaluate(() => medStop()); await pg.mouse.click(195, 300); await pg.waitForTimeout(300);
+    assert(!(await pg.evaluate(() => nightHold())), "the first tap with no journey playing should end the night rule");
+    /* a normal day: the app still keeps the sound on after an interruption */
+    await pg.evaluate(() => { _acIdle = false; AC.resume(); }); await pg.waitForTimeout(400); await pg.evaluate(() => AC.suspend()); await pg.waitForTimeout(2500);
+    assert(await pg.evaluate(() => AC.state) === "running", "outside a sleep night, sound should still come back on its own");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
