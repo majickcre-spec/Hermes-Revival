@@ -3653,6 +3653,8 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     { const rm = r3.match(/Rhythm\s*\n\s*\S+\s*\n\s*(\d+)%/); assert(rm && +rm[1] >= 50, "notes sung on a steady beat should get a real rhythm score (it was stuck at 0%): " + r3.replace(/\n/g, " ").slice(0, 200)); }
     /* the session stops by itself when the video ends (no melody, no set end), and the score card closes with ✕ */
     await pg.locator("#kkStart").click(); await pg.evaluate(() => { const sc = [60, 64, 67]; let i = 0; window.__iv2 = setInterval(() => { i++; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (sc[Math.floor(i / 25) % 3] - 69) / 12) : 0); }, 40); });
+    assert(!(await pg.locator("#kkRes").innerText()).trim(), "starting a new song should clear the last score card");
+    await pg.waitForTimeout(9000); await pg.screenshot({ path: "/tmp/kk-trail.png" });
     let auto = false; for (let k = 0; k < 60; k++) { await pg.waitForTimeout(500); if (/Sing again/.test(await pg.locator("#kkStart").innerText())) { auto = true; break; } }
     await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
     assert(auto, "when the video ends the session should stop by itself");
