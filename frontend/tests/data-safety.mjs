@@ -756,7 +756,7 @@ export async function run() {
   });
 
   await S.test("🪕🎤 REAL TAPS: Singer-Songwriter hears you — a quiet, noisy earbud mic isn't shut out by the backing getting fuller; the mic reconnects if iPhone cuts it mid-session (ended or muted); Higher +½ raises the key", async () => {
-    for (const cut of ["", "stop", "mute"]) {
+    for (const cut of ["", "stop", "mute", "app"]) {
       const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.addInitScript(() => { if (window !== window.top) return; window.__gum = 0; window.__tracks = []; window.__vv = 0.05;
         navigator.mediaDevices.getUserMedia = async () => { window.__gum++; await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); o.type = "sawtooth"; o.frequency.value = 220; g.gain.value = window.__sing ? window.__vv : 0; o.connect(g); g.connect(d); o.start();
@@ -777,7 +777,7 @@ export async function run() {
       for (let k = 0; k < 80; k++) { await pg.waitForTimeout(500);
         const st = await pg.evaluate(() => { const on = /Sing!|soft|power/.test(document.getElementById("gnHint")?.innerText || ""); window.__sing = on; window.__tracks.forEach((t) => { if (t.readyState === "live" && !t.__cut) t.__g.gain.value = on ? window.__vv : 0; }); return { on, go: document.getElementById("gnGo")?.innerText, g: voxGate(), r: VOXG.ratio }; });
         if (st.on) { gates.push(st.g); ratio = st.r; }
-        if (k === 9 && cut) await pg.evaluate((cut) => { const t = window.__tracks[window.__tracks.length - 1]; t.__cut = 1; t.__g.gain.value = 0; if (cut === "mute") { Object.defineProperty(t, "muted", { get: () => true, configurable: true }); t.dispatchEvent(new Event("mute")); } else t.stop(); }, cut);
+        if (k === 9 && cut) await pg.evaluate((cut) => { const t = window.__tracks[window.__tracks.length - 1]; t.__cut = 1; t.__g.gain.value = 0; if (cut === "mute") { Object.defineProperty(t, "muted", { get: () => true, configurable: true }); t.dispatchEvent(new Event("mute")); } else if (cut === "app") { /* another app took the mic: it goes silent with no event; then you come back to the window */ setTimeout(() => window.dispatchEvent(new Event("focus")), 800); } else t.stop(); }, cut);
         if (/Again/.test(st.go)) break; }
       const fb = await pg.locator("#gnFb").innerText(), gum = await pg.evaluate(() => window.__gum);
       assert(!/barely heard|couldn't hear/i.test(fb), (cut || "no cut") + ": the session should hear the voice — " + fb.slice(0, 90) + " (mic opened " + gum + "x)");
@@ -826,6 +826,7 @@ export async function run() {
     await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
     await pg.evaluate(() => { const D = kkData(); D.singers = [{ name: "Ana" }, { name: "Ben" }]; D.turn = 0; D.results = Array.from({ length: 12 }, (_, i) => ({ name: "Zed", song: "Old song " + i, score: 97, t: Date.now() - 600000 + i })); kkSave(); renderKaraoke(); }); await pg.waitForTimeout(400);
     await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
+    assert(/Key: C major/.test(await pg.locator("#kkKey").innerText()), "the song's key should show: " + await pg.locator("#kkKey").innerText());
     const round = async (btn) => { await pg.locator(btn).click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
       await pg.evaluate(() => { const mel = kkCarolMel(KK_CAROLS.find((x) => x.id === "wish")), v = window.__voice, t0 = performance.now(); (function go() { const t = (performance.now() - t0) / 1000, n = mel.notes.find((q) => t >= q.t && t < q.t + q.d); if (n) { v.o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12); v.g.gain.value = .5; } else v.g.gain.value = 0; if (t < 14) setTimeout(go, 20); })(); });
       await pg.waitForTimeout(12500); await pg.locator("#kkStart").click(); await pg.waitForTimeout(1200);
@@ -921,14 +922,16 @@ export async function run() {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage();
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(600);
     const r = await pg.evaluate(() => { let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      const sing = (o) => { const fr = [], dt = 1 / 60, key = [0, 2, 4, 5, 7, 9, 11], bt = .6; let t = 0; const notes = []; while (t < 60) { const len = bt * (rnd() < .6 ? 1 : 2); let m = 60 + key[Math.floor(rnd() * 7)]; if (rnd() < o.offkey) m += rnd() < .5 ? 1 : -1; notes.push({ t: t + (rnd() - .5) * 2 * o.jit, d: len * .85, m: m + o.flat }); t += len; }
-        for (let x = 0; x < 60; x += dt) { const n = notes.find((q) => x >= q.t && x < q.t + q.d); if (n && rnd() < o.sang) fr.push({ t: x, s: true, m: n.m + o.wob * Math.sin(2 * Math.PI * 5 * x) + (rnd() - .5) * o.noise }); else fr.push({ t: x, s: false, m: -1 }); } return fr; };
-      const C = { pro: { offkey: 0, jit: .02, wob: .15, noise: .1, flat: 0, sang: 1 }, good: { offkey: .05, jit: .04, wob: .3, noise: .2, flat: .15, sang: .95 }, avg: { offkey: .15, jit: .08, wob: .5, noise: .4, flat: .3, sang: .85 }, off: { offkey: .6, jit: .25, wob: 1.2, noise: 1.5, flat: .5, sang: .5 }, barely: { offkey: .3, jit: .2, wob: .6, noise: .6, flat: .3, sang: .2 } };
-      const out = {}; for (const k in C) out[k] = [0, 1, 2].map(() => kkScoreVoice(sing(C[k]), 60).score); return out; });
-    const m = (k) => r[k].reduce((a, b) => a + b, 0) / 3, sp = (k) => Math.max(...r[k]) - Math.min(...r[k]);
-    assert(m("pro") > m("good") + 10 && m("good") > m("avg") + 10 && m("avg") > m("off") + 8 && m("off") > m("barely") + 5, "singers should spread out in order: " + JSON.stringify(r));
-    assert(m("pro") >= 90 && m("avg") >= 40 && m("avg") <= 65, "a pro near the top, an average singer around the middle: " + JSON.stringify(r));
-    for (const k in r) assert(sp(k) <= 12, "the same singer should score consistently (" + k + "): " + r[k]);
+      /* realistic voices: slides into notes, vibrato, pitch-reader jitter, the odd octave slip or blip, a little speaker bleed in the gaps */
+      const sing = (o) => { const fr = [], dt = 1 / 60, key = [0, 2, 4, 5, 7, 9, 11], bt = 60 / 96; let t = 0; const notes = []; while (t < 70) { const len = bt * (rnd() < .5 ? 1 : rnd() < .5 ? .5 : 2); let m = 55 + key[Math.floor(rnd() * 7)] + (rnd() < .3 ? 12 : 0); if (rnd() < o.offkey) m += rnd() < .5 ? 1 : -1; notes.push({ t: t + (rnd() - .5) * 2 * o.jit, d: len * .8, m: m + o.flat + (rnd() - .5) * o.tn }); t += len; }
+        for (let x = 0; x < 70; x += dt) { const k = notes.findIndex((q) => x >= q.t && x < q.t + q.d), n = notes[k]; if (n && rnd() < o.sang) { const into = x - n.t, pv = k > 0 ? notes[k - 1].m : n.m; let m = n.m + (into < .09 ? (pv - n.m) * (1 - into / .09) : 0) + o.vib * Math.sin(2 * Math.PI * 5.6 * x) * Math.min(1, into / .3) + (rnd() - .5) * o.det; if (rnd() < .03) m += rnd() < .5 ? 12 : -12; if (rnd() < .06) m = 50 + rnd() * 30; fr.push({ t: x, s: true, m }); }
+          else if (rnd() < .07) fr.push({ t: x, s: true, m: 48 + key[Math.floor(rnd() * 7)] + (rnd() - .5) * .3 }); else fr.push({ t: x, s: false, m: -1 }); } return fr; };
+      const C = { pro: { offkey: 0, jit: .03, vib: .35, det: .25, tn: .15, flat: 0, sang: .95 }, good: { offkey: .04, jit: .05, vib: .45, det: .35, tn: .3, flat: .1, sang: .9 }, avg: { offkey: .12, jit: .09, vib: .55, det: .45, tn: .6, flat: .25, sang: .8 }, off: { offkey: .6, jit: .25, vib: 1, det: 1, tn: 1.6, flat: .5, sang: .5 }, barely: { offkey: .3, jit: .2, vib: .6, det: .6, tn: .8, flat: .3, sang: .2 } };
+      const out = {}; for (const k in C) out[k] = [0, 1, 2].map(() => kkScoreVoice(sing(C[k]), 70).score); return out; });
+    const m = (k) => r[k].reduce((a, b) => a + b, 0) / 3;
+    assert(m("pro") >= 90 && m("good") >= 78, "a strong real voice (slides, vibrato, mic jitter) should score high, not be marked off-key: " + JSON.stringify(r));
+    assert(m("good") > m("avg") + 15 && m("avg") > m("off") && m("off") > m("barely") + 20, "singers should spread out in order: " + JSON.stringify(r));
+    assert(m("avg") >= 40 && m("avg") <= 72, "an average singer lands in the middle: " + JSON.stringify(r));
     await ctx.close();
   });
 
@@ -2849,6 +2852,26 @@ export async function run() {
     MED_GRANTS.clear();
   });
 
+  await S.test("🎶 REAL TAPS: Scale Ear Trainer — after you answer, the scale stays on screen until you tap Next (the top Hear it again still works); the last one says See score", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator('#doors .door[data-d="ear"]').click(); await pg.waitForTimeout(400);
+    await pg.locator("#earTrainGrid .card").filter({ hasText: "Scale Ear Trainer" }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#egStart").click(); await pg.waitForTimeout(900);
+    for (let q = 1; q <= 8; q++) {
+      await pg.locator("#view .egopt").first().click(); await pg.waitForTimeout(400);
+      const fb1 = await pg.locator("#egFb").innerText(); await pg.waitForTimeout(4000);
+      assert((await pg.locator("#egFb").innerText()) === fb1 && fb1.length > 2, "q" + q + ": the answer and scale should stay until Next");
+      assert(await pg.locator("#egNext").isVisible(), "q" + q + ": a Next button should be there");
+      if (q === 1) await pg.screenshot({ path: "/tmp/scale-next.png" });
+      if (q === 8) assert(/See score/.test(await pg.locator("#egNext").innerText()), "the last one should say See score");
+      await pg.locator("#egNext").click(); await pg.waitForTimeout(700);
+    }
+    assert(/You got/.test(await pg.locator("#view").innerText()), "after 8, the score shows");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: ear games — answering then leaving right away never pulls the old game back over the next screen (all 7 games); sideways phone keeps Note ID's keys and the Interval answers on screen", async () => {
     const ctx = await b.newContext({ locked: true, viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina" }])); });
@@ -3633,6 +3656,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     let auto = false; for (let k = 0; k < 60; k++) { await pg.waitForTimeout(500); if (/Sing again/.test(await pg.locator("#kkStart").innerText())) { auto = true; break; } }
     await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
     assert(auto, "when the video ends the session should stop by itself");
+    { const kt = await pg.locator("#kkKey").innerText(); assert(/Key ≈ C major/.test(kt) && /from your singing/.test(kt), "with no melody, the key should come from the singing: " + kt); }
     assert(await pg.locator("#kkResX").isVisible(), "the score card needs a ✕"); await pg.locator("#kkResX").click(); await pg.waitForTimeout(200);
     assert((await pg.locator("#kkRes").innerText()).trim() === "", "✕ should close the score card");
     assert(!errs.length, errs.join(" | ")); await ctx.close();

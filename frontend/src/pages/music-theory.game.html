@@ -1839,7 +1839,7 @@ var REC_BOOST=1.7;
 function isIOSdev(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
 function acOut(a){if(!a||a!==AC)return null;if(!a.__out){var g=a.createGain(),lim=a.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;
   /* loudness for phone speakers: a gentle compressor lifts the body of every sound, then make-up gain; the limiter still catches the peaks so nothing clips */
-  var glue=a.createDynamicsCompressor();glue.threshold.value=-20;glue.knee.value=10;glue.ratio.value=2.6;glue.attack.value=0.006;glue.release.value=0.16;var mk=a.createGain();mk.gain.value=1.9;a.__glue=glue;a.__mk=mk;
+  var glue=a.createDynamicsCompressor();glue.threshold.value=-20;glue.knee.value=10;glue.ratio.value=2.6;glue.attack.value=0.006;glue.release.value=0.16;var mk=a.createGain();var small=false;try{small=isIOSdev()||matchMedia("(pointer:coarse)").matches;}catch(e){}mk.gain.value=small?1.9:1.1;/* the big lift is for phone/tablet speakers; a computer through real speakers stays at a normal level */a.__glue=glue;a.__mk=mk;
   _oConnect.call(g,glue);_oConnect.call(glue,mk);_oConnect.call(mk,lim);_oConnect.call(lim,a.destination);a.__out=g;a.__lim=lim;g.gain.value=outK();}return a.__out;}
 function outK(){return isIOSdev()&&micLive()?REC_BOOST:1;}
 function outLevel(){try{if(AC&&AC.__out)AC.__out.gain.setTargetAtTime(outK(),AC.currentTime,0.08);}catch(e){}}
@@ -2139,6 +2139,9 @@ function micIdleOff(){if(micStream&&!micBusy())stopMic();}
 var MICDOG={last:0};setInterval(function(){try{if(!VOX.on||document.hidden||!micStream)return;if(document.querySelector("#kkV iframe"))return;var t=micStream.getAudioTracks()[0],now=performance.now(),dead=!t||t.readyState==="ended"||t.muted;
   if(dead&&now-MICDOG.last>3000){MICDOG.last=now;window.__micStale=true;try{ac().resume();}catch(e){}ensureMic();}}catch(e){}},700);
 document.addEventListener("visibilitychange",function(){if(document.hidden)micIdleOff();});
+/* back from another window/app (on a Mac, Ableton or a call can take the mic and Chrome quietly mutes ours): reopen it — right away if a vocal session is running, otherwise on the next Start. Never while a karaoke video plays (opening the mic would pause it on iPhone) */
+var MICBACK=0;function micComeBack(){try{if(document.hidden||!micStream)return;var now=performance.now();if(now-MICBACK<1500)return;MICBACK=now;window.__micStale=true;if(VOX.on&&!document.querySelector("#kkV iframe")){try{ac().resume();}catch(e){}ensureMic();}}catch(e){}}
+document.addEventListener("visibilitychange",function(){if(!document.hidden)setTimeout(micComeBack,300);});window.addEventListener("focus",function(){setTimeout(micComeBack,300);});
 function micReady(fn){if(toneAnalyser){fn();return;}ensureMic().then(function(ok){if(ok)fn();});}
 function stopMic(){
   if(toneRAF)cancelAnimationFrame(toneRAF);toneRAF=null;
@@ -2936,19 +2939,38 @@ function kkParseMidi(buf){try{var d=new DataView(buf),p=0;function u32(){var v=d
 /* ---- scoring ---- */
 function kkFold(m,t){var c=m-t;c-=12*Math.round(c/12);return c;}
 var KK_SCALES=[[0,2,4,5,7,9,11],[0,2,3,5,7,8,10]];
-function kkScoreVoice(fr,dur){var sung=fr.filter(function(f){return f.s&&f.m>0;});if(sung.length<20)return {score:0,parts:{key:0,steady:0,holds:0,sang:0},msg:"I barely heard singing over the music."};
-  /* on key: the best-fitting major/minor key — random notes already fit the best of 24 keys ~45%, so only what's above chance counts (it used to give everyone 60-70%, which is why scores felt the same) */
-  var best=0,bR=0,bS=KK_SCALES[0];for(var r=0;r<12;r++)KK_SCALES.forEach(function(sc){var ok=0;sung.forEach(function(f){var pc=((f.m-r)%12+12)%12,dmin=12;sc.forEach(function(x){var dd=Math.abs(pc-x);dd=Math.min(dd,12-dd);if(dd<dmin)dmin=dd;});if(dmin<=0.35)ok++;});if(ok>best){best=ok;bR=r;bS=sc;}});
-  var keyRaw=best/sung.length,key=Math.max(0,Math.min(1,(keyRaw-.45)/.5));
-  var segs=[],seg=[];sung.forEach(function(f){if(seg.length&&(Math.abs(f.m-seg[seg.length-1].m)>1.2||f.t-seg[seg.length-1].t>.12)){segs.push(seg);seg=[];}seg.push(f);});if(seg.length)segs.push(seg);
-  var held=segs.filter(function(s){return s[s.length-1].t-s[0].t>=.2;}),st=0;held.forEach(function(s){var mu=s.reduce(function(a,f){return a+f.m;},0)/s.length,sd=Math.sqrt(s.reduce(function(a,f){return a+(f.m-mu)*(f.m-mu);},0)/s.length)*100;st+=Math.max(0,1-sd/60);});var steady=held.length?st/held.length:0;
-  var longs=segs.filter(function(s){return s[s.length-1].t-s[0].t>=.8;}).length,holds=Math.min(1,longs/Math.max(3,dur/25));
-  /* pitch: each held note (weighted by length) — how close its centre sits to a note of the song's key, and how still it stays */
-  var pt=0,W=0;held.forEach(function(s){var mu=s.reduce(function(a,f){return a+f.m;},0)/s.length,sd=Math.sqrt(s.reduce(function(a,f){return a+(f.m-mu)*(f.m-mu);},0)/s.length)*100,pc=((mu-bR)%12+12)%12,off=999;bS.forEach(function(x){var dd=Math.abs(pc-x);dd=Math.min(dd,12-dd)*100;if(dd<off)off=dd;});var len=s[s.length-1].t-s[0].t;pt+=len*(.6*Math.max(0,1-off/45)+.4*Math.max(0,1-sd/60));W+=len;});var pitch=W?pt/W:0;
-  var rhythm=kkRhythm(kkOnsets(fr)),sangT=sung.length/Math.max(1,fr.length),sang=Math.min(1,sangT/.6);
-  /* barely singing can't be carried by the other parts; a gentle curve keeps the order but lands an average singer near 50, not in the 30s */
-  var raw=.25*key+.35*pitch+.2*(rhythm==null?pitch:rhythm)+.2*sang,cover=sangT<.4?Math.sqrt(sangT/.4):1,score=Math.round(100*Math.pow(Math.max(0,raw),.7)*cover);
+/* the song's key in plain words: how long each note is held, matched against the major and minor key profiles (Krumhansl) */
+var KK_KP={maj:[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],min:[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17]},KK_NN=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+function kkKeyOf(ms,ws){var h=[0,0,0,0,0,0,0,0,0,0,0,0],tot=0;ms.forEach(function(m,i){if(!(m>0))return;var w=ws?ws[i]:1;h[((Math.round(m)%12)+12)%12]+=w;tot+=w;});if(tot<=0)return null;
+  var cor=function(p,r){var mx=0,my=0,i;for(i=0;i<12;i++){mx+=h[(i+r)%12];my+=p[i];}mx/=12;my/=12;var n=0,dx=0,dy=0;for(i=0;i<12;i++){var a=h[(i+r)%12]-mx,b=p[i]-my;n+=a*b;dx+=a*a;dy+=b*b;}return dx&&dy?n/Math.sqrt(dx*dy):0;};
+  var best={c:-2};for(var r=0;r<12;r++)["maj","min"].forEach(function(k){var c=cor(KK_KP[k],r);if(c>best.c)best={c:c,r:r,k:k};});return {root:best.r,minor:best.k==="min",name:KK_NN[best.r]+(best.k==="min"?" minor":" major"),conf:best.c};}
+function kkMelKey(mel,chords){if(!mel||!mel.notes||!mel.notes.length)return null;var n=mel.notes.filter(function(x){return !x.free;}),ms=n.map(function(x){return x.m;}),ws=n.map(function(x){return x.d;});
+  /* the last note is almost always home: count it extra */var totD=ws.reduce(function(x,y){return x+y;},0);ms.push(n[n.length-1].m);ws.push(Math.max(2,totD*.12));
+  /* and the chords, when the song has them: root, third and fifth of each bar's chord */if(chords){var RT={C:0,D:2,E:4,F:5,G:7,A:9,B:11};String(chords).split(/\s+/).forEach(function(c,i,all){var mm=/^([A-G])([#b♯♭]?)(m(?!aj))?/.exec(c);if(!mm)return;var r=RT[mm[1]]+(/[#♯]/.test(mm[2])?1:/[b♭]/.test(mm[2])?-1:0),mi=!!mm[3],w=i===all.length-1?3:1;[0,mi?3:4,7].forEach(function(iv,j){ms.push(60+r+iv);ws.push(w*(j===0?1.5:1));});});}
+  return kkKeyOf(ms,ws);}
+/* no melody file: judged note by note — each held note by its middle (the slide in, vibrato and stray blips don't count against you), against the best-fitting key, with a higher bar when there are few notes (a key or a beat can fit by luck) */
+function kkScoreVoice(fr,dur){
+  /* clean the voice first: a 5-frame median removes blips and octave slips, so we judge notes, not noise */
+  var raw=fr.map(function(f){return f.s&&f.m>0?f.m:null;}),cl=raw.map(function(m,i){if(m==null)return null;var w=[];for(var k=i-2;k<=i+2;k++)if(raw[k]!=null){var v=raw[k];while(v-m>6)v-=12;while(m-v>6)v+=12;w.push(v);}if(w.length<3)return null;w.sort(function(a,b){return a-b;});return w[w.length>>1];});
+  var sungN=cl.filter(function(m){return m!=null;}).length;if(sungN<20)return {score:0,parts:{key:0,steady:0,holds:0,sang:0},msg:"I barely heard singing over the music."};
+  /* notes = steady runs; each judged by its middle (skip the slide in) */
+  /* a note ends at any gap (even a short breath between quick notes) or when the voice settles on a new pitch — compared with where this note has been sitting, so slides and vibrato don't split it */
+  var segs=[],seg=[],gapN=0;cl.forEach(function(m,i){var t=fr[i].t;if(m==null){gapN++;if(gapN>=2&&seg.length){segs.push(seg);seg=[];}return;}gapN=0;
+    if(seg.length>=4){var rec=seg.slice(-6).map(function(f){return f.m;}).sort(function(a,b){return a-b;}),med=rec[rec.length>>1];if(Math.abs(m-med)>.7){var nx=cl.slice(i,i+4).filter(function(v){return v!=null&&Math.abs(v-med)>.7;}).length;if(nx>=3){segs.push(seg);seg=[];}}}
+    seg.push({t:t,m:m});});if(seg.length)segs.push(seg);
+  var notes=segs.filter(function(s){return s[s.length-1].t-s[0].t>=.15;}).map(function(s){var len=s[s.length-1].t-s[0].t,cut=Math.min(s.length-3,Math.round(s.length*.2)),core=s.slice(Math.max(0,cut)).map(function(f){return f.m;}).sort(function(a,b){return a-b;}),mid=core[core.length>>1],q1=core[Math.floor(core.length*.15)],q3=core[Math.floor(core.length*.85)];return {t:s[0].t,len:len,m:mid,spread:(q3-q1)*100};});
+  if(notes.length<4)return {score:Math.round(20*Math.min(1,sungN/fr.length/.4)),parts:{key:0,steady:0,holds:0,sang:Math.round(100*sungN/fr.length)},msg:"Hold the notes a little longer so I can hear them."};
+  /* key: share of note time on a note of the best major/minor key — random notes already land ~65%, so only what's above that counts */
+  var tot=notes.reduce(function(a,n){return a+n.len;},0),best=0,bR=0,bS=KK_SCALES[0];for(var r=0;r<12;r++)KK_SCALES.forEach(function(sc){var ok=0;notes.forEach(function(n){var pc=((Math.round(n.m)-r)%12+12)%12;if(sc.indexOf(pc)>=0)ok+=n.len;});if(ok>best){best=ok;bR=r;bS=sc;}});
+  var keyRaw=best/tot,kb=Math.min(.9,.66+.8/Math.sqrt(notes.length)),key=Math.max(0,Math.min(1,(keyRaw-kb)/(.98-kb)));/* with few notes, a key fits by luck: the bar rises */
+  /* pitch: how close each note's middle sits to a note of that key (within ~a quarter tone is good) and how steady it is (vibrato is fine) */
+  var pt=0;notes.forEach(function(n){var pc=((n.m-bR)%12+12)%12,off=999;bS.forEach(function(x){var dd=Math.abs(pc-x);dd=Math.min(dd,12-dd)*100;if(dd<off)off=dd;});pt+=n.len*(.65*Math.max(0,1-Math.max(0,off-10)/40)+.35*Math.max(0,1-Math.max(0,n.spread-60)/120));});var pitch=pt/tot;
+  var steady=notes.reduce(function(a,n){return a+n.len*Math.max(0,1-Math.max(0,n.spread-60)/120);},0)/tot,longs=notes.filter(function(n){return n.len>=.8;}).length,holds=Math.min(1,longs/Math.max(3,dur/25));
+  var rhythm=notes.length>=8?kkRhythmN(notes.map(function(n){return n.t;})):null,sangT=sungN/Math.max(1,fr.length),sang=Math.min(1,sangT/.55);
+  var rawS=.25*key+.35*pitch+.2*(rhythm==null?pitch:rhythm)+.2*sang,cover=sangT<.35?Math.sqrt(sangT/.35):1,score=Math.round(100*Math.pow(Math.max(0,rawS),.7)*cover);
   return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100),pitch:Math.round(pitch*100),rhythm:rhythm==null?null:Math.round(rhythm*100)}};}
+
+function kkRhythmN(on){var best=0;for(var P=.2;P<=.75;P+=.0025){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});var R=Math.sqrt(c*c+s*s)/on.length;if(R>best)best=R;}var base=Math.min(.7,2/Math.sqrt(on.length));return Math.max(0,Math.min(1,(best-base)/(.8-base)));}
 /* rhythm without a melody file: how tightly your note starts sit on one steady beat grid (60–180 bpm, in 8ths) */
 /* real note starts only: singing after a gap, or a jump of more than 1½ semitones that holds — vibrato, scoops and consonants used to count as new notes, landed randomly and pinned rhythm at 0% */
 function kkOnsets(fr){var on=[],lastOn=-9,prevV=false,lastT=-9,cur=0,pend=0;fr.forEach(function(f){var v=f.s&&f.m>0;if(v){if(!prevV||f.t-lastT>.1){if(f.t-lastOn>.12){on.push(f.t);lastOn=f.t;}cur=f.m;pend=0;}else if(Math.abs(f.m-cur)>1.5){cur=f.m;pend=f.t;}else if(pend&&f.t-pend>=.15){if(pend-lastOn>.12){on.push(pend);lastOn=pend;}pend=0;}lastT=f.t;}prevV=v;});return on;}
@@ -3153,7 +3175,7 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
   var mel=s.mel;
   view.innerHTML=kkCss()+'<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎤 '+esc(s.title)+'</span></div><div class="panel"><div class="kk-stage">'+
    '<div><div class="kk-vid"><div id="kkV"></div></div></div>'+
-   '<div id="kkSide"><div class="kk-meter"><span class="kk-who" id="kkWho">🎤 '+esc(who.name)+'</span><span id="kkTally" class="kk-tally"></span><span class="kk-big" id="kkLive">—</span></div>'+
+   '<div id="kkSide"><div class="kk-meter"><span class="kk-who" id="kkWho">🎤 '+esc(who.name)+'</span><span id="kkTally" class="kk-tally"></span><span id="kkKey" style="font-size:.82rem;font-weight:800;color:var(--cream);opacity:.9;white-space:nowrap"></span><span class="kk-big" id="kkLive">—</span></div>'+
    '<div class="kk-ly" id="kkLy">'+(mel&&mel.src==="ultrastar"?"":"")+'</div><canvas id="kkLane" style="width:100%;height:120px;display:block"></canvas>'+
    '<div class="site-note" id="kkHint" style="text-align:center">'+(s.ext?"📺 Play it on YouTube (TV app or another tab) — tap ▶ Start here the moment you press play there.":"Tap Start — the video and the mic start together.")+'</div>'+
    '<div class="actions kk-acts" style="justify-content:center"><button class="btn" id="kkStart">▶ Start</button>'+(document.documentElement.requestFullscreen?'<button class="rchip sm" id="kkBig" type="button" aria-label="Full screen">⛶</button>':'')+''+(window.documentPictureInPicture?'<button class="rchip sm" id="kkPop" type="button">🗗 Pop out</button>':'')+
@@ -3170,6 +3192,7 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
   var pReady=false;
   /* iPhone pauses a playing video when the mic switches on — so switch it on now, before anything plays */
   if(!s.ext)setTimeout(function(){try{ensureMic();}catch(e){}},0);
+  (function(){var k=kkMelKey(s.mel,CAR&&CAR.ch),el=$("#kkKey");if(el)el.textContent=k?"🎼 Key: "+k.name:"";})();/* the song's key, as soon as we know its melody */
   if(CAR){player=kkCarolPlayer(CAR);pReady=true;setTimeout(function(){var v=$("#kkV");if(v)v.outerHTML='<div id="kkV" class="kk-ext kk-carol"><div>🎄</div><b>'+esc(CAR.title)+'</b><span>Built in · '+esc(CAR.by)+' · piano backing, words and melody included</span></div>';if(hint)hint.textContent="Tap ▶ Start — one bar of count-in, then sing along.";var r=$("#kkExtRow");if(r)r.innerHTML="";},0);}
   var ready=CAR?Promise.resolve(player):s.ext?Promise.resolve(null):kkLoadYT().then(function(YT){return new Promise(function(res){player=new YT.Player("kkV",{videoId:s.yt,playerVars:{playsinline:1,rel:0,modestbranding:1,controls:1,start:Math.floor(s.start||0)},events:{onReady:function(){try{player.unMute();player.setVolume(100);}catch(e){}pReady=true;res(player);},onStateChange:function(e){if(e.data===0&&run)run.stop(false);},onError:function(e){var c=e&&e.data;if(c===101||c===150||c===100||c===5){goExt(c===100?"This video isn't available here.":"This video won't play inside the app.");res(player);}else hint.textContent="This video won't play — pick another karaoke upload of the song.";}}});});}).catch(function(){hint.textContent="YouTube didn't load — check the internet connection, then come back.";});
   if(s.ext)setTimeout(function(){goExt("");},0);
@@ -3246,7 +3269,7 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
         var mt=v-tv+(s.offset||0);
         /* in a song you sing straight through (a carol), the quietest 10% of the last 30 s is your own voice — so also learn the room from the melody's rests (count-in, gaps) and use whichever is quieter */
         if(mel){while(ri<mel.notes.length&&mel.notes[ri].t+mel.notes[ri].d<mt-.15)ri++;if(!(ri<mel.notes.length&&mel.notes[ri].t<=mt+.15)){restR.push(r);if(restR.length>600)restR.shift();}if(restR.length>=20){var rs=restR.slice().sort(function(x,y){return x-y;});floor=Math.min(floor,rs[rs.length>>1]);}}
-        var sing=r>Math.max(.008,floor*1.6);fr.push({t:v,mt:mt,m:sing?m:-1,s:sing&&m>0,p:r>.006?m:-1});
+        var sing=r>Math.max(.008,floor*1.6);fr.push({t:v,mt:mt,m:sing?m:-1,s:sing&&m>0,p:r>.006?m:-1});if(!mel&&fr.length%180===0){var sgK=fr.filter(function(f){return f.s&&f.m>0;});if(sgK.length>=600){var kq=kkKeyOf(sgK.map(function(f){return f.m;}));var ke=$("#kkKey");if(kq&&ke)ke.textContent="🎼 Key ≈ "+kq.name+" · from your singing";}}
         /* live score: each melody note is judged as soon as it ends */
         if(mel&&tally){while(ni<mel.notes.length&&mel.notes[ni].t+mel.notes[ni].d<mt-.05){var nn=mel.notes[ni++];if(nn.free||nn.t<fr[0].mt)continue;var wn=0,ok=0;for(var k=fr.length-1;k>=0&&fr[k].mt>=nn.t;k--){if(fr[k].mt<nn.t+nn.d){wn++;if(fr[k].s&&fr[k].m>0&&(nn.rap||Math.abs(kkFold(fr[k].m,nn.m))<=1))ok++;}}if(wn){tN++;if(ok>=wn*.35)tH++;tally.textContent="🎯 "+tH+"/"+tN+" · "+Math.round(100*tH/tN)+"%";}}}
         live.textContent=sing&&m>0?noteNameOct(Math.round(m)):"·";drawLane(v+(s.offset||0),fr);drawLyrics(v+(s.offset||0));}
@@ -9238,7 +9261,10 @@ function earGame(cfg){
       const fb=$("#egFb");if(fb){fb.className="feedback "+(ok?"good":"try");fb.innerHTML=ok?"✓ "+label:"✗ That was "+label;}
       document.querySelectorAll(".egopt").forEach(b=>{const bk=b.getAttribute("data-k");if(bk===cur.key)b.classList.add("sel");else if(bk===k&&!ok)b.style.opacity=".5";b.disabled=true;});
       i++;var rev=document.getElementById("egRev");if(rev){rev.innerHTML="";try{etEarReveal(rev,cfg.key,cur.root,def);}catch(e){}if(cfg.key==="chord"||cfg.key==="scale")setTimeout(function(){cfg.play(cur.root,def.iv);},200);}
-      const delay=(cfg.key==="prog"||cfg.key==="cadence")?def.iv.length*620+1800:(def.desc?3000:2400);setTimeout(()=>{if(!mine())return;if(i>=rounds)done();else nq();},delay);}
+      const go=()=>{if(!mine())return;if(i>=rounds)done();else nq();};
+      /* scales: the answer and the scale on the keys stay up until you tap Next (you can hear it again first) */
+      if(cfg.key==="scale"){const f2=$("#egFb");if(f2)f2.insertAdjacentHTML("beforeend",'<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" id="egNext" style="min-width:60%">'+(i>=rounds?"See score ▶":"Next ▶")+'</button></div>');const nb=$("#egNext");if(nb){nb.onclick=go;nb.focus();}return;}
+      const delay=(cfg.key==="prog"||cfg.key==="cadence")?def.iv.length*620+1800:(def.desc?3000:2400);setTimeout(go,delay);}
     function draw(){
       let h='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">'+cfg.title+' · L'+(level+1)+'</span></div><div class="panel">'+
         '<div class="q" style="text-align:center">What did you hear? <span style="color:var(--muted)">('+(i+1)+'/'+rounds+')</span></div>'+
