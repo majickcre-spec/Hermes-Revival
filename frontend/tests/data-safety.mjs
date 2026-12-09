@@ -915,6 +915,21 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("📊 Karaoke grading spreads singers out (no more same-score-every-time): pro > good > average > off-key > barely singing, each by a clear margin, and the same singer scores consistently", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage();
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600);
+    const r = await pg.evaluate(() => { let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const sing = (o) => { const fr = [], dt = 1 / 60, key = [0, 2, 4, 5, 7, 9, 11], bt = .6; let t = 0; const notes = []; while (t < 60) { const len = bt * (rnd() < .6 ? 1 : 2); let m = 60 + key[Math.floor(rnd() * 7)]; if (rnd() < o.offkey) m += rnd() < .5 ? 1 : -1; notes.push({ t: t + (rnd() - .5) * 2 * o.jit, d: len * .85, m: m + o.flat }); t += len; }
+        for (let x = 0; x < 60; x += dt) { const n = notes.find((q) => x >= q.t && x < q.t + q.d); if (n && rnd() < o.sang) fr.push({ t: x, s: true, m: n.m + o.wob * Math.sin(2 * Math.PI * 5 * x) + (rnd() - .5) * o.noise }); else fr.push({ t: x, s: false, m: -1 }); } return fr; };
+      const C = { pro: { offkey: 0, jit: .02, wob: .15, noise: .1, flat: 0, sang: 1 }, good: { offkey: .05, jit: .04, wob: .3, noise: .2, flat: .15, sang: .95 }, avg: { offkey: .15, jit: .08, wob: .5, noise: .4, flat: .3, sang: .85 }, off: { offkey: .6, jit: .25, wob: 1.2, noise: 1.5, flat: .5, sang: .5 }, barely: { offkey: .3, jit: .2, wob: .6, noise: .6, flat: .3, sang: .2 } };
+      const out = {}; for (const k in C) out[k] = [0, 1, 2].map(() => kkScoreVoice(sing(C[k]), 60).score); return out; });
+    const m = (k) => r[k].reduce((a, b) => a + b, 0) / 3, sp = (k) => Math.max(...r[k]) - Math.min(...r[k]);
+    assert(m("pro") > m("good") + 10 && m("good") > m("avg") + 10 && m("avg") > m("off") + 8 && m("off") > m("barely") + 5, "singers should spread out in order: " + JSON.stringify(r));
+    assert(m("pro") >= 90 && m("avg") >= 40 && m("avg") <= 65, "a pro near the top, an average singer around the middle: " + JSON.stringify(r));
+    for (const k in r) assert(sp(k) <= 12, "the same singer should score consistently (" + k + "): " + r[k]);
+    await ctx.close();
+  });
+
   await S.test("⇄ REAL TAPS: the switch button on Who's playing? never disappears — signed in it switches account; signed out it opens the sign-in (with ← Back); a copy that can't reach the server says so instead of hiding it", async () => {
     for (const mode of ["in", "out", "noapi"]) {
       const ctx = await fresh(); if (mode !== "noapi") await fakeApi(ctx, mode === "in" ? "travis" : null);
