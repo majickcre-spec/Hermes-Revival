@@ -101,11 +101,11 @@ body.joyOn .host,body.joyOn .bar,body.joyOn #hint,body.joyOn #labs{display:none!
 #hrChip.coh{box-shadow:0 0 0 2px rgba(255,200,110,.75),0 0 18px rgba(255,190,90,.55);background:rgba(60,40,10,.7)}
 .hrvh{display:flex;justify-content:space-between;align-items:center;gap:8px}.hrvh .pill{min-height:36px;width:36px;padding:0;justify-content:center}
 #hrDot{display:inline-block;width:10px;height:10px;border-radius:5px;background:#f3c14a;margin-right:6px;vertical-align:middle}
-.hrvb{display:flex;align-items:center;gap:12px;margin:6px 0}
+.hrvb{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
 .big{display:flex;align-items:baseline;gap:6px}.big b{font:700 40px Inter,system-ui;line-height:1}.big small{opacity:.75}
 #hrHeart{font-size:26px;color:#ff6b8a;display:inline-block;transition:transform .12s}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;flex:1}.grid small{display:block;opacity:.7;font-size:11.5px}.grid b{font:700 16px Inter,system-ui}
-#hrvC{width:100%;height:96px;display:block;border-radius:10px;background:rgba(255,255,255,.04)}
+#hrvC{width:100%;height:96px;display:block;border-radius:10px;background:rgba(255,255,255,.04)}.hrvleg{display:flex;gap:10px;font-size:11px;margin:4px 0 2px;opacity:.9}.hrvax{display:flex;justify-content:space-between;font-size:10px;opacity:.6;margin-top:2px}.vring{position:relative;width:82px;height:82px;flex:none}.vring svg{width:100%;height:100%}.vring>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.vring b{font-size:22px;line-height:1}.vring small{font-size:10px;opacity:.75}.vnums{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;flex:1;min-width:0}.vnums small{display:block;font-size:10px;opacity:.7}.vnums b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .hrvf{opacity:.75;font-size:12px;margin-top:6px}
 @media (orientation:landscape) and (max-height:520px){.hrv{left:auto;right:max(12px,env(safe-area-inset-right));top:110px;bottom:auto;width:330px}#hrvC{height:70px}.big b{font-size:32px}}
 .watch .hrv{display:none!important}
@@ -127,9 +127,12 @@ body.joyOn .host,body.joyOn .bar,body.joyOn #hint,body.joyOn #labs{display:none!
 <button class="chip" id="hrChip" type="button" hidden aria-label="Heart dashboard"></button>
 <div class="hrv" id="hrv" hidden role="region" aria-label="Heart dashboard">
  <div class="hrvh"><span><i id="hrDot"></i><b id="hrName">Heart sensor</b> · <span id="hrStat">waiting</span></span><button class="pill" id="hrvX" type="button" aria-label="Hide heart dashboard">✕</button></div>
- <div class="hrvb"><div class="big"><span id="hrHeart">♥</span><b id="hrBpm">--</b><small>bpm</small></div>
-  <div class="grid"><div><small>Beat gap</small><b id="hrRR">--</b></div><div><small>RMSSD</small><b id="hrRm">--</b></div><div><small>SDNN</small><b id="hrSd">--</b></div><div style="grid-column:1/-1"><small>Coherence</small><b id="hrCo">--</b></div></div></div>
+ <div class="hrvleg"><span style="color:#ff8fa3">— heart rate</span><span style="color:#5be3a8">— HRV</span><span style="color:#f3c14a">— coherence</span></div>
  <canvas id="hrvC"></canvas>
+ <div class="hrvax"><span>−1 min</span><span>now</span></div>
+ <div class="hrvb"><div class="vring" id="hrHeart" style="transition:transform .15s"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,143,163,.25)" stroke-width="7"/><circle id="hrRingA" cx="50" cy="50" r="42" fill="none" stroke="#ff8fa3" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 264" transform="rotate(-90 50 50)"/></svg><div><b id="hrBpm">--</b><small>BPM</small></div></div>
+  <div class="vring"><svg viewBox="0 0 100 100"><path d="M18 78 A40 40 0 1 1 82 78" fill="none" stroke="rgba(243,193,74,.22)" stroke-width="9" stroke-linecap="round"/><path id="hrCoA" d="M18 78 A40 40 0 1 1 82 78" fill="none" stroke="#f3c14a" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg><div><b id="hrCoN">--</b><small>coherence</small></div></div>
+  <div class="vnums"><div><small>HRV</small><b id="hrRm">--</b></div><div><small>Beat gap</small><b id="hrRR">--</b></div><div><small>SDNN</small><b id="hrSd">--</b></div><div><small>State</small><b id="hrCo">--</b></div></div></div>
  <div class="hrvf" id="hrFoot">Waiting for the first heartbeat…</div>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Sessions and tricks">
@@ -993,6 +996,7 @@ $("sesX").onclick=()=>{if(MEM.on)memEnd(true);else if(JOY.on)joyEnd(true);else g
 /* ---------- heart sync: Bluetooth heart sensor, the walls pulse with each beat and bloom as heart and breath fall into step ---------- */
 const HR={on:false,bpm:0,next:0,last:-9,ser:[],coh:0,sim:null,n:0,rx:-99,rrs:[],name:"",cs:0,st:0,inT:0,outT:0,hv:0,hvT:0,calm:0,bloom:null};window.__hr=HR;
 function hrNote(s){$("hrNote").textContent=s;}
+function hrEv(e){hrData(e.target.value);}
 function hrData(dv){const f=dv.getUint8(0);let i=1;const bpm=(f&1)?dv.getUint16(i,true):dv.getUint8(i);i+=(f&1)?2:1;if(f&8)i+=2;const rr=[];if(f&16)for(;i+1<dv.byteLength;i+=2)rr.push(dv.getUint16(i,true)/1024);hrIn(bpm,rr);}
 /* beats are placed at their real times (the sensor can send several in one packet), and skipped or doubled beats are left out so they can't fake a big HRV or wreck coherence */
 function hrGood(x){if(x<.3||x>2)return false;const g=HR.good||[];if(g.length<5)return true;const m=[...g].sort((a,b)=>a-b)[g.length>>1];return Math.abs(x-m)<=m*.25;}
@@ -1010,31 +1014,39 @@ async function hrConnect(){if(HR.on||HR.sim){hrOff();return;}
  if(!navigator.bluetooth){hrNote(/iPhone|iPad|iPod/.test(navigator.userAgent)?"iPhone only allows Bluetooth in the Bluefy app — open this page there":"This browser can't reach Bluetooth here — try Chrome on a computer or Android");return;}
  try{hrNote("Pick your heart sensor…");const dev=await navigator.bluetooth.requestDevice({filters:[{services:["heart_rate"]}].concat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".split("").map(c=>({namePrefix:c}))),optionalServices:["heart_rate","battery_service","device_information"]});
   const srv=await dev.gatt.connect(),svc=await srv.getPrimaryService("heart_rate"),ch=await svc.getCharacteristic("heart_rate_measurement");
-  ch.addEventListener("characteristicvaluechanged",e=>hrData(e.target.value));await ch.startNotifications();HR.dev=dev;HR.name=dev.name||"Heart sensor";$("hrName").textContent=HR.name;if(!JOY.on&&!MEM.on)$("hrv").hidden=false;$("hrStat").textContent="connected — waiting for beats";hrNote("Waiting for your heartbeat…");
+  ch.removeEventListener("characteristicvaluechanged",hrEv);ch.addEventListener("characteristicvaluechanged",hrEv);await ch.startNotifications();HR.dev=dev;HR.name=dev.name||"Heart sensor";$("hrName").textContent=HR.name;if(!JOY.on&&!MEM.on)$("hrv").hidden=false;$("hrStat").textContent="connected — waiting for beats";hrNote("Waiting for your heartbeat…");
   HR.ch=ch;HR.want=true;if(!dev.__hrL){dev.__hrL=1;dev.addEventListener("gattserverdisconnected",()=>hrRetry(dev,0));}}
  catch(e){hrNote(/cancel/i.test(e.message||"")?"No sensor picked":/heart_rate|service|not found/i.test(e.message||"")?"That device doesn't share heart data here — close other heart apps (HeartMath, Elite HRV) and try again":"Couldn't connect — is the sensor on, clipped on and close by?");}}
 /* the sensor dropped: try to reconnect on its own for about half a minute before giving up */
-async function hrRetry(dev,k){if(!HR.want||HR.dev!==dev)return;$("hrStat").textContent="reconnecting…";hrNote("Sensor dropped — reconnecting…");
- try{const srv=await dev.gatt.connect(),svc=await srv.getPrimaryService("heart_rate"),ch=await svc.getCharacteristic("heart_rate_measurement");ch.addEventListener("characteristicvaluechanged",e=>hrData(e.target.value));await ch.startNotifications();HR.ch=ch;hrNote("Reconnected");}
- catch(e){if(k<5&&HR.want)setTimeout(()=>hrRetry(dev,k+1),[1,2,4,8,8][k]*1000);else{hrOff();hrNote("Sensor dropped — the room keeps going. Tap Connect to try again");}}}
+async function hrRetry(dev,k){if(!HR.want||HR.dev!==dev)return;if(k===0&&HR.busy)return;HR.busy=true;$("hrStat").textContent="reconnecting…";hrNote("Sensor dropped — reconnecting…");
+ try{const srv=await dev.gatt.connect(),svc=await srv.getPrimaryService("heart_rate"),ch=await svc.getCharacteristic("heart_rate_measurement");/* same sensor object comes back after a reconnect: one listener only, or every beat counts twice */ch.removeEventListener("characteristicvaluechanged",hrEv);ch.addEventListener("characteristicvaluechanged",hrEv);await ch.startNotifications();HR.ch=ch;HR.busy=false;hrNote("Reconnected");}
+ catch(e){if(HR.want){hrNote("Sensor dropped — reconnecting… (the room keeps going)");setTimeout(()=>hrRetry(dev,k+1),k<5?[1,2,4,8,8][k]*1000:(document.hidden?60000:10000));}else HR.busy=false;}}
 function hrOff(){HR.on=false;HR.want=false;HR.good=[];HR.art=0;HR.st=0;HR.cs=0;HR.inT=HR.outT=0;HR.bloom=null;HR.inSec=0;$("hrv").hidden=true;HR.n=0;HR.rrs=[];HR.ser=[];if(HR.sim){clearInterval(HR.sim);HR.sim=null;}try{HR.dev&&HR.dev.gatt.disconnect();}catch(e){}$("hrChip").hidden=true;$("hrBtn").textContent="Connect";hrNote("Connect a Bluetooth heart sensor");HR.coh=0;}
 $("hrBtn").onclick=hrConnect;
+/* a sensor that goes quiet while you're in the room: restart its stream, or reconnect */
+setInterval(()=>{try{if(document.hidden||!HR.want||!HR.dev||HR.busy||HR.sim)return;const t=(performance.now()-S.t0)/1000;if(HR.rx>0&&t-HR.rx<5)return;if(HR.dev.gatt&&HR.dev.gatt.connected&&HR.ch){HR.ch.startNotifications().catch(()=>hrRetry(HR.dev,0));}else hrRetry(HR.dev,0);}catch(e){}},3000);
+/* the heart rate you see: median of recent good beats, eased, and a sudden jump only counts if it holds ~3 s (same as MMU) */
+function hrSteady(t){const g=(HR.rrs||[]).filter(r=>r[2]).slice(-8).map(r=>r[1]);let raw=g.length>=4?60000/[...g].sort((a,b)=>a-b)[g.length>>1]:HR.bpm;if(!raw||raw<30||raw>220)return HR.disp?Math.round(HR.disp):null;
+ if(!HR.disp||t-(HR.dispT||0)>6){HR.disp=raw;HR.jump=0;}else{const d=raw-HR.disp;if(Math.abs(d)>15){if(!HR.jump)HR.jump=t;if(t-HR.jump>3){HR.disp=raw;HR.jump=0;}}else{HR.jump=0;HR.disp+=d*Math.max(.08,Math.min(1,(t-HR.dispT)*.6));}}HR.dispT=t;return Math.round(HR.disp);}
 $("hrChip").onclick=()=>{$("hrv").hidden=!$("hrv").hidden;};$("hrvX").onclick=()=>{$("hrv").hidden=true;};
 /* the heart dashboard: is it really reading you? */
 function hrDash(t){if($("hrv").hidden)return;const ago=t-HR.rx,ok=ago<2.5,stale=ago>6;
  $("hrDot").style.background=HR.n===0?"#f3c14a":ok?"#5be38a":stale?"#ff5b6b":"#f3c14a";
- $("hrStat").textContent=HR.n===0?"connected — waiting for beats":ok?"receiving":stale?"no data — check the clip":"waiting…";
- $("hrBpm").textContent=HR.n?HR.bpm:"--";const rr=HR.rrs.slice(-60),real=rr.filter(r=>r[2]);
- $("hrRR").textContent=rr.length?Math.round(rr[rr.length-1][1])+" ms":"--";
- if(real.length>=10){const v=real.map(r=>r[1]);let d=0;for(let i=1;i<v.length;i++)d+=(v[i]-v[i-1])**2;const m=v.reduce((a,b)=>a+b,0)/v.length;
-  $("hrRm").textContent=Math.round(Math.sqrt(d/(v.length-1)))+" ms";$("hrSd").textContent=Math.round(Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length))+" ms";}else{$("hrRm").textContent="--";$("hrSd").textContent="--";}
- $("hrCo").textContent=HR.n?(HR.ser.length&&HR.ser[HR.ser.length-1][0]-HR.ser[0][0]<30?"reading…":Math.round(HR.cs*100)+"% · "+HRST[HR.st]+(HR.inSec?" · "+Math.floor(HR.inSec/60)+":"+String(HR.inSec%60).padStart(2,"0")+" in":"")):"--";
- $("hrFoot").textContent=HR.n?HR.n+" readings received · last "+ago.toFixed(1)+" s ago"+(real.length?" · beat timing from the sensor"+(HR.art?" · "+HR.art+" odd beats skipped":""):" · this sensor sends heart rate only, no beat timing"):"Waiting for the first heartbeat…";
- const c=$("hrvC"),W=c.clientWidth*devicePixelRatio,H=c.clientHeight*devicePixelRatio;if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;const g=c.getContext("2d");g.clearRect(0,0,W,H);
- /* breath pace behind */g.strokeStyle="rgba(255,216,154,.35)";g.lineWidth=2*devicePixelRatio;g.beginPath();for(let i=0;i<=120;i++){const tt=t-60+i/2,y=H-(.15+.7*breathAt(tt).v)*H;i?g.lineTo(i/120*W,y):g.moveTo(0,y);}g.stroke();
- /* heart rate line */const pts=HR.ser.filter(p=>p[0]>t-60);if(pts.length>1){let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));if(hi-lo<6){const mid=(hi+lo)/2;lo=mid-3;hi=mid+3;}
-  g.strokeStyle="#ff6b8a";g.lineWidth=2.5*devicePixelRatio;g.beginPath();pts.forEach((p,i)=>{const x=(p[0]-(t-60))/60*W,y=H-(.1+.8*(p[1]-lo)/(hi-lo))*H;i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();
-  g.fillStyle="rgba(255,255,255,.6)";g.font=(11*devicePixelRatio)+"px Inter,system-ui";g.fillText(Math.round(hi)+"",4*devicePixelRatio,13*devicePixelRatio);g.fillText(Math.round(lo)+"",4*devicePixelRatio,H-4*devicePixelRatio);}}
+ $("hrStat").textContent=HR.busy?"reconnecting…":HR.n===0?"connected — waiting for beats":ok?"receiving":stale?"no data — check the clip":"waiting…";
+ const bpm=HR.n&&!stale?hrSteady(t):null;$("hrBpm").textContent=bpm||"--";$("hrRingA").setAttribute("stroke-dasharray",(bpm?Math.min(1,Math.max(0,(bpm-40)/120))*264:0)+" 264");
+ const rr=HR.rrs.slice(-60),real=rr.filter(r=>r[2]);$("hrRR").textContent=rr.length?Math.round(rr[rr.length-1][1])+" ms":"--";
+ let rm=null;if(real.length>=10){const v=real.map(r=>r[1]);let d=0;for(let i=1;i<v.length;i++)d+=(v[i]-v[i-1])**2;const m=v.reduce((a,b)=>a+b,0)/v.length;rm=Math.round(Math.sqrt(d/(v.length-1)));
+  $("hrRm").textContent=rm+" ms";$("hrSd").textContent=Math.round(Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length))+" ms";}else{$("hrRm").textContent="--";$("hrSd").textContent="--";}
+ const reading=!HR.n||(HR.ser.length&&HR.ser[HR.ser.length-1][0]-HR.ser[0][0]<30),co=reading?null:Math.round(HR.cs*100);
+ $("hrCoN").textContent=co==null?(HR.n?"…":"--"):co+"%";$("hrCoA").setAttribute("stroke-dasharray",(co||0)+" 100");
+ $("hrCo").textContent=HR.n?(reading?"reading":HRST[HR.st]+(HR.inSec?" · "+Math.floor(HR.inSec/60)+":"+String(HR.inSec%60).padStart(2,"0")+" in":"")):"--";
+ /* history for the chart, once a second */if(HR.n&&t-(HR.hT||0)>=1){HR.hT=t;(HR.hh=HR.hh||[]).push([t,bpm,rm,co]);while(HR.hh.length&&HR.hh[0][0]<t-62)HR.hh.shift();}
+ $("hrFoot").textContent=HR.n?HR.n+" readings · last "+ago.toFixed(1)+" s ago"+(real.length?(HR.art?" · "+HR.art+" odd beats skipped":""):" · this sensor sends heart rate only, no beat timing"):"Waiting for the first heartbeat…";
+ const c=$("hrvC"),dp=devicePixelRatio,W=c.clientWidth*dp,H=c.clientHeight*dp;if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;const g=c.getContext("2d");g.clearRect(0,0,W,H);
+ g.strokeStyle="rgba(255,255,255,.08)";g.lineWidth=dp;[.25,.5,.75].forEach(f=>{g.beginPath();g.moveTo(f*W,0);g.lineTo(f*W,H);g.stroke();});
+ const hh=(HR.hh||[]).filter(p=>p[0]>t-60);const line=(k,col,lo,hi)=>{const pts=hh.filter(p=>p[k]!=null);if(pts.length<2)return;g.strokeStyle=col;g.lineWidth=2.2*dp;g.beginPath();pts.forEach((p,i)=>{const x=(p[0]-(t-60))/60*W,y=H-(.08+.84*Math.max(0,Math.min(1,(p[k]-lo)/(hi-lo))))*H;(i&&p[0]-pts[i-1][0]<3)?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();};/* a gap (dropout) breaks the line instead of drawing across it */
+ const bs=hh.map(p=>p[1]).filter(v=>v!=null);let lo=Math.min(...bs,999),hi=Math.max(...bs,0);if(hi-lo<10){const mid=(hi+lo)/2;lo=mid-5;hi=mid+5;}
+ line(3,"#f3c14a",0,100);line(2,"#5be3a8",0,Math.max(80,...hh.map(p=>p[2]||0)));line(1,"#ff8fa3",lo,hi);}
 /* ---------- coherence: how strong and steady the slow heart-rate wave is, at whatever slow pace you breathe
    (peak power between 0.04 and 0.26 Hz against everything else, the way HeartMath scores it) ---------- */
 function hrSpec(){const s=HR.ser;if(s.length<8)return null;const t1=s[s.length-1][0],t0=Math.max(s[0][0],t1-64);if(t1-t0<30)return null;
@@ -1075,8 +1087,8 @@ function sesTick(t){const br=breathAt(t);S.br=br;
  if(SND.an&&SND.on){SND.an.getFloatTimeDomainData(SND.abuf);let q=0;for(let i=0;i<512;i++)q+=SND.abuf[i]*SND.abuf[i];const rms=Math.sqrt(q/512);S.auA=(S.auA||rms)+(rms-(S.auA||rms))*.01;S.au=Math.max(0,Math.min(1,(rms/Math.max(S.auA,1e-4)-1)*2));}else S.au=0;
  if(G.on){const g=gAt(t);if(!g){gStop("✨ Session complete — take your time coming back");shot&&SND.on&&shot("bell",.3,{rate:1.3348});}else{$("sesT").innerHTML=(deepJ()?"🌌":"🌻")+" <b>"+g.name+"</b> · "+g.hz.toFixed(2)+" Hz · "+Math.floor(g.left/60)+":"+String(Math.floor(g.left%60)).padStart(2,"0")+" left";$("sesB").textContent=br.inh?"breathe in":"breathe out";G.hz=g.hz;}}
  const gdt=Math.min(.2,Math.max(0,t-(G.lt||t)));G.lt=t;G.gs+=((G.on?1:0)-G.gs)*Math.min(1,gdt*1.1);G.fl=(G.fl||0)+(((G.on||G.flower)&&G.flower?1:0)-(G.fl||0))*Math.min(1,gdt*.5);
- if(HR.on||HR.dev){if(HR.on&&t>=HR.next){HR.last=t;const lr=HR.rrs.length&&HR.rrs[HR.rrs.length-1][2]?HR.rrs[HR.rrs.length-1][1]/1000:0;HR.next=t+(lr>.3&&lr<2?lr:60/Math.max(35,HR.bpm));const hh=$("hrHeart");hh.style.transform="scale(1.35)";setTimeout(()=>hh.style.transform="",130);}if(fq.n%12===0)hrDash(t);}
- if(HR.on){HR.hv+=(HR.hvT-HR.hv)*.01;if(t-(HR.lst||0)>=1){HR.lst=t;hrState(t);HR.coh=HR.cs;const ch=$("hrChip");ch.textContent="🫀 "+HR.bpm+" · "+(HR.st===2?"✨ ":"")+HRST[HR.st];ch.classList.toggle("coh",HR.st===2);}}
+ if(HR.on||HR.dev){if(HR.on&&t>=HR.next){HR.last=t;const lr=HR.rrs.length&&HR.rrs[HR.rrs.length-1][2]?HR.rrs[HR.rrs.length-1][1]/1000:0;HR.next=t+(lr>.3&&lr<2?lr:60/Math.max(35,HR.bpm));const hh=$("hrHeart");hh.style.transform="scale(1.08)";setTimeout(()=>hh.style.transform="",130);}if(fq.n%12===0)hrDash(t);}
+ if(HR.on){HR.hv+=(HR.hvT-HR.hv)*.01;if(t-(HR.lst||0)>=1){HR.lst=t;hrState(t);HR.coh=HR.cs;const ch=$("hrChip");ch.textContent="🫀 "+(HR.disp?Math.round(HR.disp):HR.bpm)+" · "+(HR.st===2?"✨ ":"")+HRST[HR.st];ch.classList.toggle("coh",HR.st===2);}}
  if((HR.on||HR.dg)&&t-(HR.lsd||0)>=.25){HR.lsd=t;hrSound(t);}}
 /* ---------- JOY · heart sync: see someone you love, and your heart's coherence lights a sunrise ----------
    Arrive → Remember → Rise → Release (the "chills" moment, timed to your peak) → Glow, then a report.

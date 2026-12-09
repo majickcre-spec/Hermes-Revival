@@ -1230,9 +1230,9 @@ export async function run() {
       const L = {}; let chL = null, iv = null, T = 0, n = 0; const W = { conns: 0 };
       const emit = () => { const rr = []; let acc = 0; while (acc < 1) { const x = 60 / (70 + 7 * Math.sin(2 * Math.PI * T / 10)); n++; const v = n % 17 === 0 ? x * 2 : n % 23 === 0 ? x * .45 : x; rr.push(v); acc += x; T += x; }
         const buf = new ArrayBuffer(2 + rr.length * 2), dv = new DataView(buf); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / rr[rr.length - 1])); rr.forEach((x, i) => dv.setUint16(2 + i * 2, Math.round(x * 1024), true)); chL && chL({ target: { value: dv } }); };
-      const ch = { addEventListener: (e, f) => { chL = f; }, startNotifications: async () => { clearInterval(iv); iv = setInterval(emit, 1000); } };
+      /* like a real sensor: it keeps every listener added (so a second one double-counts) and can remove one */const LS = new Set(); chL = (ev) => LS.forEach((f) => f(ev)); const ch = { addEventListener: (e, f) => { LS.add(f); }, removeEventListener: (e, f) => { LS.delete(f); }, startNotifications: async () => { clearInterval(iv); iv = setInterval(emit, 1000); } }; window.__ls = () => LS.size;
       const dev = { name: "Strap (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); },
-        gatt: { connected: false, connect: async () => { W.conns++; dev.gatt.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }; }, disconnect: () => { clearInterval(iv); dev.gatt.connected = false; (L.gattserverdisconnected || []).forEach((f) => f()); } } };
+        gatt: { connected: false, connect: async () => { W.conns++; if (W.failN > 0) { W.failN--; throw new Error("out of range"); } dev.gatt.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }; }, disconnect: () => { clearInterval(iv); dev.gatt.connected = false; (L.gattserverdisconnected || []).forEach((f) => f()); } } };
       Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev } });
       window.__bt = { drop: () => { clearInterval(iv); dev.gatt.connected = false; (L.gattserverdisconnected || []).forEach((f) => f()); }, W };
     });
@@ -1249,6 +1249,17 @@ export async function run() {
     await pg.waitForTimeout(3500);
     const r = await pg.evaluate(() => ({ on: __hr.on, n: __hr.n, conns: __bt.W.conns }));
     assert(r.on && r.n > n0 && r.conns >= 2, "it should reconnect by itself and keep reading: " + JSON.stringify(r));
+    /* after a reconnect, each packet is counted once (a second listener used to double every beat and send the heart rate jumping) */
+    assert(await pg.evaluate(() => __ls()) === 1, "only one listener on the sensor after a reconnect");
+    { const n1 = await pg.evaluate(() => __hr.n); await pg.waitForTimeout(5000); const n2 = await pg.evaluate(() => __hr.n); assert(n2 - n1 >= 4 && n2 - n1 <= 6, "one count per packet (5 s ≈ 5 packets): " + (n2 - n1)); }
+    /* a dropout where the first 6 reconnects fail: it keeps trying instead of giving up */
+    await pg.evaluate(() => { __bt.W.failN = 6; __bt.drop(); }); let back = false;
+    for (let k = 0; k < 75; k++) { await pg.waitForTimeout(1000); if (await pg.evaluate(() => (performance.now() - 0) && /receiving/.test(document.getElementById("hrStat").textContent))) { back = true; break; } }
+    assert(back, "after 6 failed reconnects Realm should keep trying and come back");
+    await pg.waitForTimeout(8000); if (await pg.isVisible("#shX")) await pg.click("#shX"); await pg.waitForTimeout(400); await pg.screenshot({ path: "/tmp/realm-hr-390.png" });
+    await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(1500); await pg.screenshot({ path: "/tmp/realm-hr-844.png" }); await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(800); await pg.click("#trk"); await pg.waitForTimeout(300);
+    { const bp = await pg.locator("#hrBpm").innerText(); assert(/^\d+$/.test(bp) && +bp > 55 && +bp < 90, "BPM should read steadily: " + bp); }
+    
     await pg.click("#hrBtn"); await pg.waitForTimeout(600);
     assert(!(await pg.isVisible("#hrv")) && (await pg.locator("#hrBtn").innerText()) === "Connect" && !(await pg.evaluate(() => __hr.on)), "Disconnect should turn it off");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
@@ -3122,6 +3133,39 @@ await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back
     assert(first > 0, "old numbers should not show as live right after coming back: " + seen.join(" | "));
     assert(first >= 0 && nums.slice(first).every((v) => v != null), "once readings return they should not vanish again: " + seen.join(" | "));
     assert(nums.slice(first).every((v) => v > 8 && v < 150), "readings after coming back should be believable: " + seen.join(" | "));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🫀 REAL TAPS: heart strap in the app — glitchy beats don't make the heart rate jump; a dropout that fails to reconnect 6 times still comes back (no giving up while the app is open); a strap that goes quiet while connected is restarted", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0, k = 0; const L = {}; window.__starts = 0; window.__fails = 0; window.__failN = 0;
+      const pkt = () => { k++; let x = 60 / (72 + 4 * Math.sin(2 * Math.PI * T / 10)); let bpm = Math.round(60 / x);
+        if (k % 7 === 0) { x = 0.42; bpm = 143; } if (k % 11 === 0) { x = 1.7; bpm = 35; }   /* a glitch and a missed beat */
+        T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, bpm); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { window.__starts++; clearInterval(iv); iv = setInterval(pkt, 830); } };
+      const dev = { name: "Strap (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => { if (window.__failN > 0) { window.__failN--; window.__fails++; throw new Error("out of range"); } return { getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }; }, disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+      window.__drop = (n) => { clearInterval(iv); window.__failN = n; (L.gattserverdisconnected || []).forEach((f) => f()); };
+      window.__quiet = () => clearInterval(iv);
+      window.__listeners = () => (L.gattserverdisconnected || []).length;
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click(); await pg.waitForTimeout(8000);
+    const bpms = []; for (let i = 0; i < 24; i++) { await pg.waitForTimeout(500); bpms.push(await pg.evaluate(() => bioHR())); }
+    const v = bpms.filter((x) => x != null); assert(v.length >= 20, "heart rate should read steadily: " + bpms.join(","));
+    assert(Math.max(...v) <= 85 && Math.min(...v) >= 62, "a glitch or a missed beat must not make the heart rate jump: " + v.join(","));
+    let steps = 0; for (let i = 1; i < v.length; i++) steps = Math.max(steps, Math.abs(v[i] - v[i - 1])); assert(steps <= 6, "no big jumps between readings: " + v.join(","));
+    /* a dropout where the first 6 reconnects fail — the old code gave up here for good */
+    await pg.evaluate(() => __drop(6)); let back = false;
+    for (let i = 0; i < 70; i++) { await pg.waitForTimeout(1000); if (await pg.evaluate(() => HR.connected && hrFresh())) { back = true; break; } }
+    assert(back, "after 6 failed reconnects it should keep trying and come back (fails seen: " + await pg.evaluate(() => __fails) + ")");
+    assert(await pg.evaluate(() => __listeners()) === 1, "only one dropout handler per strap (stacked handlers run competing reconnect loops)");
+    /* goes quiet while still connected */
+    const s0 = await pg.evaluate(() => __starts); await pg.evaluate(() => __quiet()); await pg.waitForTimeout(10000);
+    assert(await pg.evaluate(() => __starts) > s0, "a strap that goes quiet while connected should be restarted");
+    await pg.waitForTimeout(3000); assert(await pg.evaluate(() => hrFresh()), "readings should come back after the restart");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 

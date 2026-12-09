@@ -23,7 +23,7 @@ const FEATURES = [
   ["Microphone", /^(ensureMic|stopMic|micReady|micIdleOff|micBusy|micLive|voxGate|voxPitch|voxRms|VOXG|VOX_AN|MIC$|mixRec)/, ["Sing in a style is honest", "REAL TAPS: Karaoke — add singers", "after watching a reference", "Singer-Songwriter hears you"]],
   ["Sound output", /^(acOut|outK|outLevel|outTap|outRms|outRecent|ac$|AC$|pluck|playNote|_oConnect|audioPlaybackCategory)/, ["Speaker loudness", "Play Along held sideways"]],
   ["Guitar & ukulele", /^(fb|FB|prg|PRG|st[A-Z]|ST$|renderStrings|renderFretboard|renderStrumTrainer|pm[A-Z]|hwy|HWY|mel[A-Z]|MEL$)/, ["Guitar section: 4 cards", "keeps ▶/■", "Play Along held sideways"]],
-  ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving"]],
+  ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving", "heart strap in the app", "Realm Heart sync"]],
   ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "sign-in on an iPhone", "admin Reset a code", "Change code", "One person = one account"]],
   ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open"]],
   ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
