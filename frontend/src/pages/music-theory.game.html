@@ -3017,12 +3017,20 @@ function kkScoreVoice(fr,dur){
   var rawS=.25*key+.35*pitch+.2*(rhythm==null?pitch:rhythm)+.2*sang,cover=sangT<.35?Math.sqrt(sangT/.35):1,score=Math.round(100*Math.pow(Math.max(0,rawS),.7)*cover);
   return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100),pitch:Math.round(pitch*100),rhythm:rhythm==null?null:Math.round(rhythm*100)}};}
 
-function kkRhythmN(on){var best=0;for(var P=.2;P<=.75;P+=.0025){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});var R=Math.sqrt(c*c+s*s)/on.length;if(R>best)best=R;}var base=Math.min(.7,2/Math.sqrt(on.length));return Math.max(0,Math.min(1,(best-base)/(.8-base)));}
+/* how tightly note starts sit on one steady beat grid (8ths, 0.2–0.75 s apart), judged 20 s at a time (hop 10 s) and averaged.
+   Dec 10: it used to fit ONE grid to the whole song with a 2.5 ms step — over 3 minutes a tempo between steps drifted a whole beat,
+   so the score swung with the song's tempo (72 bpm → 2%, 80 → 100%, 88 → 6%) however well you sang. Each window is now fitted
+   coarse-then-fine, which also forgives a song that speeds up or slows down a little. */
+function kkGridR(on){var best=0,bP=.5,R=function(P){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});return Math.sqrt(c*c+s*s)/on.length;};
+  for(var P=.2;P<=.75;P+=.0025){var r=R(P);if(r>best){best=r;bP=P;}}for(var Q=bP-.003;Q<=bP+.003;Q+=.0001){var r2=R(Q);if(r2>best)best=r2;}return best;}
+function kkGridFit(on,bK,top){if(!on.length)return 0;var t0=on[0],t1=on[on.length-1],W=20,parts=[];
+  if(t1-t0<=W*1.25)parts.push(on);else for(var w=t0;w<t1-W*.5;w+=W/2){var seg=on.filter(function(t){return t>=w&&t<w+W;});if(seg.length>=6)parts.push(seg);}
+  if(!parts.length)parts.push(on);var sR=0,sN=0;parts.forEach(function(seg){var r=kkGridR(seg),base=Math.min(top-.1,bK/Math.sqrt(seg.length)),v=Math.max(0,Math.min(1,(r-base)/(top-base)));sR+=v*seg.length;sN+=seg.length;});return sR/sN;}
+function kkRhythmN(on){return kkGridFit(on,2.4,.72);}/* tuned on simulated singing: steady singing at 66–132 bpm scores 80–100, random note starts ~3 */
 /* rhythm without a melody file: how tightly your note starts sit on one steady beat grid (60–180 bpm, in 8ths) */
 /* real note starts only: singing after a gap, or a jump of more than 1½ semitones that holds — vibrato, scoops and consonants used to count as new notes, landed randomly and pinned rhythm at 0% */
 function kkOnsets(fr){var on=[],lastOn=-9,prevV=false,lastT=-9,cur=0,pend=0;fr.forEach(function(f){var v=f.s&&f.m>0;if(v){if(!prevV||f.t-lastT>.1){if(f.t-lastOn>.12){on.push(f.t);lastOn=f.t;}cur=f.m;pend=0;}else if(Math.abs(f.m-cur)>1.5){cur=f.m;pend=f.t;}else if(pend&&f.t-pend>=.15){if(pend-lastOn>.12){on.push(pend);lastOn=pend;}pend=0;}lastT=f.t;}prevV=v;});return on;}
-function kkRhythm(on){if(on.length<8)return null;var best=0;for(var P=.2;P<=.75;P+=.0025){var c=0,s=0;on.forEach(function(t){var a=2*Math.PI*t/P;c+=Math.cos(a);s+=Math.sin(a);});var R=Math.sqrt(c*c+s*s)/on.length;if(R>best)best=R;}
-  var base=Math.min(.6,1.4/Math.sqrt(on.length));/* what random note starts would reach by chance */return Math.max(0,Math.min(1,(best-base)/(.7-base)));}
+function kkRhythm(on){if(on.length<8)return null;return kkGridFit(on,1.4,.7);/* base = what random note starts would reach by chance */}
 function kkScoreMel(fr,mel,a,b){var ns=mel.notes.filter(function(n){return n.t>=a-.05&&n.t+n.d<=b+.05;});if(!ns.length)return null;var W=0,H=0,offs=[],hitN=0;
   ns.forEach(function(n){var w=n.gold?2:1;W+=w;var win=fr.filter(function(f){return f.mt>=n.t+Math.min(.06,n.d*.2)&&f.mt<n.t+n.d-Math.min(.06,n.d*.2);});if(!win.length)return;
     var sang=win.filter(function(f){return f.s;});if(n.free||n.rap){if(sang.length>=win.length*.4){H+=w;hitN++;}return;}
@@ -3338,7 +3346,7 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
     function stop(silent){if(done)return;done=true;VOX.on=false;voxStopLoop();document.removeEventListener("visibilitychange",vis);try{p.pauseVideo();}catch(e){}btn.textContent="▶ Sing again";run=null;/* the mic stays on while you're on this screen (switching it on would pause the next song on iPhone); leaving turns it off */if(silent)return;
       var span=fr.length?fr[fr.length-1].t-fr[0].t:0;var R=mel?kkScoreMel(fr,mel,(fr[0]||{mt:0}).mt,(fr[fr.length-1]||{mt:0}).mt):null;var voice=kkScoreVoice(fr,span);var res=R||voice,card=kkCard(R,voice);res={score:card.score,parts:res.parts};
       if(span<8){$("#kkRes").innerHTML='<div class="site-note" style="text-align:center">That was too short to score — sing at least a few lines.</div>';return;}
-      var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R});if(D.results.length>300)D.results.splice(0,D.results.length-300);
+      var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R,why:{m:R?R.parts.notes:voice.parts.key,p:voice.parts.pitch,r:R?R.parts.timing:voice.parts.rhythm,sang:voice.parts.sang,ms:R?R.parts.ms:null}});/* the breakdown is kept so a low score can be looked into later */if(D.results.length>300)D.results.splice(0,D.results.length-300);
       var bean=0;if(me.pid&&me.pid===activeId())bean=earn("karaoke",gr==="S"?10:gr==="A"?8:gr==="B"?6:gr==="C"?3:1,40);
       var best=D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).reduce(function(m,r){return Math.max(m,r.score);},0);
       /* the turn only moves on when you tap "Next's turn" — "Sing again" is the same singer, so a retry never lands on the next person's name */var nxI=((D.turn||0)+1)%S.length,nx=S[nxI];

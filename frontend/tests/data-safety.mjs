@@ -3607,6 +3607,18 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(600);
+    const r = await pg.evaluate(() => { let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
+      const out = {}; [66, 72, 88, 96, 110, 132].forEach((bpm) => { const eighth = 30 / bpm, on = []; let t = 2; while (t < 180) { const n = 6 + Math.floor(rnd() * 5); for (let i = 0; i < n; i++) { on.push(t + g() * 0.03); t += eighth * [1, 1, 2, 2, 2, 3, 4][Math.floor(rnd() * 7)]; } t += eighth * 4; } out[bpm] = Math.round(100 * kkRhythmN(on)); });
+      let rs = 0; for (let k = 0; k < 8; k++) { const on = []; let t = 2; while (t < 180) { t += 0.15 + rnd() * 0.9; on.push(t); } rs += kkRhythmN(on); } out.random = Math.round(100 * rs / 8); return out; });
+    assert([66, 72, 88, 96, 110, 132].every((b) => r[b] >= 75) && r.random <= 10, "rhythm still depends on tempo or rewards random singing " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
