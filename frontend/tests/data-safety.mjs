@@ -3590,6 +3590,23 @@ await S.test("🎄 REAL TAPS: Karaoke built-in carols — tap a carol, it opens 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is there, its 3 song ideas are singer-songwriter songs, and the AI is asked for that genre", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    const asked = []; await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\/song-picks/, (r) => { try { asked.push(JSON.parse(r.request().postData() || "{}").genre); } catch (e) {} r.fulfill({ status: 500, contentType: "application/json", body: "{}" }); });
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(800);
+    const chip = pg.locator('[data-kg="w"]'); assert(await chip.count() && /Singer-Songwriter/.test(await chip.innerText()), "no Singer-Songwriter genre chip");
+    for (let round = 0; round < 3; round++) { await chip.click(); await pg.waitForFunction(() => document.querySelectorAll(".kk-card").length >= 3, null, { timeout: 5000 });
+      const bad = await pg.evaluate(() => KK.deck.cards.filter((c) => { const x = KK_LIB.find((y) => y.t === c.t && y.a === c.a); return !x || x.g.indexOf("w") < 0; }).map((c) => c.t));
+      assert(!bad.length, "non singer-songwriter songs dealt: " + bad.join(", ")); await pg.waitForTimeout(300); }
+    assert(asked.length && asked.every((g) => /Singer-Songwriter/.test(g)), "AI wasn't asked for Singer-Songwriter: " + JSON.stringify(asked));
+    const pop = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "p", "any")).length), ss = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "w", "any")).length);
+    assert(ss >= 30 && pop > 60, "song pools wrong " + JSON.stringify({ ss, pop }));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🛟 REAL TAPS: Karaoke never strands you — songs already known not to play are cleared on open; if the sing screen's melody/score/controls aren't really on screen (as happened in iPhone Safari) it falls back to a plain stacked layout; song cards never run off the screen", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\/yt-check/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
