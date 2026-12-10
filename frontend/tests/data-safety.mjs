@@ -4084,6 +4084,40 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Piano chords in every key — triads, 7ths, 9ths next to the root, left hand by default (no extra root note), right hand option, arpeggio patterns, real spelling, kept after reload", async () => {
+    const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); });
+    const open = async () => { await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.locator("#homeSearch").click(); await pg.keyboard.type("Piano"); await pg.waitForTimeout(400);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Piano$/ }) }).first().click(); await pg.waitForTimeout(1200);
+      await pg.locator("#pkTabs button").filter({ hasText: /Chords/ }).click(); await pg.waitForTimeout(600); };
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await open();
+    if (await pg.locator("#pkCtl [data-clv='0']").count()) { await pg.locator("#pkCtl [data-clv='0']").click(); await pg.waitForTimeout(400); }
+    const tap = async (sel) => { const l = pg.locator("#pkCtl " + sel); await l.scrollIntoViewIfNeeded(); await l.click(); await pg.waitForTimeout(250); };
+    const st = () => pg.evaluate(() => { const nm = (e) => e.notes.map(pkNameOct).join(" "), blk = PK.ev.find((e) => e.chord), arp = PK.ev.filter((e) => /Arpeggio/.test(e.cap || ""));
+      return { blk: blk ? nm(blk) : "", fg: blk ? blk.fing.join("") : "", hands: [...new Set(PK.ev.map((e) => e.hand))].join(""), badge: (pkChordSegs()[0] || {}).nm, arp: arp.slice(0, 4).map(nm).join(" "),
+        inv: document.querySelectorAll("#pkCtl [data-inv]").length, kc: [...document.querySelectorAll("#pkCtl [data-kc]")].map((b) => b.textContent.split(" ")[0]).join(" ") }; });
+    assert(await pg.locator("#pkCtl [data-hnd='L'].sel").count(), "left hand isn't the default");
+    assert((await st()).kc === "C Dm Em F G Am B°", "C major triads missing next to the root " + (await st()).kc);
+    await tap("[data-kx='7']"); await tap("[data-kc='1']"); let r = await st();
+    assert(r.blk === "D3 F3 A3 C4" && r.fg === "5321" && r.hands === "L" && r.badge === "Dm7", "ii7 in C isn't Dm7 in the left hand alone " + JSON.stringify(r));
+    await pg.selectOption("#pkKs", "harm"); await pg.waitForTimeout(250); await tap("[data-kx='9']"); await tap("[data-kc='4']"); r = await st();
+    assert(r.blk === "G2 B2 F3 A♭3" && r.fg === "5421" && r.badge === "G7♭9" && r.inv === 1, "V9 in C harmonic minor wrong " + JSON.stringify(r));
+    await tap("[data-hnd='R']"); r = await st();
+    assert(r.blk === "G3 B3 F4 A♭4" && r.fg === "1245" && r.hands === "R", "right hand option wrong (or an extra left-hand root) " + JSON.stringify(r));
+    await tap("[data-arp='roll']"); r = await st();
+    assert(r.arp === "G3 D4 F4 B4", "rolling arpeggio pattern wrong " + JSON.stringify(r));
+    await tap("[data-root='4']"); await pg.selectOption("#pkKs", "major"); await pg.waitForTimeout(250); await tap("[data-kx='3']"); await tap("[data-kc='2']"); r = await st();
+    assert(r.kc === "E F♯m G♯m A B C♯m D♯°" && r.badge === "G♯m" && r.blk === "G♯3 B3 D♯4", "E major not spelled with sharps " + JSON.stringify(r));
+    await pg.locator("#pkModes [data-pm='you']").click(); await pg.locator("#pkGo").click(); await pg.waitForTimeout(50);
+    await pg.evaluate(() => new Promise((res) => { const evs = PK.ev.filter((e) => !e.auto).sort((a, b) => a.b - b.b); let i = 0; const tk = setInterval(() => { if (!PK.running) { clearInterval(tk); res(); return; } const now = ac().currentTime; while (i < evs.length && now >= pkT(evs[i].b)) { evs[i].notes.forEach((m) => pkJudge(m, now)); i++; } }, 5); }));
+    const hit = await pg.evaluate(() => ({ all: PK.ev.filter((e) => !e.auto).length, hit: PK.ev.filter((e) => !e.auto && e.hit).length }));
+    assert(hit.all > 10 && hit.hit === hit.all, "playing every chord note didn't count " + JSON.stringify(hit));
+    await pg.reload(); await pg.waitForTimeout(800); await open(); r = await pg.evaluate(() => PK.chord);
+    assert(r.root === 4 && r.ks === "major" && r.kc && r.kc.d === 2 && r.kc.x === 3 && r.hand === "R" && r.arp === "roll", "choices not kept after reload " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Moonlight Sonata (1st mvt) is in Piano → Melodies → Classical: full piece, melody + triplets + bass together, exact timing, not on the guitar list", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); });

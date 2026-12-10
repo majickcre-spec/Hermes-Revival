@@ -28,6 +28,7 @@ const FEATURES = [
   ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open"]],
   ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
   ["Journeys", /^(jf|JF$|renderJourney|medBinaural|medStop|jHzAt|jPlanFor|bgKeep|bgRoute)/, ["Sleep Drift plays from a prepared file", "Majick Sleep — gentle bed"]],
+  ["Piano", /^(pk[A-Z]|PK$|PK_|renderPiano)/, ["Piano chords in every key", "Piano Scales", "Moonlight Sonata"]],
   ["Saved data (everything)", /^(save|load|_pk|_aid|ktsTouch|devBackup|devRestore)$/, []],
 ];
 
