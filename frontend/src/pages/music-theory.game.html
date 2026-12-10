@@ -1861,13 +1861,16 @@ var _oConnect=AudioNode.prototype.connect,_oDisconnect=AudioNode.prototype.disco
 var LOUD_STD={target:-10,tol:2,phone:-7,voiceOverMusic:[1,6],note:"Every playback lands at -10 LUFS ±2 on a computer and -7 ±2 on a phone or tablet (small speakers get a lift). In Lyric Lab your recorded voice sits 1–6 LU above the music."};function loudGoal(){var small=false;try{small=isIOSdev()||matchMedia("(pointer:coarse)").matches;}catch(e){}return small?LOUD_STD.phone:LOUD_STD.target;}
 var LOUD={on:false,blocks:[],pk:0,t0:0};
 function loudReset(){LOUD.blocks=[];LOUD.pk=0;LOUD.t0=Date.now();}
-function loudStart(){try{var a=ac();acOut(a);if(!a.__lim)return false;if(LOUD.a===a&&LOUD.sp){LOUD.on=true;return true;}
-  var hp=a.createBiquadFilter();hp.type="highpass";hp.frequency.value=38;hp.Q.value=0.5;var sh=a.createBiquadFilter();sh.type="highshelf";sh.frequency.value=1500;sh.gain.value=4;
-  var sp=a.createScriptProcessor(4096,2,2),sq=0,n=0,blk=Math.round(a.sampleRate*0.1);
-  sp.onaudioprocess=function(e){if(!LOUD.on)return;var b=e.inputBuffer,L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L;for(var i=0;i<L.length;i++){sq+=L[i]*L[i]+R[i]*R[i];if(++n>=blk){LOUD.blocks.push(sq/n);sq=0;n=0;}}if(LOUD.blocks.length>36000)LOUD.blocks.splice(0,6000);};
-  var raw=a.createScriptProcessor(4096,2,2);raw.onaudioprocess=function(e){if(!LOUD.on)return;var b=e.inputBuffer;for(var c=0;c<b.numberOfChannels;c++){var d=b.getChannelData(c);for(var i=0;i<d.length;i++){var v=d[i]<0?-d[i]:d[i];if(v>LOUD.pk)LOUD.pk=v;}}};
-  var tap=a.__post||a.__lim;_oConnect.call(tap,hp);_oConnect.call(hp,sh);_oConnect.call(sh,sp);_oConnect.call(tap,raw);var z=a.createGain();z.gain.value=0;_oConnect.call(sp,z);_oConnect.call(raw,z);_oConnect.call(z,a.destination);
-  LOUD.a=a;LOUD.sp=sp;LOUD.raw=raw;LOUD.on=true;loudReset();return true;}catch(e){return false;}}
+function loudStart(){try{var a=ac();acOut(a);if(!a.__lim)return false;if(LOUD.a===a&&LOUD.an){LOUD.on=true;return true;}
+  /* audio-thread analysers only (polled every 100 ms) — no main-thread ScriptProcessor in the speaker path, so a busy screen can never make the sound crackle */
+  var tap=a.__post||a.__lim,hp=a.createBiquadFilter();hp.type="highpass";hp.frequency.value=38;hp.Q.value=0.5;var sh=a.createBiquadFilter();sh.type="highshelf";sh.frequency.value=1500;sh.gain.value=4;
+  var spK=a.createChannelSplitter(2),spR=a.createChannelSplitter(2),mk=function(){var x=a.createAnalyser();x.fftSize=16384;return x;},an=[mk(),mk()],rw=[mk(),mk()],z=a.createGain();z.gain.value=0;
+  _oConnect.call(tap,hp);_oConnect.call(hp,sh);_oConnect.call(sh,spK);_oConnect.call(tap,spR);for(var c=0;c<2;c++){_oConnect.call(spK,an[c],c);_oConnect.call(spR,rw[c],c);_oConnect.call(an[c],z);_oConnect.call(rw[c],z);}_oConnect.call(z,a.destination);
+  var N=an[0].fftSize,buf=new Float32Array(N),sr=a.sampleRate,last=a.currentTime,carry=0,carryN=0,blk=Math.round(sr*0.1);
+  LOUD.poll=setInterval(function(){if(!LOUD.on)return;var now=a.currentTime,n=Math.min(N,Math.round((now-last)*sr));last=now;if(n<=0)return;var sq=0;
+    for(var c=0;c<2;c++){an[c].getFloatTimeDomainData(buf);for(var k=N-n;k<N;k++)sq+=buf[k]*buf[k];rw[c].getFloatTimeDomainData(buf);for(var k2=N-n;k2<N;k2++){var v=buf[k2]<0?-buf[k2]:buf[k2];if(v>LOUD.pk)LOUD.pk=v;}}
+    carry+=sq;carryN+=n;while(carryN>=blk){LOUD.blocks.push(carry/carryN);carry=0;carryN=0;}if(LOUD.blocks.length>36000)LOUD.blocks.splice(0,6000);},100);
+  LOUD.a=a;LOUD.an=an;LOUD.on=true;loudReset();return true;}catch(e){return false;}}
 function loudStop(){LOUD.on=false;}
 function _lufs(ms){return ms>0?-0.691+10*Math.log10(ms):-99;}
 function loudRead(){var B=LOUD.blocks,avg=function(k){var m=B.slice(-k);if(!m.length)return 0;var t=0;m.forEach(function(x){t+=x;});return t/m.length;};
@@ -18774,8 +18777,21 @@ function deletePlayer(id){try{const pd=load("majick-pdel",{});pd[id]=Date.now();
 function confirmDeletePlayer(p){const f=$("#gateForm");if(!f)return;
   f.innerHTML=`<div class="unlock"><div class="ulabel">Remove <b>${esc(p.name)}</b>?</div><div class="site-note" style="text-align:center;margin:4px 0 10px">This deletes ${esc(p.name)}'s progress and beans on this device${acctTok&&acctTok()?" and in your synced account":""}. It can't be undone.</div><div class="actions"><button class="btn ghost" id="pdNo">Cancel</button><button class="btn" id="pdYes" style="background:#e2554f;border-color:#e2554f">Remove ${esc(p.name)}</button></div></div>`;
   $("#pdNo").onclick=()=>{f.innerHTML="";};$("#pdYes").onclick=()=>{deletePlayer(p.id);renderGate();};}
-/* one sign-in only: the account code is the lock. The old per-player 4-digit code (a second prompt that kept an old code alive) is gone — Dec 9 */
-function selectProfile(p){activate(p.id);}
+/* Every player has ONE passcode, never two (Dec 9):
+   - signed into an account on this device → the account code IS the passcode; the player card opens straight in (this was Star's second prompt asking for her old code)
+   - not signed in → the player's own 4-digit passcode (required for every new player) */
+function selectProfile(p){
+  if(acctTok()){activate(p.id);return;}
+  if(!p.pin){activate(p.id);return;}/* older players made before passcodes were required still open; every new player picks one */
+  $("#gateForm").innerHTML=`<div class="unlock"><div class="ulabel">${esc(p.name)}'s passcode</div>
+    <input class="pin-input" id="pinIn" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="passcode" placeholder="••••">
+    <div class="feedback try" id="pinfb"></div>
+    <div class="actions"><button class="btn ghost" id="pinBack">Back</button><button class="btn" id="pinGo">Enter</button></div></div>`;
+  const go=()=>{if($("#pinIn").value===p.pin)activate(p.id);else{$("#pinfb").textContent="Not quite — try again.";$("#pinIn").value="";$("#pinIn").focus();}};
+  $("#pinGo").onclick=go;$("#pinBack").onclick=()=>{$("#gateForm").innerHTML="";};
+  $("#pinIn").addEventListener("keydown",e=>{if(e.key==="Enter")go();});
+  setTimeout(()=>$("#pinIn").focus(),60);
+}
 function showCreate(preName){
   let mode="kid";const lp=linkParams();if(typeof preName==="string"&&preName&&!lp.name)lp.name=preName;if(/adult/.test(lp.focus||""))mode="adult";
   $("#gateForm").innerHTML=`<div class="create"><div class="ulabel">Name</div>
@@ -18785,13 +18801,15 @@ function showCreate(preName){
       <button type="button" class="modeopt${mode==="kid"?" sel":""}" data-m="kid"><span class="mo-ic">🫘</span><span class="mo-t">Kid</span><span class="mo-s">Beans &amp; the Hero's Journey</span></button>
       <button type="button" class="modeopt${mode==="adult"?" sel":""}" data-m="adult"><span class="mo-ic">📈</span><span class="mo-t">Adult</span><span class="mo-s">A progress report — no beans</span></button>
     </div>
+    <div class="ulabel">Passcode — 4 digits</div>
+    <input class="pin-input" id="newPin" inputmode="numeric" maxlength="4" placeholder="••••" aria-label="passcode">
     <div class="feedback try" id="newfb"></div>
     <div class="actions"><button class="btn ghost" id="newCancel">Cancel</button><button class="btn" id="newGo">Begin</button></div></div>`;
   $("#modePick").querySelectorAll(".modeopt").forEach(b=>{b.onclick=()=>{mode=b.getAttribute("data-m");$("#modePick").querySelectorAll(".modeopt").forEach(x=>x.classList.toggle("sel",x===b));};});
   $("#newCancel").onclick=()=>{$("#gateForm").innerHTML="";};
-  $("#newGo").onclick=()=>{const name=$("#newName").value.trim(),pin="";
+  $("#newGo").onclick=()=>{const name=$("#newName").value.trim(),pin=$("#newPin").value.trim();
     if(!name){$("#newfb").textContent="Please enter a name.";return;}
-    if(pin&&!/^\d{4}$/.test(pin)){$("#newfb").textContent="The code must be 4 digits, or left blank.";return;}
+    if(!/^\d{4}$/.test(pin)){$("#newfb").textContent="Pick a 4-digit passcode.";return;}
     const ps=getProfiles();const id=newId();ps.push({id,name,pin:pin||null,mode});setProfiles(ps);activate(id);};
   setTimeout(()=>$("#newName").focus(),60);
 }
@@ -18868,7 +18886,7 @@ function appReload(){try{if(window.__MJK_FULLPAGE__||window.top===window.self){l
   w.querySelector("#lrGo").onclick=function(){w.remove();
     /* the app opens on "Who's playing?": enter as the player who started the night (their code first, if they set one) */
     var p=null;try{p=getProfiles().find(function(x){return x.id===activeId();});}catch(e){}
-    if(document.body.classList.contains("gated")&&p){activate(p.id);}
+    if(document.body.classList.contains("gated")&&p){if(p.pin&&!acctTok()){window.__lucPending=r;selectProfile(p);return;}activate(p.id);}
     lucResume(r);};
 })();
 /* ===== resume an interrupted journey: a reload (update, Bluefy refresh) lands back where the session left off ===== */

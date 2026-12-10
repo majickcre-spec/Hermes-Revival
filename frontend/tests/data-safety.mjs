@@ -2841,7 +2841,7 @@ export async function run() {
     /* 1. a stranger: new player "Dana Q", signed in as "ginaq", opens two screens */
     { const ctx = await b.newContext({ locked: true, viewport: { width: 390, height: 844 }, hasTouch: true }); await fakeApi(ctx, "ginaq"); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(900); /* signed in with nobody on the account yet: the new-player form opens by itself, named after the account */
-      assert((await pg.locator("#newName").inputValue()) === "ginaq", "new account didn't open its own player form"); await pg.locator("#gateForm input").first().fill("Dana Q"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(1000);
+      assert((await pg.locator("#newName").inputValue()) === "ginaq", "new account didn't open its own player form"); await pg.locator("#gateForm input").first().fill("Dana Q"); if (await pg.locator("#newPin").count()) await pg.locator("#newPin").fill("2468"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(1000);
       for (const t of ["Interval Trainer", "Scales"]) { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type(t); await pg.waitForTimeout(400);
         await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(900); await pg.locator("#eBack, #view .play-top .back").first().click(); await pg.waitForTimeout(500); }
       await pg.waitForTimeout(4200); await flush(pg); await pg.waitForTimeout(600);
@@ -2939,7 +2939,7 @@ export async function run() {
       await pg.goto(url + "/app.html?focus=theory"); await pg.waitForTimeout(900);
       assert(/Beta preview/.test(await pg.locator("#gate").innerText()), "no Beta note on the player screen (" + vp.width + ")");
       await pg.locator(".pcard.add").first().click(); await pg.waitForTimeout(400);
-      await pg.locator("#gateForm input").first().fill("Dana"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(900);
+      await pg.locator("#gateForm input").first().fill("Dana"); if (await pg.locator("#newPin").count()) await pg.locator("#newPin").fill("2468"); await pg.locator("#gateForm button[type=submit], #gateForm .btn").last().click(); await pg.waitForTimeout(900);
       const doors = await pg.evaluate(() => [...document.querySelectorAll("#doors .door")].filter((d) => d.offsetParent).map((d) => d.querySelector("b").textContent));
       assert(doors.join(",") === "Theory,Ear Training", "share link doors: " + doors.join(","));
       assert(/Beta preview/.test(await pg.locator("#home").innerText()), "no Beta note on home");
@@ -4110,7 +4110,7 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     await ctx.addInitScript(() => { try { localStorage.setItem("mjk-hwydir", JSON.stringify("down")); } catch (e) {} });
     const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
     const c = async (t) => { await pg.getByText(t, { exact: true }).locator("visible=true").first().click({ timeout: 8000 }); await pg.waitForTimeout(800); };
-    await c("New player"); await pg.locator('input[placeholder="your name"]').fill("Sky"); await c("Begin"); await c("Instruments"); await c("Guitar"); await c("Play Along"); await c("Strums");
+    await c("New player"); await pg.locator('input[placeholder="your name"]').fill("Sky"); await pg.locator("#newPin").fill("2468"); await c("Begin"); await c("Instruments"); await c("Guitar"); await c("Play Along"); await c("Strums");
     await pg.locator("button:visible", { hasText: "Watch it" }).first().click(); await pg.waitForTimeout(2200);
     const r = await pg.evaluate(async () => { const box = (e) => e && e.getBoundingClientRect(); const z = document.getElementById("fbZone"), n = document.getElementById("fbSvgWrap"), go = document.getElementById("pmGo");
       const lbl = [...n.querySelectorAll("text")].filter((t) => /^[EADGBe]$/.test(t.textContent.trim())).map((t) => box(t)), rings = [...n.querySelectorAll("circle")].filter((c) => c.getAttribute("r") === "9").map((c) => box(c));
@@ -4131,13 +4131,26 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     const v = await pg.locator("#caCode").inputValue(); assert(v === "1234", "code box became " + v); await ctx.close();
   });
 
-  await S.test("One sign-in: a player card that still has an old 4-digit code opens straight in (no second code prompt), and new players are never asked for one", async () => {
-    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await fakeApi(ctx, "star");
+  await S.test("One passcode per player: signed in, a card that still has an old 4-digit code opens straight in (account code is the passcode); signed out, the player passcode is asked once; new players must pick one", async () => {
+    let ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await fakeApi(ctx, "star");
     await ctx.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "s1", name: "Star", pin: "6395" }])); } });
-    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1200);
+    let pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1200);
     await pg.locator("#profiles").getByText("Star", { exact: true }).first().click(); await pg.waitForTimeout(700);
-    const st = await pg.evaluate(() => ({ prompt: !!document.getElementById("pinIn"), in: !document.body.classList.contains("gated") }));
-    assert(!st.prompt && st.in, "second code prompt still shows / not signed in " + JSON.stringify(st));
+    let st = await pg.evaluate(() => ({ prompt: !!document.getElementById("pinIn"), in: !document.body.classList.contains("gated") }));
+    assert(!st.prompt && st.in, "signed in: a second code prompt still shows " + JSON.stringify(st)); await ctx.close();
+    ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await fakeApi(ctx, null);
+    await ctx.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k1", name: "Kai", pin: "1357" }])); } });
+    pg = await ctx.newPage(); pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1200);
+    await pg.locator("#profiles").getByText("Kai", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    assert(await pg.locator("#pinIn").count() === 1, "signed out: the player's passcode should be asked");
+    await pg.locator("#pinIn").fill("1357"); await pg.locator("#pinGo").click(); await pg.waitForTimeout(600);
+    assert(await pg.evaluate(() => !document.body.classList.contains("gated")), "right passcode did not open the player");
+    await ctx.close();
+    ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await fakeApi(ctx, null); pg = await ctx.newPage(); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1200);
+    await pg.getByText("New player", { exact: true }).click(); await pg.locator("#newName").fill("Rio"); await pg.locator("#newGo").click(); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => document.body.classList.contains("gated")) && /4-digit/.test(await pg.locator("#newfb").innerText()), "a new player was let in without a passcode");
+    await pg.locator("#newPin").fill("8642"); await pg.locator("#newGo").click(); await pg.waitForTimeout(600);
+    assert(await pg.evaluate(() => !document.body.classList.contains("gated") && getProfiles().some((p) => p.name === "Rio" && p.pin === "8642")), "new player with a passcode did not open");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
