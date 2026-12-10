@@ -542,6 +542,8 @@ body.fbLock #fbStatus{position:fixed;top:14px;right:max(14px,env(safe-area-inset
 #stNeck.land #fbSvgWrap{position:static;width:auto;max-width:none;margin:0;filter:none;display:block;flex:0 0 auto}
 #stNeck.land #fbZone{display:block;width:auto;height:auto;min-width:0;flex:0 0 auto}
 #stNeck.land.nn{grid-template-columns:minmax(0,1fr) min(22vw,180px)}
+@media (min-width:900px) and (pointer:fine){#stNeck.land #stRight{padding:0 12px 0 70px;box-sizing:border-box}}/* laptops: keep the ■ and ☰ buttons off the string names */
+@media (min-width:900px) and (pointer:fine){#view:has(#stNeck.land) #stCount{visibility:hidden}}/* laptops: while it plays, the beat number above the stage peeked in half-cut; the lane already shows the beats */
 #stNeck.land.nn #stHwy{grid-area:1/1/3/2}
 #stNeck.land.nn #stRight{grid-area:1/2/3/3}
 #stNeck.land.nn #fbSvgWrap{display:none!important}
@@ -1846,12 +1848,37 @@ function isIOSdev(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(naviga
 function acOut(a){if(!a||a!==AC)return null;if(!a.__out){var g=a.createGain(),lim=a.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;
   /* loudness for phone speakers: a gentle compressor lifts the body of every sound, then make-up gain; the limiter still catches the peaks so nothing clips */
   var glue=a.createDynamicsCompressor();glue.threshold.value=-20;glue.knee.value=10;glue.ratio.value=2.6;glue.attack.value=0.006;glue.release.value=0.16;var mk=a.createGain();var small=false;try{small=isIOSdev()||matchMedia("(pointer:coarse)").matches;}catch(e){}mk.gain.value=small?1.9:1.1;/* the big lift is for phone/tablet speakers; a computer through real speakers stays at a normal level */a.__glue=glue;a.__mk=mk;
-  _oConnect.call(g,glue);_oConnect.call(glue,mk);_oConnect.call(mk,lim);_oConnect.call(lim,a.destination);a.__out=g;a.__lim=lim;g.gain.value=outK();}return a.__out;}
+  var clip=a.createWaveShaper();try{var CN=4096,cc=new Float32Array(CN);for(var ci=0;ci<CN;ci++){var cx=ci/(CN-1)*2-1,ax=Math.abs(cx),cy=ax<=0.85?ax:0.85+0.13*Math.tanh((ax-0.85)/0.13);cc[ci]=cx<0?-cy:cy;}clip.curve=cc;}catch(e){}/* last safety: the limiter can overshoot by ~1 dB on phones; this rounds those peaks off under 0 dBFS so small speakers never crackle */
+  _oConnect.call(g,glue);_oConnect.call(glue,mk);_oConnect.call(mk,lim);_oConnect.call(lim,clip);_oConnect.call(clip,a.destination);a.__out=g;a.__lim=lim;a.__post=clip;g.gain.value=outK();}return a.__out;}
 function outK(){return isIOSdev()&&micLive()?REC_BOOST:1;}
 function outLevel(){try{if(AC&&AC.__out)AC.__out.gain.setTargetAtTime(outK(),AC.currentTime,0.08);}catch(e){}}
 var _oConnect=AudioNode.prototype.connect,_oDisconnect=AudioNode.prototype.disconnect;
 (function(){try{AudioNode.prototype.connect=function(d){if(AC&&d===AC.destination&&this!==AC.__lim){var o=acOut(AC);if(o){var args=[].slice.call(arguments);args[0]=o;return _oConnect.apply(this,args);}}return _oConnect.apply(this,arguments);};
   AudioNode.prototype.disconnect=function(d){if(AC&&d&&d===AC.destination&&AC.__out&&this!==AC.__lim){var args=[].slice.call(arguments);args[0]=AC.__out;try{return _oDisconnect.apply(this,args);}catch(e){return;}}return _oDisconnect.apply(this,arguments);};}catch(e){}})();
+/* 🔊 Loudness meter (internal): reads exactly what comes out of the speakers (after the master limiter),
+   K-weighted like broadcast LUFS (ITU-R BS.1770): momentary 400 ms, short-term 3 s, integrated with gating, sample peak.
+   One standard for every playback: LOUD_STD. Admins can show it on screen; tests use the same numbers. */
+var LOUD_STD={target:-10,tol:2,phone:-7,voiceOverMusic:[1,6],note:"Every playback lands at -10 LUFS ±2 on a computer and -7 ±2 on a phone or tablet (small speakers get a lift). In Lyric Lab your recorded voice sits 1–6 LU above the music."};function loudGoal(){var small=false;try{small=isIOSdev()||matchMedia("(pointer:coarse)").matches;}catch(e){}return small?LOUD_STD.phone:LOUD_STD.target;}
+var LOUD={on:false,blocks:[],pk:0,t0:0};
+function loudReset(){LOUD.blocks=[];LOUD.pk=0;LOUD.t0=Date.now();}
+function loudStart(){try{var a=ac();acOut(a);if(!a.__lim)return false;if(LOUD.a===a&&LOUD.sp){LOUD.on=true;return true;}
+  var hp=a.createBiquadFilter();hp.type="highpass";hp.frequency.value=38;hp.Q.value=0.5;var sh=a.createBiquadFilter();sh.type="highshelf";sh.frequency.value=1500;sh.gain.value=4;
+  var sp=a.createScriptProcessor(4096,2,2),sq=0,n=0,blk=Math.round(a.sampleRate*0.1);
+  sp.onaudioprocess=function(e){if(!LOUD.on)return;var b=e.inputBuffer,L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L;for(var i=0;i<L.length;i++){sq+=L[i]*L[i]+R[i]*R[i];if(++n>=blk){LOUD.blocks.push(sq/n);sq=0;n=0;}}if(LOUD.blocks.length>36000)LOUD.blocks.splice(0,6000);};
+  var raw=a.createScriptProcessor(4096,2,2);raw.onaudioprocess=function(e){if(!LOUD.on)return;var b=e.inputBuffer;for(var c=0;c<b.numberOfChannels;c++){var d=b.getChannelData(c);for(var i=0;i<d.length;i++){var v=d[i]<0?-d[i]:d[i];if(v>LOUD.pk)LOUD.pk=v;}}};
+  var tap=a.__post||a.__lim;_oConnect.call(tap,hp);_oConnect.call(hp,sh);_oConnect.call(sh,sp);_oConnect.call(tap,raw);var z=a.createGain();z.gain.value=0;_oConnect.call(sp,z);_oConnect.call(raw,z);_oConnect.call(z,a.destination);
+  LOUD.a=a;LOUD.sp=sp;LOUD.raw=raw;LOUD.on=true;loudReset();return true;}catch(e){return false;}}
+function loudStop(){LOUD.on=false;}
+function _lufs(ms){return ms>0?-0.691+10*Math.log10(ms):-99;}
+function loudRead(){var B=LOUD.blocks,avg=function(k){var m=B.slice(-k);if(!m.length)return 0;var t=0;m.forEach(function(x){t+=x;});return t/m.length;};
+  var gs=[];for(var i=3;i<B.length;i++){var v=(B[i]+B[i-1]+B[i-2]+B[i-3])/4;if(_lufs(v)>-70)gs.push(v);}var I=-99;if(gs.length){var m=0;gs.forEach(function(x){m+=x;});m/=gs.length;var rel=_lufs(m)-10,g2=gs.filter(function(x){return _lufs(x)>rel;});if(g2.length){m=0;g2.forEach(function(x){m+=x;});I=_lufs(m/g2.length);}}
+  return {M:+_lufs(avg(4)).toFixed(1),S:+_lufs(avg(30)).toFixed(1),I:+I.toFixed(1),peak:+(LOUD.pk>0?20*Math.log10(LOUD.pk):-99).toFixed(1),secs:+(B.length/10).toFixed(1)};}
+setTimeout(function(){try{if(load("mjk-loudmeter",false)&&medAcc().admin)loudOverlay(true);}catch(e){}},2500);
+function loudOverlay(on){var el=document.getElementById("loudBox");if(!on){if(el)el.remove();clearInterval(LOUD._ui);return;}
+  if(!el){el=document.createElement("div");el.id="loudBox";el.style.cssText="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(10,11,14,.92);border:1px solid rgba(245,190,70,.6);border-radius:12px;padding:6px 12px;font:700 13px system-ui;color:#fff;display:flex;gap:10px;align-items:center;pointer-events:auto";document.body.appendChild(el);
+    el.onclick=function(){loudReset();};}
+  loudStart();clearInterval(LOUD._ui);LOUD._ui=setInterval(function(){var r=loudRead(),G=loudGoal(),ok=r.S>=G-LOUD_STD.tol&&r.S<=G+LOUD_STD.tol,col=r.S<-60?"#888":ok?"#3fcf7a":r.S<G?"#7fb4ff":"#ff8f8c";
+    el.innerHTML='<span style="color:#f5be46">🔊 LUFS</span><span>M '+(r.M<-60?"–":r.M)+'</span><span style="color:'+col+'">S '+(r.S<-60?"–":r.S)+'</span><span>I '+(r.I<-60?"–":r.I)+'</span><span style="opacity:.8">peak '+(r.peak<-60?"–":r.peak)+'</span><span style="opacity:.6">goal '+G+'±'+LOUD_STD.tol+' · tap to reset</span>';},250);}
 function micLive(){if(MIC_PEND>0)return true;MIC_LIVE=MIC_LIVE.filter(function(st){return st.getAudioTracks().some(function(t){return t.readyState==="live";});});return MIC_LIVE.length>0;}
 function audioPlaybackCategory(){outLevel();try{if(navigator.audioSession){if(!micLive()){if(navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}}}catch(e){}
   try{if(typeof BGK!=="undefined"&&BGK.el&&BGK.on){if(_silentEl&&!_silentEl.paused)_silentEl.pause();return;} /* the session's own player keeps iPhone awake — never two players at once */
@@ -4714,7 +4741,7 @@ function swLineTakes(song,tag,li){const n=swTakeN(song,tag),o=[];for(let i=1;i<=
 function swVoxLoad(key){SW.voxBuf=SW.voxBuf||{};if(SW.voxBuf[key])return Promise.resolve();const bad=()=>{SW.voxBad=SW.voxBad||{};SW.voxBad[key]=1;};
   return Promise.resolve((SW.takeBlob||{})[key]||idbGet("swtake:"+key)).then(bl=>bl?bl.arrayBuffer():null).then(ab=>ab?ac().decodeAudioData(ab):null).then(buf=>{if(!buf){bad();return;}
     let sum=0,pk=0,cnt=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=0;i<d.length;i+=4){const v=d[i],av=v<0?-v:v;sum+=v*v;cnt++;if(av>pk)pk=av;}}
-    const rms=Math.sqrt(sum/Math.max(1,cnt));let g=rms>0.0004?0.16/rms:1;if(g<1)g=1;if(g>9)g=9;if(pk*g>2.4)g=Math.max(1,2.4/pk);SW.voxBuf[key]={buf:buf,g:g};}).catch(()=>bad());}
+    const rms=Math.sqrt(sum/Math.max(1,cnt));let g=rms>0.0002?0.16/rms:1;if(g<1)g=1;if(g>32)g=32;if(pk*g>2.4)g=Math.max(1,2.4/pk);/* soft laptop-mic takes get lifted up to 32× (was 9×); the peak guard keeps them clean */SW.voxBuf[key]={buf:buf,g:g};}).catch(()=>bad());}
 function swVoxIn(){const a=ac(),fx=swData().vfx||"studio";let C=SW.voxCh;if(C&&C.ctx===a&&C.fx===fx){C.inp.gain.value=swMixHeard().vox||0;return C.inp;}
   try{if(C)C.inp.disconnect();}catch(e){}const inp=a.createGain();inp.gain.value=swMixHeard().vox||0;
   const cp=a.createDynamicsCompressor();cp.threshold.value=-10;cp.knee.value=8;cp.ratio.value=8;cp.attack.value=0.003;cp.release.value=0.25;
@@ -4724,7 +4751,7 @@ function swVoxIn(){const a=ac(),fx=swData().vfx||"studio";let C=SW.voxCh;if(C&&C
     ch.forEach(b=>{nd.connect(b);nd=b;});cp.threshold.value=-20;cp.ratio.value=3;cp.knee.value=6;cp.attack.value=0.006;cp.release.value=0.14;}
   if(P.sat){const sh=a.createWaveShaper(),N=1024,cv=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1)*2-1;cv[i]=Math.tanh(P.sat*x)/Math.tanh(P.sat);}sh.curve=cv;sh.oversample="2x";nd.connect(sh);nd=sh;}
   /* voice joins the music's master bus so the whole mix shares one limiter */
-  const out=a.createGain();out.gain.value=0.17;try{out.connect(pianoMaster(a));}catch(e){out.gain.value=0.62;out.connect(a.destination);} /* same master bus as the music: one limiter for the whole mix */
+  const out=a.createGain();out.gain.value=0.22;/* +2 dB: your voice sits a few LU over the music (loudness standard) */try{out.connect(pianoMaster(a));}catch(e){out.gain.value=0.62;out.connect(a.destination);} /* same master bus as the music: one limiter for the whole mix */
   nd.connect(cp);cp.connect(out);
   if(P.dw){const dl=a.createDelay(2);dl.delayTime.value=Math.min(1.5,60/(swSong().bpm||90)*(P.dl||0.75));const fb=a.createGain();fb.gain.value=P.fb||0.25;const dw=a.createGain();dw.gain.value=P.dw;cp.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(dw);dw.connect(out);}
   if(P.rw){const cl=a.createConvolver(),sr=a.sampleRate,L=Math.floor(sr*P.rv[0]),bu=a.createBuffer(2,L,sr);for(let ch=0;ch<2;ch++){const d2=bu.getChannelData(ch);for(let i=0;i<L;i++)d2[i]=(Math.random()*2-1)*Math.pow(1-i/L,P.rv[1]);}cl.buffer=bu;const rw=a.createGain();rw.gain.value=P.rw;if(P.pre){const pd=a.createDelay(0.2);pd.delayTime.value=P.pre;const lp=a.createBiquadFilter();lp.type="lowpass";lp.frequency.value=7000;cp.connect(pd);pd.connect(cl);cl.connect(lp);lp.connect(rw);}else{cp.connect(cl);cl.connect(rw);}rw.connect(out);}
@@ -5184,7 +5211,7 @@ function swTakePlay(song,tag,done,tell){tell=tell||(()=>{});const idx=swTakeSel(
     au.play().catch(()=>{SW.takeAud=null;SW.takeOn=null;tell(SW_TK_BAD);});swDraw();}catch(e){tell(SW_TK_BAD);}},
   go=bl=>{unlockAudio();bl.arrayBuffer().then(ab=>ac().decodeAudioData(ab)).then(buf=>{
     let sum=0,pk=0,cnt=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=0;i<d.length;i+=4){const v=d[i],av=v<0?-v:v;sum+=v*v;cnt++;if(av>pk)pk=av;}}
-    const rms=Math.sqrt(sum/Math.max(1,cnt));let g=rms>0.0004?0.16/rms:1;if(g<1)g=1;if(g>9)g=9;if(pk*g>2.4)g=Math.max(1,2.4/pk);
+    const rms=Math.sqrt(sum/Math.max(1,cnt));let g=rms>0.0002?0.16/rms:1;if(g<1)g=1;if(g>32)g=32;if(pk*g>2.4)g=Math.max(1,2.4/pk);/* soft laptop-mic takes get lifted up to 32× (was 9×); the peak guard keeps them clean */
     const a=ac(),src=a.createBufferSource();src.buffer=buf;const gn=a.createGain();gn.gain.value=g;
     const cp=a.createDynamicsCompressor();cp.threshold.value=-10;cp.knee.value=8;cp.ratio.value=8;cp.attack.value=0.003;cp.release.value=0.25;
     const P=({nat:{},warm:{sat:2.5,rv:[1.4,3.2],rw:0.14},space:{sat:1.6,rv:[2.2,2.6],rw:0.26,dl:0.75,dw:0.18,fb:0.3}})[swData().vfx||"warm"]||{};
@@ -9696,9 +9723,10 @@ function fbSVG0(){var g=fbGeo(),N=g.N,shape=fbCurShape(),fingers=(FB.mode==="cho
   for(var si=0;si<N;si++){var x1=g.sx(si,g.nutY),x2=g.sx(si,g.bottomY);var w=fbStrW(si,N);var col=fbWound(si)?"url(#fbbrass)":"url(#fbsteel)";
     s.push('<line x1="'+x1.toFixed(1)+'" y1="'+(g.nutY).toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+(g.bottomY).toFixed(1)+'" stroke="'+col+'" stroke-width="'+w.toFixed(2)+'" stroke-linecap="round"/>');}
   // open-note labels + open/mute markers (window 1)
-  for(var sl=0;sl<N;sl++){var ox=g.sx(sl,g.nutY),oy=g.nutY-20;
+  var _hzL=fbHoriz();/* sideways: the string name and the open-string ring sit side by side, so pull them apart (they overlapped) */
+  for(var sl=0;sl<N;sl++){var ox=g.sx(sl,g.nutY),oy=g.nutY-(_hzL?13:20);
     if(win1){var mk="";if(shape){if(shape[sl]===0)mk='<circle cx="'+ox.toFixed(1)+'" cy="'+oy.toFixed(1)+'" r="9" fill="none" stroke="#5fe0a8" stroke-width="2.5"/>';else if(shape[sl]<0)mk='<text x="'+ox.toFixed(1)+'" y="'+(oy+6).toFixed(1)+'" font-size="19" font-weight="800" fill="#ff8f8c" text-anchor="middle" font-family="system-ui">✕</text>';}
-      s.push('<text x="'+ox.toFixed(1)+'" y="'+(oy-10).toFixed(1)+'" font-size="15" font-weight="800" fill="#cfc6ea" text-anchor="middle" font-family="system-ui">'+(FB.hideLbl?"?":fbLabel(sl))+'</text>'+mk);
+      s.push('<text x="'+ox.toFixed(1)+'" y="'+(oy-(_hzL?25:10)).toFixed(1)+'" font-size="15" font-weight="800" fill="#cfc6ea" text-anchor="middle" font-family="system-ui">'+(FB.hideLbl?"?":fbLabel(sl))+'</text>'+mk);
       if(!shape)s.push('<circle class="fbhit" data-pos="'+sl+':0" cx="'+ox.toFixed(1)+'" cy="'+oy.toFixed(1)+'" r="16" fill="transparent"/>');}}
   // lead: next chord as faint blue ghost dots
   if(FB.ghost){for(var gs=0;gs<N&&gs<FB.ghost.length;gs++){var gf=FB.ghost[gs];if(gf>0&&gf>=FB.win&&gf<FB.win+FBR()){var gx=g.sx(gs,g.fy(gf)),gy=g.fy(gf),gfn=FB.ghostF&&FB.ghostF[gs]?String(FB.ghostF[gs]):"";
@@ -11573,7 +11601,7 @@ function renderStrumTrainer(inst){inst=inst||"guitar";if(inst==="ukulele")ukeLoa
     var zs=document.querySelector("#fbZone svg"),ns=document.querySelector("#fbSvgWrap svg");
     if(land){requestAnimationFrame(function(){var box=document.getElementById("stRight"),n2=document.querySelector("#fbSvgWrap svg"),z2=document.querySelector("#fbZone svg");if(!box||!n2||!z2)return;
       var gv=function(sv){var v=(sv.getAttribute("viewBox")||"0 0 1 1").split(/\s+/);return [+v[2]||1,+v[3]||1];};
-      var nv=gv(n2),zv=gv(z2),W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;
+      var _bcs=getComputedStyle(box),nv=gv(n2),zv=gv(z2),W=box.clientWidth-(parseFloat(_bcs.paddingLeft)||0)-(parseFloat(_bcs.paddingRight)||0),H=box.clientHeight;if(!W||!H)return;
       var useN=!!ST.neck,sc=Math.min(H/Math.max(useN?nv[1]:0,zv[1]),W/((useN?nv[0]:0)+zv[0]));
       if(useN){n2.style.width=Math.floor(nv[0]*sc)+"px";n2.style.height=Math.floor(nv[1]*sc)+"px";n2.style.margin="0";}
       z2.style.width=Math.floor(zv[0]*sc)+"px";z2.style.height=Math.floor(zv[1]*sc)+"px";z2.style.margin="0";});}
@@ -11801,7 +11829,7 @@ function hfxHitLine(c,x0,x1,y,flash,now){const gr=c.createLinearGradient(x0,0,x1
 const HWYP={lbl:load("mjk-hwylbl","note"),neck:load("mjk-hwyneck",false),grid:load("mjk-hwygrid",true),dir:load("mjk-hwydir","auto")};
 /* string instruments lie sideways (like you hold them) on computers; phones keep the upright neck unless you choose otherwise */
 function FBR(){return fbHoriz()?7:4;}
-function fbHoriz(){if(FB.upright){if(document.getElementById("stNeck"))return false;FB.upright=false;}/* upright pin belongs to the strum screen only — never leaks */var d=HWYP.dir||"auto";if(d==="across")return true;var land=window.innerWidth>window.innerHeight;if(d==="down")return land&&!!(window.matchMedia&&matchMedia("(pointer:coarse)").matches);/* Upright holds, except a phone turned sideways */return land;}
+function fbHoriz(){if(FB.upright){if(document.getElementById("stNeck"))return false;FB.upright=false;}/* upright pin belongs to the strum screen only — never leaks */var d=HWYP.dir||"auto";if(d==="across")return true;var land=window.innerWidth>window.innerHeight;/* the old "Upright" choice is retired: any landscape screen (laptop, desktop, phone sideways) shows the neck sideways, the way you hold a guitar *//* Upright holds, except a phone turned sideways */return land;}
 function gtrRotHint(){try{if(window.innerWidth>window.innerHeight||!("ontouchstart" in window))return "";}catch(e){return "";}
   return '<div class="site-note" style="border:1px solid rgba(244,183,64,.45);border-radius:10px;padding:7px 10px;margin:0 0 8px;color:#f4b740">\ud83d\udd04 Turn your phone sideways \u2014 guitar plays full-width in landscape.</div>';}
 /* chord as a little fretboard window riding the highway: strings = lanes, fret rows top (nut) → bottom (body), like the neck below */
@@ -11835,8 +11863,8 @@ function hfxGem(c,x,y,r,col,label,badge,dim){c.save();const w=r*1.08,h=r*1.08;c.
   c.textAlign="center";c.textBaseline="middle";c.fillStyle="#120c20";c.font="900 "+Math.round(r*1.2)+"px system-ui";c.fillText(label,x,y+r*0.06);
   if(badge){const fs=Math.max(13,r*1.0);hfxBadge(c,x,y-h-fs*0.75-3,badge,col,fs);}
   c.textBaseline="alphabetic";c.restore();}
-function hwyOptsHTML(){return '<div class="rchips tight" style="justify-content:center;margin:2px 0 6px"><button class="rchip sm" id="hwyDir">\u2194\ufe0f View: '+({auto:"Auto",across:"Sideways",down:"Upright"})[HWYP.dir||"auto"]+'</button><button class="rchip sm" id="hwyLbl">\ud83c\udff7\ufe0f Labels: '+({note:"Note",string:"String",off:"Fret only"})[HWYP.lbl]+'</button><button class="rchip sm'+(HWYP.neck?" sel":"")+'" id="hwyNeck">\ud83c\udfb8 Neck: '+(HWYP.neck?"Shown":"Folded")+'</button><button class="rchip sm'+(HWYP.grid?" sel":"")+'" id="hwyGrid">\ud83e\uddf1 Notes: '+(HWYP.grid?"On frets":"Flat")+'</button></div>';}
-function hwyOptsBind(onNeck){const dr=document.getElementById("hwyDir");if(dr)dr.onclick=()=>{HWYP.dir=({auto:"across",across:"down",down:"auto"})[HWYP.dir||"auto"];save("mjk-hwydir",HWYP.dir);dr.textContent="\u2194\ufe0f View: "+({auto:"Auto",across:"Sideways",down:"Upright"})[HWYP.dir];var sw=document.getElementById("fbSvgWrap");if(sw)sw.innerHTML=fbSVG();try{hwyApplyFold();}catch(e){}};const l=document.getElementById("hwyLbl");if(l)l.onclick=()=>{HWYP.lbl=HWYP.lbl==="note"?"string":HWYP.lbl==="string"?"off":"note";save("mjk-hwylbl",HWYP.lbl);l.textContent="\ud83c\udff7\ufe0f Labels: "+({note:"Note",string:"String",off:"Fret only"})[HWYP.lbl];};
+function hwyOptsHTML(){return '<div class="rchips tight" style="justify-content:center;margin:2px 0 6px"><button class="rchip sm" id="hwyDir">\u2194\ufe0f View: '+({auto:"Auto",across:"Sideways",down:"Auto"})[HWYP.dir||"auto"]+'</button><button class="rchip sm" id="hwyLbl">\ud83c\udff7\ufe0f Labels: '+({note:"Note",string:"String",off:"Fret only"})[HWYP.lbl]+'</button><button class="rchip sm'+(HWYP.neck?" sel":"")+'" id="hwyNeck">\ud83c\udfb8 Neck: '+(HWYP.neck?"Shown":"Folded")+'</button><button class="rchip sm'+(HWYP.grid?" sel":"")+'" id="hwyGrid">\ud83e\uddf1 Notes: '+(HWYP.grid?"On frets":"Flat")+'</button></div>';}
+function hwyOptsBind(onNeck){const dr=document.getElementById("hwyDir");if(dr)dr.onclick=()=>{HWYP.dir=({auto:"across",across:"auto",down:"across"})[HWYP.dir||"auto"];save("mjk-hwydir",HWYP.dir);dr.textContent="\u2194\ufe0f View: "+({auto:"Auto",across:"Sideways",down:"Auto"})[HWYP.dir];var sw=document.getElementById("fbSvgWrap");if(sw)sw.innerHTML=fbSVG();try{hwyApplyFold();}catch(e){}};const l=document.getElementById("hwyLbl");if(l)l.onclick=()=>{HWYP.lbl=HWYP.lbl==="note"?"string":HWYP.lbl==="string"?"off":"note";save("mjk-hwylbl",HWYP.lbl);l.textContent="\ud83c\udff7\ufe0f Labels: "+({note:"Note",string:"String",off:"Fret only"})[HWYP.lbl];};
   const gq=document.getElementById("hwyGrid");if(gq)gq.onclick=()=>{HWYP.grid=!HWYP.grid;save("mjk-hwygrid",HWYP.grid);gq.classList.toggle("sel",HWYP.grid);gq.textContent="\ud83e\uddf1 Notes: "+(HWYP.grid?"On frets":"Flat");};
   const n=document.getElementById("hwyNeck");if(n)n.onclick=()=>{HWYP.neck=!HWYP.neck;save("mjk-hwyneck",HWYP.neck);n.classList.toggle("sel",HWYP.neck);n.textContent="\ud83c\udfb8 Neck: "+(HWYP.neck?"Shown":"Folded");hwyApplyFold();if(onNeck)onNeck();};}
 function hwyApplyFold(){const bx=document.getElementById("fbBox"),z=document.getElementById("fbZone"),cv=document.getElementById("hwyCv")||document.getElementById("melCv");
@@ -18627,13 +18655,15 @@ try{medLock();}catch(e){}setTimeout(function(){try{medRefresh();}catch(e){}},120
 var _pushT=null;
 function cloudPush(){if(!syncOn()||!acctTok())return;if(_pushT)clearTimeout(_pushT);_pushT=setTimeout(function(){_pushT=null;acctSaveNow();},1600);}
 /* iPhone keyboards and autofill can slip in things you can't see behind the dots: a trailing space, invisible characters, "smart" quotes or dashes. If the server says no, try once more with those cleaned up (the code as typed is always tried first, so no one's real code is changed). */
+/* tell the browser the code that just worked, so a laptop stops auto-filling an old one (Star: new code failed on the laptop because Chrome kept filling her old code) */
+function acctRemember(u,c){try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store)navigator.credentials.store(new PasswordCredential({id:String(u||"").trim(),password:String(c||""),name:String(u||"").trim()})).catch(function(){});}catch(e){}}
 function acctClean(x){return String(x||"").normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF]/g,"").replace(/[\u2018\u2019\u201A\u2032]/g,"'").replace(/[\u201C\u201D\u201E\u2033]/g,'"').replace(/\u2014/g,"--").replace(/[\u2010-\u2013\u2212]/g,"-").trim();}
-function acctSignIn(mode,u,c){var p=(mode==="register")?acctRegister(u,c):acctLogin(u,c).catch(function(e){var u2=acctClean(u),c2=acctClean(c);if(u2===u.trim()&&c2===c)throw e;return acctLogin(u2,c2).catch(function(){throw e;});});return p.then(function(res){setAcct(res.token,res.username||u);try{medRefresh();}catch(e){}return acctLoad().then(function(st){var data=(st&&st.data)?st.data:{},had=!!(data&&Object.keys(data).length);return acctSync().then(function(){return {name:res.username||u,pulled:had};});});});}
+function acctSignIn(mode,u,c){var p=(mode==="register")?acctRegister(u,c):acctLogin(u,c).catch(function(e){var u2=acctClean(u),c2=acctClean(c);if(u2===u.trim()&&c2===c)throw e;return acctLogin(u2,c2).catch(function(){throw e;});});return p.then(function(res){setAcct(res.token,res.username||u);acctRemember(res.username||u,c);try{medRefresh();}catch(e){}return acctLoad().then(function(st){var data=(st&&st.data)?st.data:{},had=!!(data&&Object.keys(data).length);return acctSync().then(function(){return {name:res.username||u,pulled:had};});});});}
 (function(){try{var s=document.createElement("style");s.textContent="#cloudBar{margin:20px auto 0;max-width:420px}.cloudnote{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.55}.cloudnote a{color:var(--muted)}.cloudtabs{display:flex;gap:6px;margin-bottom:10px}.ctab{flex:1;padding:.5rem;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--muted);cursor:pointer;font-size:.86rem}.ctab.sel{background:rgba(52,224,198,.18);color:#fff;border-color:rgba(52,224,198,.5)}";document.head.appendChild(s);}catch(e){}})();
 function renderCloudBar(){var el=$("#cloudBar");if(!el)return;
   if(!syncOn()){el.innerHTML='<div class="cloudnote">On the full site you can create an account to sync your players across devices.</div>';return;}
-  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudCode">Change code</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a> · <a href="#" id="cloudReset">🔑 Reset a code</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};var cc0=$("#cloudCode");if(cc0)cc0.onclick=function(e){e.preventDefault();showCodeForm();};
-    var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};var cr=$("#cloudReset");if(cr)cr.onclick=function(e){e.preventDefault();showResetForm();};
+  if(acctTok()){el.innerHTML='<div class="cloudnote">☁ Signed in as <b>'+esc(acctName()||"")+'</b> · <a href="#" id="cloudSw">Switch account</a> · <a href="#" id="cloudCode">Change code</a> · <a href="#" id="cloudOut">Sign out</a>'+(medAcc().admin?' · <a href="#" id="cloudUsage">📊 Usage</a> · <a href="#" id="cloudReset">🔑 Reset a code</a> · <a href="#" id="cloudLoud">🔊 Loudness</a>':'')+'</div>';var o=$("#cloudOut");if(o)o.onclick=function(e){e.preventDefault();clearAcct();renderGate();};var sw0=$("#cloudSw");if(sw0)sw0.onclick=function(e){e.preventDefault();acctSwitch();};var cc0=$("#cloudCode");if(cc0)cc0.onclick=function(e){e.preventDefault();showCodeForm();};
+    var cu=$("#cloudUsage");if(cu)cu.onclick=function(e){e.preventDefault();renderUsage();};var cr=$("#cloudReset");if(cr)cr.onclick=function(e){e.preventDefault();showResetForm();};var cl=$("#cloudLoud");if(cl)cl.onclick=function(e){e.preventDefault();var on=!document.getElementById("loudBox");save("mjk-loudmeter",on);loudOverlay(on);};
     if(!medAcc().admin)medRefresh().then(function(){if(medAcc().admin&&!$("#cloudUsage")&&!gate.hidden)renderCloudBar();});return;}
   el.innerHTML='<button class="btn ghost" id="cloudBtn" style="width:100%">☁ Sign In / Sign Up — sync your progress across devices</button><div id="cloudForm"></div>';
   var b=$("#cloudBtn");if(b)b.onclick=showCloudForm;}
@@ -18668,7 +18698,7 @@ function showCodeForm(){var el=$("#cloudBar");if(!el||$("#codeForm"))return;el.i
   '<div id="ccFb" class="sw-sub" style="min-height:1.2em;text-align:center"></div><div style="display:flex;gap:8px"><button class="btn ghost" id="ccCancel" style="flex:1">Cancel</button><button class="btn" id="ccSave" style="flex:2">Save new code</button></div></div>');
   var fb=$("#ccFb");$("#ccOld").focus();$("#ccCancel").onclick=function(){var f=$("#codeForm");if(f)f.remove();};
   $("#ccSave").onclick=function(){var o=$("#ccOld").value,n=$("#ccNew").value;if(n.length<4){fb.textContent="New code must be at least 4 characters.";return;}fb.textContent="Saving…";
-    _api("/api/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({old:o,code:n})}).then(function(){var f=$("#codeForm");if(f)f.innerHTML='<div class="sw-sub" style="text-align:center;color:#4ecdc4"><b>✓ New code saved.</b> Use it next time you sign in.</div>';setTimeout(function(){var f2=$("#codeForm");if(f2)f2.remove();},4000);})
+    _api("/api/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({old:o,code:n})}).then(function(){acctRemember(acctName(),n);var f=$("#codeForm");if(f)f.innerHTML='<div class="sw-sub" style="text-align:center;color:#4ecdc4"><b>✓ New code saved.</b> Use it next time you sign in.</div>';setTimeout(function(){var f2=$("#codeForm");if(f2)f2.remove();},4000);})
       .catch(function(e){fb.textContent=(e&&e.message)||"Couldn't change the code — check your internet and try again.";});};}
 function showCloudForm(){var f=$("#cloudForm");if(!f)return;var mode="login";
   function go(){var u=($("#caName").value||"").trim(),c=$("#caCode").value||"",fb=$("#caFb");
@@ -18685,7 +18715,8 @@ function showCloudForm(){var f=$("#cloudForm");if(!f)return;var mode="login";
     f.querySelectorAll(".ctab").forEach(function(t){t.onclick=function(){mode=t.getAttribute("data-m");paint();};});var ey=$("#caEye");if(ey)ey.onclick=function(){var k=$("#caCode");if(!k)return;var on=k.type==="password";k.type=on?"text":"password";ey.textContent=on?"🙈":"👁";ey.setAttribute("aria-label",on?"Hide code":"Show code");k.focus();};
     $("#caCancel").onclick=function(){if(GATE_SW){GATE_SW=false;renderGate();return;}f.innerHTML="";};
     $("#caForm").addEventListener("submit",function(e){e.preventDefault();go();});
-    setTimeout(function(){var n=$("#caName"),k=$("#caCode");if(n&&n.value&&k)k.focus();else if(n)n.focus();},60);}
+    var kk=$("#caCode");if(kk){var sel=function(){try{if(kk.value)kk.select();}catch(e){}};kk.addEventListener("focus",sel);kk.addEventListener("click",sel);}/* a code the browser filled in gets fully selected, so typing the new code replaces it instead of adding to it */
+     setTimeout(function(){var n=$("#caName"),k=$("#caCode");if(n&&n.value&&k)k.focus();else if(n)n.focus();},60);}
   paint();}
 /* ===== player profiles (soft login) ===== */
 const gate=$("#gate");
@@ -18828,9 +18859,13 @@ $("#switchProfile").onclick=()=>{save("majick-active",null);renderGate();window.
   function show(){if(el)return;if(busy()){setTimeout(show,30000);return;}
     el=document.createElement("button");el.textContent="\u2b06\ufe0f New version ready \u2014 tap to update";
     el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:9997;background:#1d1733;color:#e8e3ff;border:1px solid rgba(160,130,255,.55);border-radius:999px;padding:10px 16px;font:700 .85rem system-ui;box-shadow:0 6px 18px rgba(0,0,0,.5)";
-    el.onclick=function(){location.reload();};document.body.appendChild(el);}
-  function chk(){fetch(location.pathname,{method:"HEAD",cache:"no-store"}).then(function(r){var v=r.headers.get("last-modified")||r.headers.get("etag");if(!v)return;if(cur===null){cur=v;return;}if(v!==cur){cur=v;show();}}).catch(function(){});}
+    el.onclick=function(){appReload();};document.body.appendChild(el);}
+  /* inside the /music-theory frame the page itself is "about:srcdoc", so ask the site's own front page; the old check never fired there, and a laptop tab left open kept showing an old menu */
+  var stale=false;function chk(){fetch(window.__MJK_FULLPAGE__?location.pathname:"/",{method:"HEAD",cache:"no-store"}).then(function(r){var v=r.headers.get("etag")||r.headers.get("last-modified");if(!v)return;if(cur===null){cur=v;return;}if(v!==cur){cur=v;stale=true;show();}}).catch(function(){});}
+  /* coming back to the tab on the home screen with nothing running: just load the new version (nothing to lose) */
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")return;if(stale&&typeof home!=="undefined"&&!home.hidden&&!busy()){appReload();return;}chk();});
   setTimeout(chk,8000);setInterval(chk,180000);})();
+function appReload(){try{if(window.__MJK_FULLPAGE__||window.top===window.self){location.reload();return;}window.parent.postMessage({mjk:"reload"},"*");}catch(e){location.reload();}}
 
 /* ===== resume an interrupted LUCID NIGHT after a reload ===== */
 (function(){var r=null;try{r=JSON.parse(localStorage.getItem("mjk-luclive")||"null");}catch(e){}

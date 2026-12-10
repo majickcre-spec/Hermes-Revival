@@ -10,6 +10,7 @@ export default function MusicTheory() {
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e && e.data && (e.data as any).mjk === "home") window.location.href = "/";
+      if (e && e.data && (e.data as any).mjk === "reload") window.location.reload(); // the game found a newer version on the server
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);

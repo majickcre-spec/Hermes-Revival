@@ -4105,6 +4105,32 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("Laptop strumming: neck sideways even with the old Upright view saved; strum light crosses the strings; string names clear of the rings and the ■ ☰ buttons", async () => {
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 768 } }); await fakeApi(ctx, null);
+    await ctx.addInitScript(() => { try { localStorage.setItem("mjk-hwydir", JSON.stringify("down")); } catch (e) {} });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
+    const c = async (t) => { await pg.getByText(t, { exact: true }).locator("visible=true").first().click({ timeout: 8000 }); await pg.waitForTimeout(800); };
+    await c("New player"); await pg.locator('input[placeholder="your name"]').fill("Sky"); await c("Begin"); await c("Instruments"); await c("Guitar"); await c("Play Along"); await c("Strums");
+    await pg.locator("button:visible", { hasText: "Watch it" }).first().click(); await pg.waitForTimeout(2200);
+    const r = await pg.evaluate(async () => { const box = (e) => e && e.getBoundingClientRect(); const z = document.getElementById("fbZone"), n = document.getElementById("fbSvgWrap"), go = document.getElementById("pmGo");
+      const lbl = [...n.querySelectorAll("text")].filter((t) => /^[EADGBe]$/.test(t.textContent.trim())).map((t) => box(t)), rings = [...n.querySelectorAll("circle")].filter((c) => c.getAttribute("r") === "9").map((c) => box(c));
+      const hit = (a, b2) => a.left < b2.right && b2.left < a.right && a.top < b2.bottom && b2.top < a.bottom;
+      let sweep = null; for (let i = 0; i < 160 && !sweep; i++) { const s = z.querySelector(".pvsweep"); if (s) sweep = { cls: s.className, an: getComputedStyle(s).animationName }; await new Promise((q) => setTimeout(q, 25)); }
+      const gb = go && go.offsetWidth ? box(go) : null, vw = innerWidth;
+      return { horiz: fbHoriz(), sweep, overlapRing: lbl.some((L) => rings.some((R) => hit(L, R))), overlapBtn: !!gb && lbl.some((L) => hit(L, gb)), zoneRight: box(z).right, vw, nLbl: lbl.length }; });
+    assert(r.horiz, "neck not sideways on a laptop with the old Upright view saved");
+    assert(r.sweep && /\bv\b/.test(r.sweep.cls) && /pvsv/.test(r.sweep.an), "strum light does not cross the strings " + JSON.stringify(r.sweep));
+    assert(r.nLbl >= 6 && !r.overlapRing && !r.overlapBtn, "string names covered " + JSON.stringify(r)); assert(r.zoneRight <= r.vw + 1, "strum zone runs off the screen " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+  await S.test("Sign-in: a code the browser filled in is replaced (not added to) when you type the new one", async () => {
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 768 } }); await fakeApi(ctx, null); const pg = await ctx.newPage(); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
+    await pg.getByText("Sign In / Sign Up", { exact: false }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#caName").fill("Sky"); await pg.locator("#caCode").fill("6395"); await pg.locator("#caCode").click(); await pg.keyboard.type("1234");
+    const v = await pg.locator("#caCode").inputValue(); assert(v === "1234", "code box became " + v); await ctx.close();
+  });
+
   await b.close(); srv.close();
   return S.done();
 }
