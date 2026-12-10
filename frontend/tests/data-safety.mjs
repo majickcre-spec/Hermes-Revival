@@ -4154,6 +4154,33 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("💤 REAL TAPS: Sleep Drift plays from a prepared file — ready fast, live engine silent, file plays, Pause/Resume keep the place, End frees it, file is clean (no clicks, beat on the right ear)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); localStorage.setItem("mjk-jlen", "20"); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home button").filter({ hasText: /^Meditation$/ }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#home").getByText("Brainwave binaural beats", { exact: false }).first().click(); await pg.waitForTimeout(1000);
+    await pg.locator("#view button").filter({ hasText: /^Brainwave Journey/ }).first().click(); await pg.waitForTimeout(1000);
+    await pg.locator("#jTypes button").filter({ hasText: /Sleep Drift/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#jPlay").click(); let st;
+    for (let i = 0; i < 80; i++) { st = await pg.evaluate(() => ({ on: JF.on, ready: JF.ready })); if (st.ready) break; await pg.waitForTimeout(250); }
+    assert(st.on && st.ready, "file not ready within 20 s " + JSON.stringify(st)); await pg.waitForTimeout(2500);
+    let r = await pg.evaluate(() => ({ playing: !JF.el.paused, ct: JF.el.currentTime, mk: MED.mk.gain.value, left: document.getElementById("jLeft").textContent }));
+    assert(r.playing && r.ct > 1 && r.mk === 0, "file should play while the live engine stays silent " + JSON.stringify(r));
+    await pg.locator("#view button").filter({ hasText: /Pause/ }).first().click(); await pg.waitForTimeout(600); const p1 = await pg.evaluate(() => ({ p: JF.el.paused, ct: JF.el.currentTime }));
+    await pg.waitForTimeout(1200); await pg.locator("#view button").filter({ hasText: /Resume/ }).first().click(); await pg.waitForTimeout(1200); const p2 = await pg.evaluate(() => ({ p: JF.el.paused, ct: JF.el.currentTime }));
+    assert(p1.p && !p2.p && Math.abs(p2.ct - p1.ct - 1.2) < 0.8, "pause/resume lost the place " + JSON.stringify([p1, p2]));
+    const q = await pg.evaluate(async () => { const ab = await (await fetch(JF.url)).arrayBuffer(), v = new DataView(ab), sr = v.getUint32(24, true), n = Math.min((ab.byteLength - 44) / 4, sr * 60), d = new Int16Array(ab, 44, n * 2);
+      let pk = 0, spikes = 0, prev2 = 0, prev1 = 0; for (let i = 0; i < n; i++) { const L = d[2 * i] / 32768; if (Math.abs(L) > pk) pk = Math.abs(L); const dd = Math.abs(L - 2 * prev1 + prev2); if (i > 2 && dd > 0.05) spikes++; prev2 = prev1; prev1 = L; }
+      const tone = (ch, f) => { let re = 0, im = 0; for (let i = sr * 20; i < sr * 30; i++) { const x = d[2 * i + ch] / 32768, w = 2 * Math.PI * f * i / sr; re += x * Math.cos(w); im += x * Math.sin(w); } return Math.hypot(re, im); };
+      const car = JF.el && MED.jSess ? MED.jSess.carrier : 200; return { sr, secs: (ab.byteLength - 44) / 4 / sr, want: MED.jSess.len * 60, pk, spikes, Lcar: tone(0, car), Rcar: tone(1, car) }; });
+    assert(q.spikes === 0 && q.pk < 0.98 && q.pk > 0.2, "file has clicks or a bad level " + JSON.stringify(q));
+    assert(q.Lcar > q.Rcar * 5, "left ear should carry the base tone, right ear the beat tone " + JSON.stringify(q)); assert(Math.abs(q.secs - q.want) < 2, "file length should match the journey " + JSON.stringify(q));
+    await pg.locator("#jPlay").click(); await pg.waitForTimeout(500);
+    r = await pg.evaluate(() => ({ on: JF.on, src: JF.el.getAttribute("src"), url: JF.url })); assert(!r.on && !r.src && !r.url, "End should stop and free the file " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await b.close(); srv.close();
   return S.done();
 }
