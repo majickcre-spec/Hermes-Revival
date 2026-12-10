@@ -46,6 +46,8 @@ More get added as Travis finds issues (keep this file and the project doc `claud
 ## Laptops and desktops are a real target (Dec 2026)
 Check every touched screen at laptop size too (1366×768 and 1440×900), not only phone sizes. Any landscape screen shows the guitar neck sideways. (School demo: neck upright on the laptop from an old synced "Upright" setting, Strums looked broken, and a laptop tab left open showed an old menu.)
 
+**Test inside the /music-theory frame too (Dec 10):** Travis uses /music-theory, where the app runs inside a frame. A browser can leave that frame bigger than the window, or scrolled. Then Karaoke's Start/Stop and ← were hidden, but every test passed on app.html with a black stand-in video. Walk touched screens inside the frame (see the Karaoke "inside /music-theory" test), with a visible stand-in video.
+
 ## Scope
 When asked to revise an instrument, revise the whole section — every screen and practice mode inside it — not just the main screen.
 
