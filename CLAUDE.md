@@ -43,6 +43,9 @@ Humans don't like overwhelming and over complicated things.
 
 More get added as Travis finds issues (keep this file and the project doc `claude/mmu-goals-and-build-checklist.md` in step).
 
+## Laptops and desktops are a real target (Dec 2026)
+Check every touched screen at laptop size too (1366×768 and 1440×900), not only phone sizes. Any landscape screen shows the guitar neck sideways. (School demo: neck upright on the laptop from an old synced "Upright" setting, Strums looked broken, and a laptop tab left open showed an old menu.)
+
 ## Scope
 When asked to revise an instrument, revise the whole section — every screen and practice mode inside it — not just the main screen.
 
