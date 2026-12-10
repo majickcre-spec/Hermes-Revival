@@ -48,7 +48,7 @@ export default function MusicTheory() {
   }
 
   return (
-    <div style={{ height: "100dvh", width: "100%", background: "#140d28" }}>
+    <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#140d28" }}>
       <iframe
         title="MAJICK Music"
         srcDoc={html}

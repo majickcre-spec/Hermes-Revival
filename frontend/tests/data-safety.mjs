@@ -3607,6 +3607,33 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start and ← stay on screen even when the browser leaves the app's frame bigger than the window and scrolled (Dec 10: Start/Stop vanished under the video); Space starts, Esc goes back", async () => {
+    const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
+    for (const [w, h, bad] of [[1366, 768, 1], [1440, 900, 1], [2035, 603, 1], [1440, 900, 0]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.route(url + "/mt-wrap", (r) => r.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><body style="margin:0"><div id=w style="position:fixed;inset:0;background:#140d28"></div></body></html>' }));
+      /* the stand-in YouTube player paints a real, visible picture at full size like the real one */
+      await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#2af;height:100vh"></body>'; document.getElementById(el).replaceWith(f); this.getPlayerState = () => 1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
+        try { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; } catch (e) {}
+        if (!localStorage.getItem("majick-karaoke")) { localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); localStorage.setItem("majick-karaoke", JSON.stringify({ songs: [{ id: "a1", title: "Summer Nights", yt: "AAAAAAAAAAA", offset: 0, start: 0, end: 0 }], results: [], singers: [] })); } });
+      await pg.goto(url + "/mt-wrap");
+      await pg.evaluate(([html, bad]) => { const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups"); f.setAttribute("allow", "microphone; fullscreen"); f.style.cssText = bad ? "position:absolute;top:0;left:0;width:120%;height:160%;border:0" : "display:block;width:100%;height:100%;border:0"; if (bad) document.getElementById("w").style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%"; f.srcdoc = html; document.getElementById("w").appendChild(f); }, [app, bad]);
+      await pg.waitForTimeout(1500); const fr = pg.frames()[1];
+      await fr.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await fr.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await fr.locator("#searchResults .card:visible").filter({ has: fr.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+      if (bad) await pg.evaluate(() => scrollTo(0, 178));
+      await fr.locator("[data-ks]").first().click(); if (bad) await pg.evaluate(() => scrollTo(0, 178)); await pg.waitForTimeout(2000);
+      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide") }; });
+      const on = (x) => x && x.l >= 0 && x.t >= 0 && x.r <= v.W + 1 && x.b <= v.H + 1 && x.r - x.l > 10;
+      assert(on(v.start) && on(v.back), w + "×" + h + (bad ? " oversized frame" : "") + ": Start or ← off the window " + JSON.stringify(v));
+      assert(v.side && v.side.t >= -1 && v.side.b - v.side.t >= 80, w + "×" + h + ": melody lane cut off " + JSON.stringify(v.side));
+      if (!bad) { await fr.locator("body").press("Space"); await pg.waitForTimeout(400); assert(/Stop|■|Wait|Get ready|\d/.test(await fr.locator("#kkStart").innerText()), "Space didn't start: " + await fr.locator("#kkStart").innerText()); await fr.locator("body").press("Space"); await pg.waitForTimeout(300);
+        await fr.locator("body").press("Escape"); await pg.waitForTimeout(700); assert(!(await fr.locator("#kkRoot").count()), "Esc didn't go back"); assert(await fr.locator("#kkTurn, [data-ks]").first().isVisible(), "Esc didn't land on the Karaoke screen"); }
+      await pg.screenshot({ path: "/tmp/kk-desk-" + w + "x" + h + (bad ? "-bad" : "") + ".png" });
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
