@@ -4131,6 +4131,16 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     const v = await pg.locator("#caCode").inputValue(); assert(v === "1234", "code box became " + v); await ctx.close();
   });
 
+  await S.test("One sign-in: a player card that still has an old 4-digit code opens straight in (no second code prompt), and new players are never asked for one", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await fakeApi(ctx, "star");
+    await ctx.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "s1", name: "Star", pin: "6395" }])); } });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); await pg.goto(url + "/app.html"); await pg.waitForTimeout(1200);
+    await pg.locator("#profiles").getByText("Star", { exact: true }).first().click(); await pg.waitForTimeout(700);
+    const st = await pg.evaluate(() => ({ prompt: !!document.getElementById("pinIn"), in: !document.body.classList.contains("gated") }));
+    assert(!st.prompt && st.in, "second code prompt still shows / not signed in " + JSON.stringify(st));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await b.close(); srv.close();
   return S.done();
 }
