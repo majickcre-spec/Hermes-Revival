@@ -13,7 +13,11 @@ const job = (file, env) => new Promise((res) => { let out = ""; const p = spawn(
 /* no more than 4 browsers at once — this machine is small, and overload makes tests fail for no reason */
 const chain = async (list) => { const out = []; for (const [f, e] of list) out.push(await job(f, e)); return out; };
 const lanes = [[["tests/ui-inventory.mjs", { SHARD: "0/2" }], ["tests/state-compat.mjs", {}]], [["tests/ui-inventory.mjs", { SHARD: "1/2" }]], [["tests/smoke.mjs", {}]], []];
-if (dep.tests.length) { lanes[3].push(["tests/data-safety.mjs", { ONLY: dep.tests.join("||") }]); }
+/* always: the Karaoke computer screen (laptops + Travis's ultrawide) — Dec 10, Start/Stop vanished on his desktop and every other test passed */
+const ALWAYS = ["Karaoke on a computer inside"];
+const depT = dep.tests.filter((t) => !ALWAYS.includes(t));
+lanes[2].push(["tests/data-safety.mjs", { ONLY: ALWAYS.join("||") }]);
+if (depT.length) { lanes[3].push(["tests/data-safety.mjs", { ONLY: depT.join("||") }]); }
 if (dep.data) { lanes[1].push(["tests/data-safety.mjs", { QUICK: "1", SHARD: "0/2" }]); lanes[2].push(["tests/data-safety.mjs", { QUICK: "1", SHARD: "1/2" }]); lanes[3].push(["tests/sync-safety.mjs", { QUICK: "1" }], ["tests/backup-safety.mjs", { QUICK: "1" }]); }
 const res = (await Promise.all(lanes.map(chain))).flat();
 const lines = res.flatMap((r) => r.out.split("\n").map((l) => ({ l, file: r.file })));

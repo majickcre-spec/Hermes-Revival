@@ -3609,7 +3609,8 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
 
 await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start and ← stay on screen even when the browser leaves the app's frame bigger than the window and scrolled (Dec 10: Start/Stop vanished under the video); Space starts, Esc goes back", async () => {
     const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
-    for (const [w, h, bad] of [[1366, 768, 1], [1440, 900, 1], [2035, 603, 1], [1440, 900, 0]]) {
+    /* laptops, Travis's ultrawide monitor (3440×1440, full screen and as a window), a 2560×1080 ultrawide, half an ultrawide, and the oversized-frame case */
+    for (const [w, h, bad] of [[1366, 768, 1], [1440, 900, 1], [2035, 603, 1], [1440, 900, 0], [3440, 1440, 0], [3440, 1270, 1], [2560, 1080, 0], [1720, 1270, 0]]) {
       const ctx = await b.newContext({ viewport: { width: w, height: h } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await pg.route(url + "/mt-wrap", (r) => r.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><body style="margin:0"><div id=w style="position:fixed;inset:0;background:#140d28"></div></body></html>' }));
@@ -3624,11 +3625,15 @@ await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start an
       await fr.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await fr.locator("#searchResults .card:visible").filter({ has: fr.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
       if (bad) await pg.evaluate(() => scrollTo(0, 178));
       await fr.locator("[data-ks]").first().click(); if (bad) await pg.evaluate(() => scrollTo(0, 178)); await pg.waitForTimeout(2000);
-      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; const vb = d.querySelector(".kk-vid").getBoundingClientRect(); return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide"), vidB: r.top + vb.bottom, vidT: r.top + vb.top }; });
+      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; const vb = d.querySelector(".kk-vid").getBoundingClientRect(), lb = d.getElementById("kkLane").getBoundingClientRect(); return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide"), vid: { l: r.left + vb.left, t: r.top + vb.top, r: r.left + vb.right, b: r.top + vb.bottom }, lane: [Math.round(lb.width), Math.round(lb.height)] }; });
       const on = (x) => x && x.l >= 0 && x.t >= 0 && x.r <= v.W + 1 && x.b <= v.H + 1 && x.r - x.l > 10;
       assert(on(v.start) && on(v.back), w + "×" + h + (bad ? " oversized frame" : "") + ": Start or ← off the window " + JSON.stringify(v));
       assert(v.side && v.side.t >= -1 && v.side.b - v.side.t >= 80, w + "×" + h + ": melody lane cut off " + JSON.stringify(v.side));
-      assert(v.start.t >= v.vidB - 1 && v.back.b <= v.vidT + 1 && v.side.t >= v.vidB - 1, w + "×" + h + ": on a computer Start, ← or the lane sit on top of the video (Dec 10: lost among YouTube's own buttons) " + JSON.stringify(v));
+      const hit = (a, b) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+      assert(!hit(v.start, v.vid) && !hit(v.back, v.vid) && !hit(v.side, v.vid), w + "×" + h + ": on a computer Start, ← or the lane sit on top of the video (Dec 10: lost among YouTube's own buttons) " + JSON.stringify(v));
+      assert(v.vid.r - v.vid.l >= 600 && v.vid.b - v.vid.t >= 300, w + "×" + h + ": video too small " + JSON.stringify(v.vid));
+      assert(v.lane[0] >= 400 && v.lane[1] >= 110, w + "×" + h + ": melody lane too small " + JSON.stringify(v.lane));
+      if (w / h >= 2.1 && !bad) assert(v.side.l >= v.vid.r - 1, w + "×" + h + ": ultrawide should put the lane beside the video " + JSON.stringify(v));
       assert(v.start.r - v.start.l >= 180 && v.start.b - v.start.t >= 40, w + "×" + h + ": Start is too small to find on a computer " + JSON.stringify(v.start));
       if (!bad) { await fr.locator("body").press("Space"); await pg.waitForTimeout(400); assert(/Stop|■|Wait|Get ready|\d/.test(await fr.locator("#kkStart").innerText()), "Space didn't start: " + await fr.locator("#kkStart").innerText()); await fr.locator("body").press("Space"); await pg.waitForTimeout(300);
         await fr.locator("body").press("Escape"); await pg.waitForTimeout(700); assert(!(await fr.locator("#kkRoot").count()), "Esc didn't go back"); assert(await fr.locator("#kkTurn, [data-ks]").first().isVisible(), "Esc didn't land on the Karaoke screen"); }
