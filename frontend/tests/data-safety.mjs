@@ -3682,9 +3682,18 @@ await S.test("REAL TAPS: Brainwave Journey settings (Dec 10) — every sound con
       const labs = (await pg.locator(".czSheet .rlab").allInnerTexts()).map((x) => x.trim().toUpperCase());
       assert(!labs.some((l) => /^(MELODY|CHORDS|MELODY SOUND|CHORD SOUND|MELODY LEVEL|CHORD LEVEL)$/.test(l)), who + ": old Melody/Chords settings still there: " + labs.join("|"));
       assert(!(await pg.locator("[data-mel],[data-prg],[data-mk=mel],[data-mk=prg]").count()), who + ": old melody/chord chips still on the page");
+      assert(labs.some((l) => /LIGHT/.test(l)) && (await pg.locator(".czSheet [data-jl]").count()) === 4, who + ": Light controls should be in Settings: " + labs.join("|"));
       if (who === "Trav") { assert(labs.includes("SOUNDS") && (await pg.locator(".czSheet [data-jst]").count()) === 5, "Majick Sleep sounds should be in Settings: " + labs.join("|")); }
       const sheetOpen = await pg.locator(".czSheet [data-jst]").count(); await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
       if (who === "Trav") assert(onMain === 0, "Majick Sleep sound buttons still sit on the main screen (" + onMain + ")");
+      if (who === "Sky") { /* Ocean on still gets the prepared night file (ocean mixed in), so a locked phone doesn't fall back to the pumping route */
+        await pg.locator("#jPlay").click().catch(() => {}); await pg.waitForTimeout(600);
+        await pg.locator("#jTypes button").filter({ hasText: /Sleep Drift/ }).first().click(); await pg.waitForTimeout(300);
+        await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400); await pg.locator("#jOcean").click(); await pg.waitForTimeout(300);
+        await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+        await pg.locator("button:visible").filter({ hasText: "Begin journey" }).first().click();
+        const ok = await pg.waitForFunction(() => window.JF && JF.ready && MEDOCEAN.on, null, { timeout: 60000 }).then(() => true).catch(() => false);
+        assert(ok, "Sleep Drift with Ocean on should still play from the prepared night file"); }
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
