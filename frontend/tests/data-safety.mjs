@@ -3610,7 +3610,7 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
 await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start and ← stay on screen even when the browser leaves the app's frame bigger than the window and scrolled (Dec 10: Start/Stop vanished under the video); Space starts, Esc goes back", async () => {
     const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
     /* laptops, Travis's ultrawide monitor (3440×1440, full screen and as a window), a 2560×1080 ultrawide, half an ultrawide, and the oversized-frame case */
-    for (const [w, h, bad] of [[1366, 768, 1], [1440, 900, 1], [2035, 603, 1], [1440, 900, 0], [3440, 1440, 0], [3440, 1270, 1], [2560, 1080, 0], [1720, 1270, 0]]) {
+    for (const [w, h, bad, nomic] of [[1366, 768, 1], [1440, 900, 1], [2035, 603, 1], [1440, 900, 0], [3440, 1440, 0], [3440, 1270, 1], [2560, 1080, 0], [1720, 1270, 0], [1366, 768, 0, "nomic"]]) {
       const ctx = await b.newContext({ viewport: { width: w, height: h } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await pg.route(url + "/mt-wrap", (r) => r.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><body style="margin:0"><div id=w style="position:fixed;inset:0;background:#140d28"></div></body></html>' }));
@@ -3618,6 +3618,7 @@ await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start an
       await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#2af;height:100vh"></body>'; document.getElementById(el).replaceWith(f); this.getPlayerState = () => 1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
         try { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; } catch (e) {}
         if (!localStorage.getItem("majick-karaoke")) { localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); localStorage.setItem("majick-karaoke", JSON.stringify({ songs: [{ id: "a1", title: "Summer Nights", yt: "AAAAAAAAAAA", offset: 0, start: 0, end: 0 }], results: [], singers: [] })); } });
+      if (nomic) await pg.addInitScript(() => { try { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("denied", "NotAllowedError"); }; } catch (e) {} });
       await pg.goto(url + "/mt-wrap");
       await pg.evaluate(([html, bad]) => { const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups"); f.setAttribute("allow", "microphone; fullscreen"); f.style.cssText = bad ? "position:absolute;top:0;left:0;width:120%;height:160%;border:0" : "display:block;width:100%;height:100%;border:0"; if (bad) document.getElementById("w").style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%"; f.srcdoc = html; document.getElementById("w").appendChild(f); }, [app, bad]);
       await pg.waitForTimeout(1500); const fr = pg.frames()[1];
@@ -3635,6 +3636,9 @@ await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start an
       assert(v.lane[0] >= 400 && v.lane[1] >= 110, w + "×" + h + ": melody lane too small " + JSON.stringify(v.lane));
       if (w / h >= 2.1 && !bad) assert(v.side.l >= v.vid.r - 1, w + "×" + h + ": ultrawide should put the lane beside the video " + JSON.stringify(v));
       assert(v.start.r - v.start.l >= 180 && v.start.b - v.start.t >= 40, w + "×" + h + ": Start is too small to find on a computer " + JSON.stringify(v.start));
+      if (nomic) { await fr.locator("#kkStart").click(); await pg.waitForTimeout(1500);
+        const hb = await fr.evaluate(() => { const e = document.getElementById("kkHint"), b = e.getBoundingClientRect(); return { t: e.textContent, vis: getComputedStyle(e).display !== "none" && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 1 }; });
+        assert(/mic/i.test(hb.t) && hb.vis, "on a computer the 'mic isn't on' message is hidden: " + JSON.stringify(hb)); await ctx.close(); continue; }
       if (!bad) { await fr.locator("body").press("Space"); await pg.waitForTimeout(400); assert(/Stop|■|Wait|Get ready|\d/.test(await fr.locator("#kkStart").innerText()), "Space didn't start: " + await fr.locator("#kkStart").innerText()); await fr.locator("body").press("Space"); await pg.waitForTimeout(300);
         await fr.locator("body").press("Escape"); await pg.waitForTimeout(700); assert(!(await fr.locator("#kkRoot").count()), "Esc didn't go back"); assert(await fr.locator("#kkTurn, [data-ks]").first().isVisible(), "Esc didn't land on the Karaoke screen"); }
       await pg.screenshot({ path: "/tmp/kk-desk-" + w + "x" + h + (bad ? "-bad" : "") + ".png" });
