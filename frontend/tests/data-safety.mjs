@@ -3725,6 +3725,27 @@ await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Brea
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps flash green when on time, the result is a grade plus ±ms with a plain meaning, and long runs (16 / 32 / ∞ Endless) for endurance", async () => {
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+    assert((await pg.locator("#rmSeq .rmStep").count()) === 16, "Steady pulse should show 16 step pads");
+    const rr = (await pg.locator("[data-rmr]").allTextContents()).join(","); assert(/16/.test(rr) && /32/.test(rr) && /Endless/.test(rr), "long-run options missing: " + rr);
+    assert(/\b4\b/.test(await pg.locator("[data-rmr].sel").first().textContent()), "4 rounds should be the default");
+    await pg.locator("#rmStart").click(); let green = 0;
+    for (let r = 0; r < 4; r++) { await pg.waitForFunction(() => /Silent/.test(document.getElementById("rmPhase").textContent), null, { timeout: 20000 });
+      for (let k = 0; k < 4; k++) { await pg.keyboard.press("Space"); if (await pg.evaluate(() => document.getElementById("rmTap").classList.contains("g") || document.getElementById("rmTap").classList.contains("yel"))) green++; await pg.waitForTimeout(735); }
+      await pg.waitForFunction(() => !/Silent/.test(document.getElementById("rmPhase").textContent), null, { timeout: 20000 }).catch(() => {}); }
+    await pg.waitForFunction(() => /ms/.test(document.getElementById("rmScore").textContent) && /Locked in|Tight|Good|Loose|Lost/.test(document.getElementById("rmScore").textContent), null, { timeout: 10000 });
+    const sc = await pg.locator("#rmScore").innerText();
+    assert(/(A\+|A|B|C|D)\s/.test(sc) && /±\d+ ms/.test(sc) && /of a second/.test(sc), "grade + ms + meaning missing: " + sc);
+    assert(green >= 8, "taps near the beat should light green/yellow (" + green + "/16)");
+    assert(/Done/.test(await pg.locator("#rmPhase").innerText()), "banner should say Done after the run");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });

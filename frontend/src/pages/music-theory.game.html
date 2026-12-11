@@ -17225,24 +17225,34 @@ const RM_PATS=[
 ];
 function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
   const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4},load(mk("rhythmmind","cfg"),{}));
-  let running=false,schID=null,raf=null,cell=0,nextT=0,t0=0,taps=[],expect=[],phase="idle",results=[],visQ=[],lit=-1;
+  let running=false,schID=null,raf=null,cell=0,nextT=0,t0=0,taps=[],expect=[],phase="idle",results=[],visQ=[],lit=-1,roundsDone=0;
+  /* grade by how far off you were as a share of one 8th note, so it's fair at any tempo (Dec 11: a grade instead of a bare ms number) */
+  const RM_G=[[0.04,"A+","Locked in","#5fe0a8"],[0.07,"A","Tight","#5fd38d"],[0.12,"B","Good","#b5d36a"],[0.2,"C","Loose","#e9c46a"],[9,"D","Lost","#e76f51"]];
+  const gradeOf=(ms,bpm,missRate)=>{const e8=60000/bpm/2;let k=RM_G.findIndex(g=>ms/e8<=g[0]);if(missRate>0.25)k=Math.min(4,k+1);if(missRate>0.5)k=4;return k;};
+  const onKey=e=>{if(e.code==="Space"&&!/INPUT|TEXTAREA|SELECT/.test((e.target&&e.target.tagName)||"")){e.preventDefault();tap();}};document.addEventListener("keydown",onKey);
   const P=()=>RM_PATS.find(p=>p.id===cfg.patId)||RM_PATS[0];
-  teardown=()=>{running=false;if(schID)clearInterval(schID);if(raf)cancelAnimationFrame(raf);};
+  teardown=()=>{running=false;if(schID)clearInterval(schID);if(raf)cancelAnimationFrame(raf);document.removeEventListener("keydown",onKey);};
   function saveCfg(){save(mk("rhythmmind","cfg"),cfg);}
-  function bestFor(id){const arr=load(mk("rhythmmind","best"),[]).filter(x=>(x.pat||"pulse")===id);return arr.length?Math.min.apply(null,arr.map(x=>x.ms)):null;}
-  function cellsHTML(){const p=P(),cpb=4*p.div;let h='<div class="rcells" data-nocz style="margin:8px 0">';
-    for(let i=0;i<cpb;i++){const hit=p.pat[i]==="X",beatStart=i%p.div===0;
-      h+='<span class="rcell'+(hit?"":" mute")+'" data-rmc="'+i+'" style="'+(hit?"":"opacity:.3;")+(beatStart?"border-left:2px solid rgba(255,255,255,.22)":"")+'">'+(hit?(i===0?"●":"●"):"·")+'</span>';}
+  function bestFor(id){const arr=load(mk("rhythmmind","best"),[]).filter(x=>(x.pat||"pulse")===id);if(!arr.length)return null;let b=null;arr.forEach(x=>{const k=gradeOf(x.ms,x.bpm||80,x.miss||0);if(!b||k<b.k||(k===b.k&&x.bpm>b.bpm))b={k:k,bpm:x.bpm||80};});return b;}
+  function cellsHTML(){const p=P(),cpb=4*p.div,lab=p.div===4?["","e","&","a"]:p.div===3?["","&","a"]:["","&"];
+    let h='<style>.rmSeq{display:grid;grid-template-columns:repeat('+cpb+',minmax(0,1fr));gap:4px;margin:10px 0 14px;user-select:none;-webkit-user-select:none;touch-action:manipulation;cursor:pointer}'+
+      '.rmStep{height:clamp(40px,11vw,76px);border-radius:6px;background:#191d24;border:1px solid #2a303a;display:flex;align-items:flex-end;justify-content:center;font:700 .72rem system-ui,sans-serif;color:#6b7280;padding-bottom:4px;transition:background .07s,box-shadow .07s}'+
+      '.rmStep.b1{margin-left:7px}.rmStep.x{background:#4a3a18;border-color:#c9972f;color:#ffd27a}.rmStep.on{box-shadow:inset 0 0 0 2px #fff;filter:brightness(1.7)}'+
+      '.rmStep.g{background:#2fbf71!important;border-color:#7ff0b0!important;color:#062!important}.rmStep.yel{background:#d9a52b!important;border-color:#ffd27a!important;color:#330!important}'+
+      '#rmTap.g{background:#2fbf71!important;color:#041!important}#rmTap.yel{background:#d9a52b!important}#rmTap.miss{background:#7a2e2e!important}</style>'+
+      '<div class="rmSeq" data-nocz id="rmSeq">';
+    for(let i=0;i<cpb;i++){const hit=p.pat[i]==="X",bs=i%p.div===0;
+      h+='<div class="rmStep'+(hit?" x":"")+(bs&&i>0?" b1":"")+'" data-rmc="'+i+'">'+(bs?(i/p.div+1):lab[i%p.div])+'</div>';}
     return h+'</div>';}
   function draw(){
     const p=P(),best=bestFor(p.id);
     view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⏱ Inner Clock</span></div><div class="panel">'+
       '<div class="intro">Your inner clock is a trainable muscle. Pick a rhythm — it plays for <b>a bar</b>, goes <b>silent for a bar</b>, and you <b>tap its hits</b> through the silence. The steadier your taps, the stronger your internal pulse.</div>'+
       '<div class="rchips" data-nocz id="rmPats">'+RM_PATS.map(x=>'<button class="rchip'+(x.id===cfg.patId?" sel":"")+'" data-rmp="'+x.id+'">'+esc(x.name)+'</button>').join("")+'</div>'+
-      '<div class="site-note" style="margin:2px 0 0">'+esc(p.tip)+(best!=null?' · your best ±'+best+' ms':'')+'</div>'+
+      '<div class="site-note" style="margin:2px 0 0">'+esc(p.tip)+(best?' · your best: <b style="color:'+RM_G[best.k][3]+'">'+RM_G[best.k][1]+' '+RM_G[best.k][2]+'</b> at '+best.bpm+' BPM':'')+'</div>'+
       cellsHTML()+
       '<div class="rrow"><span class="rlab">Tempo</span><button class="rtap" id="rmDn">−</button><span class="rbpm" id="rmBpmV">'+cfg.bpm+'</span><button class="rtap" id="rmUp">+</button><input type="range" id="rmBpm" min="50" max="140" value="'+cfg.bpm+'" style="flex:1"></div>'+
-      '<div class="rrow2"><span class="rlab">Rounds</span><span class="rchips tight">'+[4,8].map(n=>'<button class="rchip sm'+(cfg.rounds===n?" sel":"")+'" data-rmr="'+n+'">'+n+'</button>').join("")+'</span></div>'+
+      '<div class="rrow2"><span class="rlab">Rounds</span><span class="rchips tight">'+[4,8,16,32,0].map(n=>'<button class="rchip sm'+(cfg.rounds===n?" sel":"")+'" data-rmr="'+n+'">'+(n?n:"∞ Endless")+'</button>').join("")+'</span></div>'+
       clickVolRow("rmClickV",CLICK_VOL)+
       '<div class="rbanner" id="rmPhase" style="margin:10px 0">Press Start — one bar of count-in, then listen</div>'+
       '<div class="actions"><button class="btn" id="rmTap" style="font-size:1.3rem;padding:22px">TAP</button></div>'+
@@ -17255,16 +17265,20 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     bp.oninput=()=>{if(running)return;setB(+bp.value);};
     $("#rmDn").onclick=()=>{if(!running)setB(cfg.bpm-2);};$("#rmUp").onclick=()=>{if(!running)setB(cfg.bpm+2);};
     bindClickVol("rmClickV",function(v){setClickVol(v);});
-    $("#rmStart").onclick=()=>{if(running)stopR();else startR();};
-    const tp=$("#rmTap");tp.onclick=()=>tap();
+    $("#rmStart").onclick=()=>{if(running)stopR(true);else startR();};
+    const tp=$("#rmTap");tp.onclick=()=>tap();const sq=$("#rmSeq");if(sq)sq.addEventListener("pointerdown",e=>{e.preventDefault();tap();});
   }
   function light(i){const cs=view.querySelectorAll("[data-rmc]");if(lit>=0&&cs[lit])cs[lit].classList.remove("on");if(i>=0&&cs[i])cs[i].classList.add("on");lit=i;}
-  function tap(){if(!running||phase!=="silent")return;taps.push(ac().currentTime);const fl=$("#rmTap");if(fl){fl.classList.add("hit");setTimeout(()=>fl.classList.remove("hit"),80);}}
+  function tap(){if(!running||phase!=="silent")return;const t=ac().currentTime;taps.push(t);const p=P(),e8=60/cfg.bpm/2;
+    let best=null;expect.forEach(e=>{const d=t-e.t;if(!best||Math.abs(d)<Math.abs(best.d))best={d:d,ic:e.ic};});
+    const ad=best?Math.abs(best.d):9,cls=ad<=Math.max(0.03,e8*0.12)?"g":ad<=Math.max(0.06,e8*0.25)?"yel":"miss";
+    const fl=$("#rmTap");if(fl){fl.classList.remove("g","yel","miss");void fl.offsetWidth;fl.classList.add(cls);setTimeout(()=>fl.classList.remove(cls),180);}
+    if(best&&cls!=="miss"){const c=view.querySelector('[data-rmc="'+best.ic+'"]');if(c){c.classList.add(cls);setTimeout(()=>c.classList.remove(cls),220);}}}
   function startR(){unlockAudio();const p=P();if(CLICK_VOL<=0.001||APPVOL<=0.02){const el=$("#rmScore");if(el)el.innerHTML=APPVOL<=0.02?"🔇 The app volume is at 0 — open the ♩ pill (bottom-left) and raise App vol.":"🔇 Click volume is off — slide the 🥁 Click row up so you can hear the rhythm.";return;}
-    running=true;cell=0;taps=[];expect=[];results=[];visQ=[];phase="count";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
+    running=true;cell=0;taps=[];expect=[];results=[];visQ=[];roundsDone=0;phase="count";const sc0=$("#rmScore");if(sc0)sc0.innerHTML="Tap every lit step while it&rsquo;s silent — green means on time.";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
     schID=setInterval(sched,25);raf=requestAnimationFrame(frameR);}
-  function stopR(){running=false;if(schID){clearInterval(schID);schID=null;}if(raf)cancelAnimationFrame(raf);light(-1);const b=$("#rmStart");if(b)b.textContent="▶ Start";}
-  function sched(){const a=ac(),p=P(),cpb=4*p.div,cellDur=(60/cfg.bpm)/p.div,totalBars=1+cfg.rounds*2;
+  function stopR(byUser){if(byUser&&running){scoreRound();running=false;if(results.length)showFinal();}running=false;const ph0=$("#rmPhase");if(ph0)ph0.textContent="Done — press Start to go again";if(schID){clearInterval(schID);schID=null;}if(raf)cancelAnimationFrame(raf);light(-1);const b=$("#rmStart");if(b)b.textContent="▶ Start";}
+  function sched(){const a=ac(),p=P(),cpb=4*p.div,cellDur=(60/cfg.bpm)/p.div,totalBars=cfg.rounds?1+cfg.rounds*2:Infinity;
     while(running&&nextT<a.currentTime+0.12){
       const bar=Math.floor(cell/cpb),ic=cell%cpb;
       if(bar>=totalBars){clearInterval(schID);schID=null;const wait=(nextT-a.currentTime)*1000+200;setTimeout(()=>{if(running){scoreRound();stopR();showFinal();}},Math.max(60,wait));return;}
@@ -17272,7 +17286,7 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
       const silent=bar>0&&((bar-1)%2)===1;
       phase=bar===0?"count":silent?"silent":"audible";
       if(bar===0){if(ic%p.div===0)click(nextT,ic===0?"accent":"beat");}
-      else if(p.pat[ic]==="X"){if(!silent)click(nextT,ic===0?"accent":"beat");else expect.push(nextT);}
+      else if(p.pat[ic]==="X"){if(!silent)click(nextT,ic===0?"accent":"beat");else expect.push({t:nextT,ic:ic});}
       visQ.push({t:nextT,ic,ph:phase,bar});
       nextT+=cellDur;cell++;}}
   function scoreRound(){if(!expect.length)return;const p=P(),cellDur=(60/cfg.bpm)/p.div;
@@ -17280,14 +17294,22 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     for(let i=1;i<idx.length;i++)gaps.push((idx[i]-idx[i-1])*cellDur);if(idx.length>1)gaps.push((4*p.div-idx[idx.length-1]+idx[0])*cellDur);
     const minGap=gaps.length?Math.min.apply(null,gaps):cellDur*p.div;
     const win=Math.max(0.09,Math.min(0.28,minGap*0.45));
-    expect.forEach(et=>{let bd=1e9;taps.forEach(tt=>{const d=Math.abs(tt-et);if(d<bd)bd=d;});if(bd<=win)results.push(bd*1000);else results.push(null);});
-    expect=[];taps=[];}
+    expect.forEach(et=>{let bd=null;taps.forEach(tt=>{const d=tt-et.t;if(bd===null||Math.abs(d)<Math.abs(bd))bd=d;});if(bd!==null&&Math.abs(bd)<=win)results.push(bd*1000);else results.push(null);});
+    expect=[];taps=[];roundsDone++;
+    if(!cfg.rounds||cfg.rounds>=16){const h=results.filter(x=>x!=null);if(h.length){const av=Math.round(h.reduce((a,b)=>a+Math.abs(b),0)/h.length),k=gradeOf(av,cfg.bpm,(results.length-h.length)/results.length),el=$("#rmScore");
+      if(el)el.innerHTML='Round '+roundsDone+(cfg.rounds?' of '+cfg.rounds:'')+' · so far <b style="color:'+RM_G[k][3]+'">'+RM_G[k][1]+' '+RM_G[k][2]+'</b> · ±'+Math.round(av)+' ms';}}}
   function showFinal(){const el=$("#rmScore");if(!el)return;const p=P(),hitArr=results.filter(x=>x!=null),missed=results.length-hitArr.length;
-    if(!hitArr.length){el.innerHTML="No taps landed — tap each ● of <b>"+esc(p.name)+"</b> while it&rsquo;s silent. Slow the tempo and try again.";return;}
-    const avg=Math.round(hitArr.reduce((a,b)=>a+b,0)/hitArr.length),acc=Math.max(0,Math.round(100-avg/3));
-    const key=mk("rhythmmind","best"),arr=load(key,[]);arr.push({t:Date.now(),bpm:cfg.bpm,ms:avg,pat:p.id});while(arr.length>60)arr.shift();save(key,arr);if(activeId())addBeans(acc>=75?3:1);
-    const best=bestFor(p.id);
-    el.innerHTML='<div style="text-align:center"><div style="font-size:2rem;font-weight:800;color:'+(acc>=75?"#5fd38d":acc>=50?"#e9c46a":"#e76f51")+'">±'+avg+' ms</div><div class="site-note">'+esc(p.name)+' at '+cfg.bpm+' BPM · '+hitArr.length+'/'+results.length+' hits'+(missed?' · '+missed+' missed':'')+(best!=null?' · best ±'+best+' ms':'')+'</div><div style="margin-top:8px">'+(acc>=80?"Rock-solid internal clock. 🔥":acc>=55?"Good — your sense of time is sharpening.":"Keep training — feel the rhythm in your body, not your head.")+'</div></div>';}
+    if(!hitArr.length){el.innerHTML="No taps landed — tap each lit step of <b>"+esc(p.name)+"</b> while it&rsquo;s silent. Slow the tempo and try again.";return;}
+    const abs=hitArr.map(Math.abs),avg=Math.round(abs.reduce((a,b)=>a+b,0)/abs.length),bias=hitArr.reduce((a,b)=>a+b,0)/hitArr.length,miss=missed/results.length,k=gradeOf(avg,cfg.bpm,miss),G=RM_G[k];
+    const key=mk("rhythmmind","best"),arr=load(key,[]);arr.push({t:Date.now(),bpm:cfg.bpm,ms:avg,pat:p.id,miss:Math.round(miss*100)/100,rounds:roundsDone});while(arr.length>60)arr.shift();save(key,arr);if(activeId())addBeans(k<=1?3:1);
+    const best=bestFor(p.id),e8=60000/cfg.bpm/2;
+    let lean=Math.abs(bias)<e8*0.03?"Your taps sit right on the beat — no rushing or dragging.":bias<0?"You rush a little — your taps come early. Relax into the beat.":"You drag a little — your taps come late. Lean forward into the beat.";
+    let endu="";if(roundsDone>=8){const half=Math.floor(results.length/2),f=results.slice(0,half).filter(x=>x!=null).map(Math.abs),l=results.slice(half).filter(x=>x!=null).map(Math.abs),m=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+      endu=l.length&&f.length?(m(l)>m(f)*1.3?"Your clock slipped in the second half — that's the endurance to build.":"You held steady the whole run. 💪"):"";}
+    el.innerHTML='<div style="text-align:center"><div style="font-size:2.6rem;font-weight:800;line-height:1;color:'+G[3]+'">'+G[1]+'</div><div style="font-size:1.15rem;font-weight:700;color:'+G[3]+';margin-top:2px">'+G[2]+' · ±'+avg+' ms</div>'+
+      '<div class="site-note" style="margin:2px 0 0">±'+avg+' ms = your taps were off by about '+'1/'+Math.round(1000/Math.max(1,avg))+' of a second on average · that&rsquo;s '+Math.round(avg/e8*100)+'% of one 8th note at '+cfg.bpm+' BPM</div>'+
+      '<div style="margin-top:8px">'+lean+(endu?'<br>'+endu:'')+'</div>'+
+      '<div class="site-note" style="margin-top:6px">'+esc(p.name)+' at '+cfg.bpm+' BPM · '+roundsDone+' round'+(roundsDone===1?'':'s')+' · '+hitArr.length+'/'+results.length+' hits'+(missed?' · '+missed+' missed':'')+(best?' · best '+RM_G[best.k][1]+' at '+best.bpm+' BPM':'')+'</div></div>';}
   function frameR(){if(!running)return;const now=ac().currentTime;
     while(visQ.length&&visQ[0].t<=now){const e=visQ.shift();light(e.ic);
       const ph=$("#rmPhase");if(ph)ph.textContent=e.ph==="count"?("1 bar count-in… ("+(Math.floor(e.ic/P().div)+1)+")"):e.ph==="audible"?"🔊 Listen — round "+(Math.floor((e.bar-1)/2)+1)+" of "+cfg.rounds:"🤫 Silent — TAP the pattern";}
