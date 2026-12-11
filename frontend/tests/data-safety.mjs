@@ -3624,14 +3624,37 @@ await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start an
       await fr.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await fr.locator("#searchResults .card:visible").filter({ has: fr.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
       if (bad) await pg.evaluate(() => scrollTo(0, 178));
       await fr.locator("[data-ks]").first().click(); if (bad) await pg.evaluate(() => scrollTo(0, 178)); await pg.waitForTimeout(2000);
-      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide") }; });
+      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; const vb = d.querySelector(".kk-vid").getBoundingClientRect(); return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide"), vidB: r.top + vb.bottom, vidT: r.top + vb.top }; });
       const on = (x) => x && x.l >= 0 && x.t >= 0 && x.r <= v.W + 1 && x.b <= v.H + 1 && x.r - x.l > 10;
       assert(on(v.start) && on(v.back), w + "×" + h + (bad ? " oversized frame" : "") + ": Start or ← off the window " + JSON.stringify(v));
       assert(v.side && v.side.t >= -1 && v.side.b - v.side.t >= 80, w + "×" + h + ": melody lane cut off " + JSON.stringify(v.side));
+      assert(v.start.t >= v.vidB - 1 && v.back.b <= v.vidT + 1 && v.side.t >= v.vidB - 1, w + "×" + h + ": on a computer Start, ← or the lane sit on top of the video (Dec 10: lost among YouTube's own buttons) " + JSON.stringify(v));
+      assert(v.start.r - v.start.l >= 180 && v.start.b - v.start.t >= 40, w + "×" + h + ": Start is too small to find on a computer " + JSON.stringify(v.start));
       if (!bad) { await fr.locator("body").press("Space"); await pg.waitForTimeout(400); assert(/Stop|■|Wait|Get ready|\d/.test(await fr.locator("#kkStart").innerText()), "Space didn't start: " + await fr.locator("#kkStart").innerText()); await fr.locator("body").press("Space"); await pg.waitForTimeout(300);
         await fr.locator("body").press("Escape"); await pg.waitForTimeout(700); assert(!(await fr.locator("#kkRoot").count()), "Esc didn't go back"); assert(await fr.locator("#kkTurn, [data-ks]").first().isVisible(), "Esc didn't land on the Karaoke screen"); }
       await pg.screenshot({ path: "/tmp/kk-desk-" + w + "x" + h + (bad ? "-bad" : "") + ".png" });
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
+await S.test("REAL TAPS: Karaoke on iPhone size — a song found by the artist's name is saved under the video's song title, sung notes never cover the note names, and the hint after Stop isn't left saying 'tap play' (Dec 10 iPhone report)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 660 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "BBBBBBBBBBB", title: "Vance Joy - Riptide (Karaoke Version)", channel: "Zoom Karaoke", thumb: "" }] }) }));
+    await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#7c3;height:100vh"></body>'; document.getElementById(el).replaceWith(f); let st = -1, t0 = 0, tt = 0; this.getPlayerState = () => st; this.getCurrentTime = () => (st === 1 ? tt + (performance.now() - t0) / 1000 : tt); this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => { st = 1; t0 = performance.now(); }; this.pauseVideo = () => { if (st === 1) tt += (performance.now() - t0) / 1000; st = 2; }; this.unMute = () => {}; this.setVolume = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
+      /* a wobbly voice: vibrato plus short jumps, like a real singer through a phone mic */
+      try { navigator.mediaDevices.getUserMedia = async () => { const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5.5; lg.gain.value = 6; l.connect(lg); lg.connect(o.frequency); l.start(); const f = [220, 247, 262, 247, 220, 196]; let i = 0; setInterval(() => { o.frequency.value = f[i++ % f.length]; }, 400); o.connect(d); o.start(); return d.stream; }; } catch (e) {}
+      if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+    await pg.locator("#kkQ").fill("Vance Joy"); await pg.locator("#kkFind").click(); await pg.waitForTimeout(500); await pg.locator("[data-vi]").first().click(); await pg.waitForTimeout(500);
+    await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1200);
+    const ttl = await pg.locator(".ttitle").innerText(); assert(/Riptide/i.test(ttl) && /Vance Joy/i.test(ttl), "song saved under the search words, not its title: " + ttl);
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(6000);
+    const g = await pg.evaluate(() => { const c = document.getElementById("kkLane"), x = c.getContext("2d"), d = window.devicePixelRatio || 1, w = Math.floor(26 * Math.min(2, d)), im = x.getImageData(0, 0, w, c.height).data; let green = 0; for (let i = 0; i < im.length; i += 4) if (im[i + 1] > 150 && im[i] < 140 && im[i + 2] > 120 && im[i + 3] > 100) green++; let bars = 0; const all = x.getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < all.length; i += 4) if (all[i + 1] > 150 && all[i] < 140 && all[i + 2] > 120) bars++; return { green, bars }; });
+    assert(g.green === 0, "sung notes drawn over the note names: " + g.green + " px"); assert(g.bars > 500, "a wobbly voice made no note bars: " + g.bars);
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(800);
+    const hint = await pg.locator("#kkHint").innerText(); assert(!/Tap play on the video|tap ▶ on the video/i.test(hint), "stale hint after Stop: " + hint);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
