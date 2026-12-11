@@ -3733,7 +3733,7 @@ await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Brea
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps flash green when on time, the result is a grade plus ±ms with a plain meaning, and long runs (16 / 32 / ∞ Endless) for endurance", async () => {
+await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps flash green when on time, the result is a grade plus ±ms with a plain meaning, and long runs (16 / 32 / ∞ Endless) for endurance; every Metronome Flow groove (halftime = 2 bars), big pads, an On-time ding", async () => {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
@@ -3751,6 +3751,16 @@ await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps 
     assert(/(A\+|A|B|C|D)\s/.test(sc) && /±\d+ ms/.test(sc) && /of a second/.test(sc), "grade + ms + meaning missing: " + sc);
     assert(green >= 8, "taps near the beat should light green/yellow (" + green + "/16)");
     assert(/Done/.test(await pg.locator("#rmPhase").innerText()), "banner should say Done after the run");
+    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("[data-rmding='1']").click(); await pg.waitForTimeout(400);
+    await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => /rhythmmind.*cfg/.test(x)); return k && JSON.parse(localStorage.getItem(k)).ding === 1; }), "On-time ding choice should be saved");
+    await pg.locator("[data-rmcat='groove']").click(); await pg.waitForTimeout(300);
+    const gn = (await pg.locator("[data-rmp]").allTextContents()).join(","); assert(/Rock/.test(gn) && /Funk/.test(gn) && /Trap halftime/.test(gn) && /D&B halftime/.test(gn), "Metronome Flow grooves missing: " + gn);
+    await pg.locator("[data-rmp]", { hasText: "Trap halftime" }).click(); await pg.waitForTimeout(300);
+    assert((await pg.locator("#rmSeq .rmStep").count()) === 32, "a halftime groove should show 2 bars (32 pads)");
+    const ph = await pg.locator("#rmSeq .rmStep").first().boundingBox(); assert(ph.height >= 70, "step pads should be big (" + ph.height + " px)");
+    await pg.locator("#rmStart").click(); await pg.waitForFunction(() => /Silent/.test(document.getElementById("rmPhase").textContent), null, { timeout: 20000 }); await pg.locator("#rmStart").click();
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
