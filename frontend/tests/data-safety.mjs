@@ -3706,13 +3706,21 @@ await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Brea
     await pg.locator("#view .card:visible").filter({ has: pg.locator("h3", { hasText: /^\S*\s*Breathwork$/ }) }).first().click(); await pg.waitForTimeout(600);
     await pg.locator("#brPower").click(); await pg.waitForTimeout(500);
     await pg.locator("[data-pbr='1']").click(); await pg.waitForTimeout(200);
-    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
-    await pg.locator("[data-pbs='fast']").click(); await pg.waitForTimeout(400);
-    if (!(await pg.locator("[data-pbn='20']").isVisible())) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); }
+    assert(await pg.locator("[data-pbn='20']").isVisible(), "Breaths per round (20/30/40) should be on the main screen next to Rounds");
     await pg.locator("[data-pbn='20']").click(); await pg.waitForTimeout(300);
+    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
+    assert((await pg.locator("[data-pbsnd]").count()) === 3, "Settings should offer 3 sounds (drums, heartbeat pulse, calm swell)");
+    await pg.locator("[data-pbsnd='pulse']").click(); await pg.waitForTimeout(400);
+    await pg.locator("[data-pbs='fast']").click(); await pg.waitForTimeout(400);
     await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
     await pg.locator("#pbGo").click(); await pg.waitForTimeout(5000);
     const n1 = await pg.locator("#pbBig").innerText(); assert(/^\d+$/.test(n1), "breath count should show: " + n1);
+    const col1 = await pg.locator("#pbCirc").evaluate((e) => e.style.background);
+    await pg.waitForFunction(() => +((document.getElementById("pbBig") || {}).textContent || 0) >= 17, null, { timeout: 40000 });
+    const col2 = await pg.locator("#pbCirc").evaluate((e) => e.style.background);
+    const lit = await pg.evaluate(() => { const c = document.getElementById("pbFx"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 8) n++; return n; });
+    assert(col1 !== col2, "the ball should change colour toward the end of the round"); assert(lit > 500, "rings of light should be drawn around the ball (" + lit + ")");
+    assert(/pulse/.test(await pg.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => /pbsnd/.test(k))) || "")), "sound choice should be saved");
     await pg.waitForFunction(() => /^\d+:\d\d$/.test((document.getElementById("pbBig") || {}).textContent || ""), null, { timeout: 60000 });
     await pg.mouse.click(195, 420); await pg.waitForTimeout(300);
     assert(/^\d+:\d\d$/.test(await pg.locator("#pbBig").innerText()), "a tap in the first 2 s of the hold should not end it");
