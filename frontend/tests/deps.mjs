@@ -27,7 +27,7 @@ const FEATURES = [
   ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "sign-in on an iPhone", "admin Reset a code", "Change code", "One person = one account", "filled in is replaced", "One passcode per player"]],
   ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open"]],
   ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
-  ["Journeys", /^(jf|JF$|renderJourney|medBinaural|medStop|jHzAt|jPlanFor|bgKeep|bgRoute)/, ["Sleep Drift plays from a prepared file", "Majick Sleep — gentle bed"]],
+  ["Journeys", /^(jf|JF$|renderJourney|medBinaural|medStop|jHzAt|jPlanFor|bgKeep|bgRoute)/, ["Sleep Drift plays from a prepared file", "Majick Sleep — gentle bed", "Brainwave Journey settings (Dec 10)"]],
   ["Piano", /^(pk[A-Z]|PK$|PK_|renderPiano)/, ["Piano chords in every key", "Piano Scales", "Moonlight Sonata"]],
   ["Saved data (everything)", /^(save|load|_pk|_aid|ktsTouch|devBackup|devRestore)$/, []],
 ];

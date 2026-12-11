@@ -3666,6 +3666,28 @@ await S.test("REAL TAPS: Karaoke on iPhone size — a song found by the artist's
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Brainwave Journey settings (Dec 10) — every sound control lives in ⚙ Settings (Majick Sleep's Chords/Sparkle/Piano/Fire/Wind too), the old generic Melody and Chords options are gone, and sleep journeys start with Felt pulse off (it made the whole mix, ocean too, throb)", async () => {
+    for (const who of ["Sky", "Trav"]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript((nm) => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: nm }])); localStorage.setItem("mjk-jmel", JSON.stringify("lullaby")); localStorage.setItem("mjk-jprg", JSON.stringify("lift")); }, who);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText(who, { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator("#homeSearch").click(); await pg.keyboard.type("Brainwave"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(700);
+      await pg.locator("#view .card:visible").filter({ hasText: "Brainwave Journey" }).first().click(); await pg.waitForTimeout(700);
+      await pg.locator("#jTypes button").filter({ hasText: who === "Trav" ? /Majick Sleep/ : /Sleep Drift/ }).first().click(); await pg.waitForTimeout(400);
+      assert(/Felt pulse: Off/.test(await pg.locator("#jShim").innerText()), who + ": sleep journey should start with Felt pulse off");
+      await pg.locator("button:visible").filter({ hasText: "Begin journey" }).first().click(); await pg.waitForTimeout(2500);
+      const onMain = await pg.evaluate(() => [...document.querySelectorAll("[data-jst]")].filter((e) => !e.closest(".czSheet") && e.getClientRects().length).length); 
+      await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(500);
+      const labs = (await pg.locator(".czSheet .rlab").allInnerTexts()).map((x) => x.trim().toUpperCase());
+      assert(!labs.some((l) => /^(MELODY|CHORDS|MELODY SOUND|CHORD SOUND|MELODY LEVEL|CHORD LEVEL)$/.test(l)), who + ": old Melody/Chords settings still there: " + labs.join("|"));
+      assert(!(await pg.locator("[data-mel],[data-prg],[data-mk=mel],[data-mk=prg]").count()), who + ": old melody/chord chips still on the page");
+      if (who === "Trav") { assert(labs.includes("SOUNDS") && (await pg.locator(".czSheet [data-jst]").count()) === 5, "Majick Sleep sounds should be in Settings: " + labs.join("|")); }
+      const sheetOpen = await pg.locator(".czSheet [data-jst]").count(); await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+      if (who === "Trav") assert(onMain === 0, "Majick Sleep sound buttons still sit on the main screen (" + onMain + ")");
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
