@@ -3697,6 +3697,34 @@ await S.test("REAL TAPS: Brainwave Journey settings (Dec 10) — every sound con
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Breath, 1 round of 20 fast breaths to the drums, out-breath hold ended by a tap (a tap in the first 2 s doesn't count), 15 s recovery, results saved per player", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Brainwave"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#view .card:visible").filter({ has: pg.locator("h3", { hasText: /^\S*\s*Breathwork$/ }) }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#brPower").click(); await pg.waitForTimeout(500);
+    await pg.locator("[data-pbr='1']").click(); await pg.waitForTimeout(200);
+    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("[data-pbs='fast']").click(); await pg.waitForTimeout(400);
+    if (!(await pg.locator("[data-pbn='20']").isVisible())) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); }
+    await pg.locator("[data-pbn='20']").click(); await pg.waitForTimeout(300);
+    await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+    await pg.locator("#pbGo").click(); await pg.waitForTimeout(5000);
+    const n1 = await pg.locator("#pbBig").innerText(); assert(/^\d+$/.test(n1), "breath count should show: " + n1);
+    await pg.waitForFunction(() => /^\d+:\d\d$/.test((document.getElementById("pbBig") || {}).textContent || ""), null, { timeout: 60000 });
+    await pg.mouse.click(195, 420); await pg.waitForTimeout(300);
+    assert(/^\d+:\d\d$/.test(await pg.locator("#pbBig").innerText()), "a tap in the first 2 s of the hold should not end it");
+    await pg.waitForTimeout(4500); await pg.mouse.click(195, 420); await pg.waitForTimeout(800);
+    assert(/hold it in/.test(await pg.locator("#pbSmall").innerText()), "after the tap the 15 s recovery hold should start");
+    await pg.locator("#pbStop").waitFor({ state: "detached", timeout: 30000 });
+    const res = await pg.locator("#view").innerText(); assert(/Session complete/.test(res) && /Round 1/.test(res), "results screen missing: " + res.slice(0, 200));
+    const h = await pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => /pbhist/.test(x)); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+    assert(h && h.length === 1 && h[0].holds.length === 1 && h[0].holds[0] >= 4, "hold not saved: " + JSON.stringify(h));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });

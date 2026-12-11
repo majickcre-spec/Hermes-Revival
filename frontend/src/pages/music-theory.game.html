@@ -1538,10 +1538,11 @@ function renderAbout(){if(teardown){try{teardown();}catch(e){}teardown=null;}hom
    '<li>Don\u2019t use the meditation or sleep sessions while driving, operating machinery, or anywhere you need to stay alert.</li>'+
    '<li>If you have epilepsy or a seizure disorder, a pacemaker or other implanted device, are pregnant, or live with a mental-health condition, check with your doctor before using pulsed or binaural sounds and paced breathing.</li>'+
    '<li>Stop any breathing exercise if you feel dizzy, light-headed or uncomfortable, and breathe normally.</li>'+
+   '<li><b>Power Breath</b> (fast breathing and breath holds): always sit or lie down — never in or near water, while driving, or standing. Tingling and light-headedness are normal; if you feel faint, stop and breathe normally. Skip it if you are pregnant or have epilepsy, heart problems or high blood pressure. Not for children without an adult.</li>'+
    '<li>If trouble sleeping lasts more than a few weeks, talk with a doctor — CBT-I (cognitive behavioral therapy for insomnia) is the standard first treatment, and these sessions can sit alongside it.</li>'+
    '<li>Heart-rate, HRV and brainwave readings from consumer sensors are for practice feedback, not diagnosis.</li></ul>'+
    '<p class="rlab" style="margin-top:14px">Your data</p><p style="margin:6px 0">Recordings, sessions and sensor logs are saved on your device. Signing in syncs your players and progress.</p>'+
-   '<p class="rlab" style="margin-top:14px">Sounds &amp; credits</p><p style="margin:6px 0">Piano: Salamander Grand Piano by Alexander Holm (CC-BY 3.0). Other sampled instruments from the MusyngKite soundfonts. Nature recordings are CC0 / Pixabay-licensed field recordings collected by the open-source Moodist project. Niko Kotoulas MIDI packs are included for practice.</p></div>';
+   '<p class="rlab" style="margin-top:14px">Sounds &amp; credits</p><p style="margin:6px 0">Piano: Salamander Grand Piano by Alexander Holm (CC-BY 3.0). Other sampled instruments from the MusyngKite soundfonts. Nature recordings are CC0 / Pixabay-licensed field recordings collected by the open-source Moodist project. Niko Kotoulas MIDI packs are included for practice. Power Breath drums (placeholders): Sonic Pi samples (CC0).</p></div>';
   $("#eBack").onclick=goHome;}
 function goHome(){GRP=null;document.body.classList.remove("djOn");if(teardown){try{teardown();}catch(e){}teardown=null;}micIdleOff();if(NAV_MENU&&!view.hidden&&!navAtMenu()){var m=NAV_MENU;try{m();window.scrollTo(0,0);return;}catch(e){}}NAV_MENU=null;view.hidden=true;home.hidden=false;renderHome();window.scrollTo(0,0);if(window.__mjkNavConsume)window.__mjkNavConsume();}
 /* Back button (esp. iPhone): drop to the music home first, then out to Hermes — not straight out */
@@ -16913,6 +16914,125 @@ function renderJourney(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if(to
     if(MED.uiOff){if(opts.done){try{opts.done();}catch(e){}}else if(jType==="lucid"&&!LUC.on){try{lucStart({elapsed:jLen*60,fromJourney:true});}catch(e){}}return;}
     draw();var J=JOURNEYS.find(function(j){return j.id===jType;})||JOURNEYS.find(function(j){return j.id==="dive";})||JOURNEYS[0],fh=plan[plan.length-1].h1;var ph=$("#jPhase");if(ph)ph.innerHTML='<b style="color:#5fe0a8">'+J.end+'</b>'+(J.focus?fsSummary():'')+bioSummary();var hz=$("#jHz");if(opts.done){try{opts.done();}catch(e){}}else if(jType==="lucid"&&!LUC.on){try{lucStart({elapsed:jLen*60,fromJourney:true});}catch(e){}}if(hz)hz.textContent=fh.toFixed(1)+" Hz";var bl=$("#jBandL");if(bl)bl.textContent=jBand(fh);}
   draw();if(LIVEJ&&jType==="lucid"&&!LIVEJ.paused)nbArm();if(LIVEJ){playing=true;paused=!!LIVEJ.paused;pausedAt=LIVEJ.pausedAt||0;t0=LIVEJ.t0;plan=LIVEJ.plan;jLen=LIVEJ.len;carrier=LIVEJ.carrier;vol=LIVEJ.vol;humPh="";lastMap=0;MED.uiOff=false;if(MED.timer){clearInterval(MED.timer);MED.timer=null;}if(!paused)MED.timer=setInterval(tick,250);draw();try{jBrRun();}catch(e){}var jp=document.getElementById("jPlay");if(jp)setTimeout(function(){jp.scrollIntoView({behavior:"smooth",block:"center"});},100);}else if(opts.auto)begin();}
+/* ===== ⚡ Power Breath (Dec 11) — inspired by Wim Hof: N full breaths to a shamanic 8th-note drum that builds at the end, then an out-breath hold
+   timed by tapping anywhere (floating music: space pad, alpha binaural 10→8 Hz, golden-ratio bell cascades), a 15 s recovery hold, × 1–3 rounds ===== */
+var PB={spd:load("mjk-pbspd","std"),rounds:load("mjk-pbrounds",3),n:load("mjk-pbn",30),buf:{},noise:null};
+var PB_SPD={slow:[2.0,2.0,"Slow"],std:[1.6,1.4,"Standard"],fast:[1.15,1.0,"Fast"]};
+var PB_PHI=1.6180339887;
+function pbFmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function pbLoad(){["deep","soft","boom"].forEach(function(k){if(PB.buf[k])return;fetch("/sounds/breath/"+k+".mp3").then(function(r){if(!r.ok)throw 0;return r.arrayBuffer();}).then(function(ab){return new Promise(function(res,rej){ac().decodeAudioData(ab,res,rej);});}).then(function(b){PB.buf[k]=b;}).catch(function(){});});}
+function pbHist(){return load("mjk-pbhist",[]);}
+function pbBest(){var b=0;pbHist().forEach(function(h){(h.holds||[]).forEach(function(x){if(x>b)b=x;});});return b;}
+function renderPowerBreath(){if(teardown){try{teardown();}catch(e){}teardown=null;}if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);pbLoad();
+  var S=null; /* the running session */
+  function stopAll(keep){if(!S)return;var s=S;S=null;clearInterval(s.iv);cancelAnimationFrame(s.raf);try{document.removeEventListener("keydown",s.key);}catch(e){}
+    try{var n=s.a.currentTime;s.out.gain.cancelScheduledValues(n);s.out.gain.setValueAtTime(s.out.gain.value,n);s.out.gain.linearRampToValueAtTime(0.0001,n+0.6);s.oscs.forEach(function(o){try{o.stop(n+0.7);}catch(e){}});setTimeout(function(){try{s.out.disconnect();}catch(e){}},900);}catch(e){}
+    try{medWake(false);}catch(e){}if(keep&&s.holds.length){var h=pbHist();h.push({d:Date.now(),holds:s.holds,spd:PB.spd,n:PB.n,hr:s.hrs});while(h.length>60)h.shift();save("mjk-pbhist",h);}return s;}
+  teardown=function(){stopAll(true);};
+  function setup(){var best=pbBest(),last=pbHist().slice(-1)[0];
+    view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⚡ Power Breath</span></div><div class="panel">'+
+      '<div class="intro">'+PB.n+' full breaths — all the way in, let it fall out. Then breathe out and <b>hold</b>. Tap anywhere when you need to breathe; one deep breath in, hold 15 s, and the next round begins.</div>'+
+      '<div class="rrow2" data-nocz><span class="rlab">Rounds</span><span class="rchips tight">'+[1,2,3].map(function(r){return '<button class="rchip'+(PB.rounds===r?" sel":"")+'" data-pbr="'+r+'">'+r+'</button>';}).join("")+'</span></div>'+
+      '<div class="rrow2"><span class="rlab">Breath speed</span><span class="rchips tight">'+["slow","std","fast"].map(function(k){return '<button class="rchip sm'+(PB.spd===k?" sel":"")+'" data-pbs="'+k+'">'+PB_SPD[k][2]+'</button>';}).join("")+'</span></div>'+
+      '<div class="rrow2"><span class="rlab">Breaths</span><span class="rchips tight">'+[20,30,40].map(function(n){return '<button class="rchip sm'+(PB.n===n?" sel":"")+'" data-pbn="'+n+'">'+n+'</button>';}).join("")+'</span></div>'+
+      '<div class="actions"><button class="btn" id="pbGo" style="flex:1">▶ Begin</button></div>'+
+      (best?'<div class="site-note" style="text-align:center">Your longest hold: <b>'+pbFmt(best)+'</b>'+(last?' · last session: '+last.holds.map(pbFmt).join(" · "):'')+'</div>':'')+
+      '<div id="pbHist"></div></div>';
+    $("#eBack").onclick=function(){stopAll(true);renderBreathwork();};
+    view.querySelectorAll("[data-pbr]").forEach(function(b){b.onclick=function(){PB.rounds=+b.dataset.pbr;save("mjk-pbrounds",PB.rounds);setup();};});
+    view.querySelectorAll("[data-pbs]").forEach(function(b){b.onclick=function(){PB.spd=b.dataset.pbs;save("mjk-pbspd",PB.spd);setup();};});
+    view.querySelectorAll("[data-pbn]").forEach(function(b){b.onclick=function(){PB.n=+b.dataset.pbn;save("mjk-pbn",PB.n);setup();};});
+    $("#pbGo").onclick=start;
+    var H=pbHist().slice(-8);if(H.length){var mx=Math.max.apply(null,H.map(function(h){return Math.max.apply(null,h.holds);}))||1;
+      $("#pbHist").innerHTML='<div class="rlab czSec" data-nocz style="display:block;margin:12px 0 4px">Your holds</div>'+H.map(function(h){var dt=new Date(h.d);return '<div data-nocz style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:.85rem"><span style="width:52px;opacity:.7">'+(dt.getMonth()+1)+'/'+dt.getDate()+'</span>'+h.holds.map(function(x){return '<span style="height:12px;border-radius:6px;background:#5fe0a8;width:'+Math.max(6,Math.round(x/mx*70))+'px"></span><span style="min-width:34px">'+pbFmt(x)+'</span>';}).join("")+'</div>';}).join("");}
+    try{czAuto&&czAuto();}catch(e){}}
+  /* ---------- sound ---------- */
+  function mkOut(a){var out=a.createGain();out.gain.value=0.0001;var lm=a.createDynamicsCompressor();lm.threshold.value=-6;lm.knee.value=4;lm.ratio.value=10;lm.attack.value=0.003;lm.release.value=0.2;out.connect(lm);lm.connect(a.destination);out.gain.setTargetAtTime(APPVOL*0.7,a.currentTime,0.3);return out;}
+  function noiseBuf(a){if(PB.noise&&PB.noise.sampleRate===a.sampleRate)return PB.noise;var L=a.sampleRate,b=a.createBuffer(1,L,a.sampleRate),d=b.getChannelData(0);for(var i=0;i<L;i++)d[i]=Math.random()*2-1;PB.noise=b;return b;}
+  function hit(k,t,g,pan){var s=S;if(!s)return;var a=s.a,b=PB.buf[k],v=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;v.gain.value=g;if(p){p.pan.value=pan||0;v.connect(p);p.connect(s.drum);}else v.connect(s.drum);
+    if(b){var src=a.createBufferSource();src.buffer=b;src.playbackRate.value=k==="deep"?0.82:1;src.connect(v);src.start(t);}
+    else{var o=a.createOscillator();o.frequency.setValueAtTime(k==="boom"?60:k==="deep"?85:150,t);o.frequency.exponentialRampToValueAtTime(40,t+0.25);var e=a.createGain();e.gain.setValueAtTime(0.0001,t);e.gain.exponentialRampToValueAtTime(1,t+0.005);e.gain.exponentialRampToValueAtTime(0.0001,t+(k==="boom"?1.2:0.4));o.connect(e);e.connect(v);o.start(t);o.stop(t+1.3);}}
+  function shake(t,g,pan){var s=S;if(!s)return;var a=s.a,src=a.createBufferSource(),f=a.createBiquadFilter(),e=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;src.buffer=noiseBuf(a);f.type="bandpass";f.frequency.value=6500;f.Q.value=1.2;
+    e.gain.setValueAtTime(0.0001,t);e.gain.linearRampToValueAtTime(g,t+0.008);e.gain.exponentialRampToValueAtTime(0.0001,t+0.07);src.connect(f);f.connect(e);if(p){p.pan.value=pan||0;e.connect(p);p.connect(s.drum);}else e.connect(s.drum);src.start(t,Math.random()*0.8);src.stop(t+0.1);}
+  function bell(f,t,g,pan,dec){var s=S;if(!s)return;var a=s.a,e=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;e.gain.setValueAtTime(0.0001,t);e.gain.linearRampToValueAtTime(g,t+0.02);e.gain.exponentialRampToValueAtTime(0.0001,t+(dec||3.5));
+    [[1,1],[2.76,0.25],[5.4,0.08]].forEach(function(q){var o=a.createOscillator(),og=a.createGain();o.frequency.value=f*q[0];og.gain.value=q[1];o.connect(og);og.connect(e);o.start(t);o.stop(t+(dec||3.5)+0.1);});
+    if(p){p.pan.value=pan||0;e.connect(p);p.connect(s.space);}else e.connect(s.space);}
+  function buildBeds(){var s=S,a=s.a;
+    /* drum bus and the breathing pad (D minor colour, opens up in the last breaths) */
+    s.drum=a.createGain();s.drum.gain.value=0.55;s.drum.connect(s.out);
+    s.padF=a.createBiquadFilter();s.padF.type="lowpass";s.padF.frequency.value=500;s.pad=a.createGain();s.pad.gain.value=0;s.padF.connect(s.pad);s.pad.connect(s.out);
+    [73.42,110,146.83,174.61,220].forEach(function(f,i){[-6,6].forEach(function(dt){var o=a.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=dt;var g=a.createGain();g.gain.value=0.012/(1+i*0.3);o.connect(g);g.connect(s.padF);o.start();s.oscs.push(o);});});
+    /* the floating space: wide sine pad + alpha binaural + an echo for the bells */
+    s.space=a.createGain();s.space.gain.value=0;var dl=a.createDelay(2),fb=a.createGain(),wet=a.createGain();dl.delayTime.value=0.42;fb.gain.value=0.38;wet.gain.value=0.5;s.space.connect(s.out);s.space.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(wet);wet.connect(s.out);
+    s.float=a.createGain();s.float.gain.value=0;s.float.connect(s.space);
+    [110,164.81,220,329.63,440*PB_PHI/2].forEach(function(f,i){var o=a.createOscillator();o.type="sine";o.frequency.value=f;var g=a.createGain();g.gain.value=0.05/(1+i*0.5);var l=a.createOscillator();l.frequency.value=0.05+i*0.017;var lg=a.createGain();lg.gain.value=0.02/(1+i*0.5);l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(s.float);o.start();l.start();s.oscs.push(o,l);});
+    s.bin=[];[[-1,0],[1,10]].forEach(function(q){var o=a.createOscillator();o.frequency.value=160+q[1];var g=a.createGain();g.gain.value=0.05;var p=a.createStereoPanner?a.createStereoPanner():null;if(p){p.pan.value=q[0];o.connect(p);p.connect(g);}else o.connect(g);g.connect(s.float);o.start();s.oscs.push(o);s.bin.push(o);});}
+  /* ---------- session ---------- */
+  function start(){unlockAudio();var a=ac();S={a:a,out:mkOut(a),oscs:[],holds:[],hrs:[],round:0,phase:"breathe",iv:null,raf:null,key:null};buildBeds();try{medWake(true);}catch(e){}
+    var sp=PB_SPD[PB.spd];S.inS=sp[0];S.outS=sp[1];S.cyc=sp[0]+sp[1];
+    view.innerHTML='<div id="pbStage" style="position:fixed;inset:0;z-index:90;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none">'+
+      '<button class="back" id="pbBack" style="position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:10px">←</button>'+
+      '<div id="pbRound" style="position:absolute;top:calc(env(safe-area-inset-top) + 16px);left:0;right:0;text-align:center;font-size:.95rem;opacity:.75"></div>'+
+      '<div id="pbCirc" style="width:min(62vw,52vh);height:min(62vw,52vh);border-radius:50%;background:radial-gradient(circle,#3fd3a0 0%,#1d6f63 55%,#10343a 100%);display:flex;align-items:center;justify-content:center;transform:scale(.55);box-shadow:0 0 60px rgba(63,211,160,.25)"><div style="text-align:center"><div id="pbBig" style="font-size:min(17vw,13vh);font-weight:700;line-height:1"></div><div id="pbSmall" style="font-size:1.05rem;opacity:.85;margin-top:6px"></div></div></div>'+
+      '<div id="pbHR" style="margin-top:18px;font-size:1rem;opacity:.8;min-height:1.3em"></div>'+
+      '<div id="pbMsg" style="margin-top:8px;font-size:1.1rem;opacity:.9;text-align:center;padding:0 20px;min-height:2.6em"></div>'+
+      '<button class="btn ghost" id="pbStop" style="position:absolute;bottom:calc(env(safe-area-inset-bottom) + 16px)">■ End session</button></div>';
+    $("#pbBack").onclick=function(e){e.stopPropagation();stopAll(true);setup();};
+    $("#pbStop").onclick=function(e){e.stopPropagation();finish();};
+    $("#pbStage").addEventListener("pointerdown",function(e){if(e.target.closest("button"))return;tapHold();});
+    S.key=function(e){if(e.code==="Space"||e.key===" "){e.preventDefault();tapHold();}else if(e.key==="Escape"){stopAll(true);setup();}};document.addEventListener("keydown",S.key);
+    nextRound();
+    S.iv=setInterval(sched,40);S.raf=requestAnimationFrame(frame);}
+  function nextRound(){var s=S;s.round++;s.phase="breathe";s.T0=s.a.currentTime+2.2;s.nextB=0;s.nextE=0;
+    var t=s.a.currentTime;s.pad.gain.cancelScheduledValues(t);s.pad.gain.setTargetAtTime(0.9,t,1.2);s.padF.frequency.cancelScheduledValues(t);s.padF.frequency.setTargetAtTime(500,t,0.5);s.float.gain.setTargetAtTime(0,t,0.6);s.space.gain.setTargetAtTime(0.9,t,0.3);
+    $("#pbRound").textContent="Round "+s.round+" of "+PB.rounds;$("#pbMsg").textContent="Get ready — breathe in with the circle";}
+  function sched(){var s=S;if(!s)return;var a=s.a,now=a.currentTime,hz=now+0.25;
+    if(s.phase==="breathe"){var n=PB.n,e8=s.cyc/8;
+      while(true){var bi=Math.floor(s.nextE/8),e=s.nextE%8,t=s.T0+bi*s.cyc+e*e8;if(bi>=n||t>hz)break;
+        var x=Math.max(0,(bi-(n-8))/8),acc=1+x*0.9,pan=(e%2?0.25:-0.25);
+        shake(t,(e%2?0.05:0.08)*acc,pan);if(x>0)shake(t+e8/2,0.04*acc,-pan);
+        if(e===0)hit("deep",t,0.95*acc,0);
+        if(e===3)hit("soft",t,0.35*acc,0.3);
+        if(e===4)hit("soft",t,0.55*acc,-0.2);
+        if(e===6)hit("soft",t,0.3*acc,0.3);
+        if(x>0&&(e===2||e===7))hit("soft",t,0.3*x,-0.3);
+        if(x>0.4&&e===5)hit("deep",t,0.6*x,0.2);
+        if(bi===n-1&&e===4)hit("boom",t,1.1,0);
+        if(e===0&&bi>=n-8){s.padF.frequency.setTargetAtTime(500+2600*x,t,0.8);}
+        s.nextE++;}
+      var tEnd=s.T0+n*s.cyc-s.outS*0.1;if(now>=tEnd){startHold();}}
+    else if(s.phase==="hold"){var el=now-s.tH;
+      if(!s.nextBell||now+0.3>=s.nextBell){var f0=[196,220,246.94][Math.floor(Math.random()*3)],up=Math.random()<0.6,st=s.nextBell||now+0.3;for(var k=0;k<5;k++){var kk=up?k:4-k;bell(f0*Math.pow(PB_PHI,kk/2),st+k*0.75,0.045,(k%2?0.5:-0.5),4.5);}s.nextBell=st+11+Math.random()*6;}
+      var mk=Math.floor(el/30);if(mk>s.lastChime){s.lastChime=mk;bell(880,now+0.05,0.05,0,2.2);}
+      var hr=bioHR&&bioHR();if(hr){s.hrMin=Math.min(s.hrMin||999,hr);}}
+    else if(s.phase==="recover"){if(now>=s.tR+15&&!s.rDone){s.rDone=true;bell(587.33,now,0.08,0,3);s.pad.gain.setTargetAtTime(0.35,now,1);$("#pbMsg").textContent=s.round<PB.rounds?"Let go… breathe normally":"Let go… breathe normally";
+        if(s.round<PB.rounds){s.tNext=now+6;}else{s.tNext=now+3;}}
+      if(s.rDone&&now>=s.tNext){if(s.round<PB.rounds)nextRound();else finish();}}}
+  function startHold(){var s=S,t=s.a.currentTime;s.phase="hold";s.tH=t;s.nextBell=t+4;s.lastChime=0;s.hrStart=bioHR&&bioHR();s.hrMin=null;
+    s.pad.gain.setTargetAtTime(0,t,0.8);s.float.gain.setTargetAtTime(0.55,t+0.3,2.5);s.bin[1].frequency.setValueAtTime(170,t);s.bin[1].frequency.linearRampToValueAtTime(168,t+90);
+    var best=Math.max.apply(null,[pbBest()].concat(s.holds));s.target=(s.round===PB.rounds&&PB.rounds>1&&best>0)?best:0;
+    var fine=false;try{fine=matchMedia("(pointer:fine)").matches;}catch(e){}$("#pbMsg").textContent="Breathe out — and hold. "+(fine?"Click anywhere or press Space":"Tap anywhere")+" when you need to breathe.";$("#pbStage").style.background="#000";}
+  function tapHold(){var s=S;if(!s||s.phase!=="hold")return;var t=s.a.currentTime,el=t-s.tH;if(el<2)return;
+    s.holds.push(Math.round(el));s.hrs.push(s.hrStart||s.hrMin?{start:s.hrStart||null,min:s.hrMin||null}:null);s.phase="recover";s.tR=t;s.rDone=false;
+    s.float.gain.setTargetAtTime(0.25,t,0.8);s.pad.gain.setTargetAtTime(0.9,t,4);s.padF.frequency.setTargetAtTime(1800,t,5);
+    $("#pbStage").style.background="#05070c";$("#pbMsg").innerHTML="Held <b>"+pbFmt(el)+"</b>. Breathe all the way in — and hold";}
+  function frame(){var s=S;if(!s)return;var a=s.a,now=a.currentTime,c=$("#pbCirc"),big=$("#pbBig"),sm=$("#pbSmall");if(!c){return;}
+    if(s.phase==="breathe"){var t=now-s.T0;if(t<0){big.textContent=Math.ceil(-t);sm.textContent="get ready";c.style.transform="scale(.55)";}
+      else{var bi=Math.floor(t/s.cyc),ph=t-bi*s.cyc,sc=ph<s.inS?0.55+0.45*Math.sin(ph/s.inS*Math.PI/2):0.55+0.45*Math.cos((ph-s.inS)/s.outS*Math.PI/2);c.style.transform="scale("+sc.toFixed(3)+")";big.textContent=Math.min(PB.n,bi+1);sm.textContent=ph<s.inS?"in":"let go";
+        if(bi>=PB.n-5)$("#pbMsg").textContent=bi>=PB.n-1?"Last one — breathe out and hold":"Almost there";else if(bi>0)$("#pbMsg").textContent="";}}
+    else if(s.phase==="hold"){var el=now-s.tH;c.style.transform="scale(.8)";c.style.background="radial-gradient(circle,#16303a 0%,#0b1a20 70%,#05090c 100%)";c.style.boxShadow="none";big.textContent=pbFmt(el);sm.textContent=s.target?(el<s.target?"best "+pbFmt(s.target):"new best!"):"holding";}
+    else if(s.phase==="recover"){c.style.background="radial-gradient(circle,#3fd3a0 0%,#1d6f63 55%,#10343a 100%)";c.style.boxShadow="0 0 60px rgba(63,211,160,.25)";var r=15-(now-s.tR);c.style.transform="scale(1)";big.textContent=r>0?Math.ceil(r):"✓";sm.textContent=r>0?"hold it in":"";}
+    var hr=bioHR&&bioHR();$("#pbHR").textContent=hr?"♥ "+Math.round(hr):"";
+    s.raf=requestAnimationFrame(frame);}
+  function finish(){var s=stopAll(true);if(!s){setup();return;}var holds=s.holds,best=pbBest();
+    view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">⚡ Power Breath</span></div><div class="panel"><div class="intro" style="text-align:center"><b>Session complete</b></div>'+
+      (holds.length?holds.map(function(x,i){var hr=s.hrs[i];return '<div style="display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.08);font-size:1.1rem"><span>Round '+(i+1)+'</span><b>'+pbFmt(x)+'</b>'+(hr&&hr.start&&hr.min?'<span style="opacity:.75">♥ '+Math.round(hr.start)+' → '+Math.round(hr.min)+'</span>':'')+'</div>';}).join("")+
+        '<div class="site-note" style="text-align:center;margin-top:10px">Longest hold ever: <b>'+pbFmt(best)+'</b>'+(Math.max.apply(null,holds)>=best?' — that\'s today!':'')+'</div>':'<div class="site-note">No holds timed this time.</div>')+
+      '<div class="actions"><button class="btn" id="pbAgain" style="flex:1">▶ Again</button><button class="btn ghost" id="pbDone" style="flex:1">Done</button></div></div>';
+    $("#eBack").onclick=function(){renderBreathwork();};$("#pbDone").onclick=function(){renderBreathwork();};$("#pbAgain").onclick=function(){setup();};
+    try{addBeans(1);}catch(e){}}
+  setup();}
+
 function renderBreathwork(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
   let pi=0,mins=5,running=false,raf=null,startT=0,phaseIdx=-1,toneOn=true,breathGain=null,hrRAF=null,hrSP=0,hrSess=null,hrLastDraw=0,hrLastTick=0,hrSync=null,cueOut=null,endOut=null,endIv=null;if(opts.pat){BREATH.forEach((p,i)=>{if(p.id===opts.pat)pi=i;});}if(opts.mins)mins=opts.mins;
   const endKill=()=>{if(endOut){try{endOut.disconnect();}catch(e){}endOut=null;}};
@@ -16941,7 +17061,7 @@ function renderBreathwork(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if
     czWire("brCz",function(){return !!draw.cz;},function(v){draw.cz=v;},function(){draw();});
     const hs=$("#brHRshow");if(hs)hs.onclick=(e)=>{e.preventDefault();draw.hr=true;draw();};
     $("#eBack").onclick=()=>{running=false;if(raf)cancelAnimationFrame(raf);medStop();renderMeditation();};
-    const pc=$("#brPats");if(!opts.note)BREATH.forEach((p,i)=>{const b=document.createElement("button");b.className="preset"+(i===pi?" sel":"");b.innerHTML="<b>"+p.name+"</b><span>"+(BR_D[p.id]||"")+"</span>";b.onclick=()=>{if(running)return;pi=i;draw();};pc.appendChild(b);});
+    const pc=$("#brPats");if(!opts.note)BREATH.forEach((p,i)=>{const b=document.createElement("button");b.className="preset"+(i===pi?" sel":"");b.innerHTML="<b>"+p.name+"</b><span>"+(BR_D[p.id]||"")+"</span>";b.onclick=()=>{if(running)return;pi=i;draw();};pc.appendChild(b);});if(!opts.note){const pb=document.createElement("button");pb.className="preset";pb.id="brPower";pb.innerHTML="<b>⚡ Power Breath</b><span>"+PB.n+" full breaths, then hold · 1–3 rounds</span>";pb.onclick=()=>{if(running)return;renderPowerBreath();};pc.appendChild(pb);}
     $("#brDesc").textContent=P.desc;
     const mc=$("#brMins");[2,5,10,15].forEach(m=>{const b=document.createElement("button");b.className="rchip sm"+(m===mins?" sel":"");b.textContent=m+" min";b.onclick=()=>{if(running)return;mins=m;$("#brTime").textContent=m+":00";draw();};mc.appendChild(b);});
     $("#brTone").onclick=()=>{toneOn=!toneOn;draw();};
