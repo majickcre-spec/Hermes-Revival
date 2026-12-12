@@ -3666,6 +3666,30 @@ await S.test("REAL TAPS: Karaoke on iPhone size — a song found by the artist's
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Karaoke melody file with words (Dec 12) — Karaoke → ✏️ a song → 📂 Import melody (an UltraStar .txt) → ▶ Sing it: each word sits on its note, the lyric line shows, and UltraStar's held-note '~' never shows", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 660 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "BBBBBBBBBBB", title: "Vance Joy - Riptide (Karaoke Version)", channel: "Zoom Karaoke", thumb: "" }] }) }));
+    await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#7c3;height:100vh"></body>'; document.getElementById(el).replaceWith(f); let st = -1, t0 = 0, tt = 0; this.getPlayerState = () => st; this.getCurrentTime = () => (st === 1 ? tt + (performance.now() - t0) / 1000 : tt); this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => { st = 1; t0 = performance.now(); }; this.pauseVideo = () => { if (st === 1) tt += (performance.now() - t0) / 1000; st = 2; }; this.unMute = () => {}; this.setVolume = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
+      /* a wobbly voice: vibrato plus short jumps, like a real singer through a phone mic */
+      try { navigator.mediaDevices.getUserMedia = async () => { const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5.5; lg.gain.value = 6; l.connect(lg); lg.connect(o.frequency); l.start(); const f = [220, 247, 262, 247, 220, 196]; let i = 0; setInterval(() => { o.frequency.value = f[i++ % f.length]; }, 400); o.connect(d); o.start(); return d.stream; }; } catch (e) {}
+      if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+    await pg.locator("#kkQ").fill("Vance Joy"); await pg.locator("#kkFind").click(); await pg.waitForTimeout(500); await pg.locator("[data-vi]").first().click(); await pg.waitForTimeout(500);
+    await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1200);
+    const fs = await import("node:fs"); const tf = "/tmp/mmu-test-song.txt";
+    /* a made-up song (no real lyrics in tests): two lines, one held syllable written the UltraStar way */
+    fs.writeFileSync(tf, ["#TITLE:Test Tune", "#ARTIST:Nobody", "#BPM:200", "#GAP:1000", ": 0 4 0 Hel", ": 4 4 2 lo ", ": 8 4 4 sun", ": 12 4 5 ~ny ", ": 16 8 7 day ", "- 26", ": 30 4 7 Sing ", ": 34 4 5 a ", ": 38 8 4 long ", "E"].join("\n"));
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(800); await pg.locator("[data-ke]").first().click(); await pg.waitForTimeout(800);
+    await pg.locator("#kkFile").setInputFiles(tf); await pg.waitForTimeout(1000);
+    assert(/notes \+ lyrics/.test(await pg.locator("#view").innerText()), "imported melody should say it has lyrics");
+    await pg.locator("#kkGo").click(); await pg.waitForTimeout(1000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(2600);
+    const ly = await pg.locator("#kkLy").innerText(); assert(/Hello sunny day/.test(ly.replace(/\s+/g, " ")) && !/~/.test(ly), "lyric line should read cleanly: " + ly);
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(400);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: Brainwave Journey settings (Dec 10) — every sound control lives in ⚙ Settings (Majick Sleep's Chords/Sparkle/Piano/Fire/Wind too), the old generic Melody and Chords options are gone, and sleep journeys start with Felt pulse off (it made the whole mix, ocean too, throb)", async () => {
     for (const who of ["Sky", "Trav"]) {
       const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
