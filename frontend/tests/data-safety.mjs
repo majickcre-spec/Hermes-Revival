@@ -3764,6 +3764,35 @@ await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — straight 16ths all count, incl. the last note of the bar and a first note 40 ms early; F/J keys and MIDI pads tap; every tap makes a sound by default", async () => {
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); }
+      /* stand-in MIDI pad (Chrome's real API needs a device): one input that sends note-ons when the test asks */
+      const inp = new EventTarget(); inp.name = "Test pads"; window.__pad = (v) => { const e = new Event("midimessage"); e.data = new Uint8Array([0x99, 36, v]); inp.dispatchEvent(e); };
+      navigator.requestMIDIAccess = () => Promise.resolve(Object.assign(new EventTarget(), { inputs: new Map([["p", inp]]), outputs: new Map() }));
+      const st = OscillatorNode.prototype.start; window.__osc = []; OscillatorNode.prototype.start = function (...a) { window.__osc.push(Math.round(this.frequency.value)); return st.apply(this, a); }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+    assert(/Every tap/.test(await pg.locator("[data-rmding].sel").first().textContent()), "Tap sound should default to Every tap");
+    await pg.locator("[data-rmp]", { hasText: "Sixteenths" }).click(); await pg.waitForTimeout(300);
+    await pg.locator("#rmStart").click();
+    const fb = await pg.evaluate(async () => { await new Promise((r) => setTimeout(r, 450)); const a = AC, t0 = CLICKLOG[0].t, c16 = 60 / 80 / 4, start = t0 + 2 * (60 / 80 * 4);
+      const heard = () => { try { const ts = a.getOutputTimestamp(); if (ts.contextTime > 0) return ts.contextTime + (performance.now() - ts.performanceTime) / 1000; } catch (e) {} return a.currentTime; };
+      const out = []; for (let i = 0; i < 16; i++) { const target = start + i * c16 - (i === 0 ? 0.04 : 0); while (heard() < target) await new Promise((r) => setTimeout(r, 1));
+        const el = document.getElementById("rmTap"); el.classList.remove("g", "yel", "miss"); document.dispatchEvent(new KeyboardEvent("keydown", { key: i % 2 ? "j" : "f", code: i % 2 ? "KeyJ" : "KeyF", bubbles: true })); const m = el.className.match(/\b(g|yel|miss)\b/); out.push(m ? m[1] : "none"); }
+      return out; });
+    assert(fb.length === 16 && fb.every((x) => x === "g" || x === "yel"), "every 16th (F/J keys) should count, incl. the last note and an early first note: " + fb.join(","));
+    assert((await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length)) >= 16, "every tap should make a sound");
+    await pg.locator("#rmStart").click(); await pg.waitForTimeout(300);
+    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#rmMidi").click(); await pg.waitForFunction(() => /Test pads/.test(document.getElementById("rmMidi").textContent), null, { timeout: 3000 });
+    await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+    const n1 = await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length); await pg.evaluate(() => window.__pad(100)); await pg.evaluate(() => window.__pad(0));
+    assert((await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length)) === n1 + 1, "a MIDI pad hit should tap (note-off/velocity 0 should not)");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });

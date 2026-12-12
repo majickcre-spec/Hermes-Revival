@@ -17262,16 +17262,29 @@ RHYTHM_PATTERNS.forEach(function(m){if(m.vfOnly)return;var div=m.div,bars=m.bars
   RM_PATS.push({id:"m_"+m.id,name:m.name,tip:m.kit?"listen to the kit, then tap the kick and snare":"count: "+m.say.replace(/\s+/g," "),div:div,bars:bars,pat:pat,cat:(m.kit||/^g_/.test(m.id))?"groove":"basic",src:m.kit?m:null});});
 RM_PATS.forEach(function(p){p.cpb=p.pat.length;});
 function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
-  const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4,ding:0},load(mk("rhythmmind","cfg"),{}));
+  const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4,ding:2},load(mk("rhythmmind","cfg"),{}));
   /* a ding when a tap is on time (green: bright, yellow: soft), on the click bus so the Click volume applies */
-  const ding=cls=>{if(!cfg.ding||cls==="miss")return;try{const a=ac(),t=a.currentTime,g=cls==="g";[[g?1568:1046.5,1],[g?3136:2093,0.25]].forEach(q=>{const o=a.createOscillator(),e=a.createGain();o.type="sine";o.frequency.value=q[0];e.gain.setValueAtTime(0.0001,t);e.gain.exponentialRampToValueAtTime((g?0.09:0.045)*q[1],t+0.003);e.gain.exponentialRampToValueAtTime(0.0001,t+(g?0.25:0.14));o.connect(e);e.connect(clickBus(a));o.start(t);o.stop(t+0.3);});}catch(e){}};
+  /* Tap sound (Dec 11): 2 = every tap plays a woodblock so you hear yourself, 1 = a ding only when on time, 0 = off */
+  const tock=()=>{try{const a=ac(),t=a.currentTime,o=a.createOscillator(),e=a.createGain();o.type="triangle";o.frequency.value=1150;o.frequency.setValueAtTime(1150,t);o.frequency.exponentialRampToValueAtTime(720,t+0.04);e.gain.setValueAtTime(0.0001,t);e.gain.exponentialRampToValueAtTime(0.55,t+0.002);e.gain.exponentialRampToValueAtTime(0.0001,t+0.09);o.connect(e);e.connect(clickBus(a));o.start(t);o.stop(t+0.12);}catch(e){}};
+  /* when the finger landed, on the audio clock as heard (iPhone reports the speaker delay here), not when the code got to it */
+  const tapTime=ev=>{const a=ac();try{if(ev&&ev.timeStamp&&a.getOutputTimestamp){const ts=a.getOutputTimestamp();if(ts&&ts.contextTime>0&&ts.performanceTime>0){const t=ts.contextTime+(ev.timeStamp-ts.performanceTime)/1000;if(Math.abs(t-a.currentTime)<0.5)return t;}}}catch(x){}return a.currentTime;};
+  /* how far from a note a tap still counts for it (wider for sparse rhythms, never past half the gap to the next note) */
+  const winOf=p=>{const cellDur=(60/cfg.bpm)/p.div;let gaps=[],idx=[];p.pat.split("").forEach((c,i)=>{if(c==="X")idx.push(i);});for(let i=1;i<idx.length;i++)gaps.push((idx[i]-idx[i-1])*cellDur);if(idx.length>1)gaps.push((p.cpb-idx[idx.length-1]+idx[0])*cellDur);const minGap=gaps.length?Math.min.apply(null,gaps):cellDur*p.div;return Math.max(0.09,Math.min(0.28,minGap*0.45));};
+  let runId=0;
+  const ding=cls=>{if(cfg.ding!==1||cls==="miss")return;try{const a=ac(),t=a.currentTime,g=cls==="g";[[g?1568:1046.5,1],[g?3136:2093,0.25]].forEach(q=>{const o=a.createOscillator(),e=a.createGain();o.type="sine";o.frequency.value=q[0];e.gain.setValueAtTime(0.0001,t);e.gain.exponentialRampToValueAtTime((g?0.09:0.045)*q[1],t+0.003);e.gain.exponentialRampToValueAtTime(0.0001,t+(g?0.25:0.14));o.connect(e);e.connect(clickBus(a));o.start(t);o.stop(t+0.3);});}catch(e){}};
   let running=false,schID=null,raf=null,cell=0,nextT=0,t0=0,taps=[],expect=[],phase="idle",results=[],visQ=[],lit=-1,roundsDone=0;
   /* grade by how far off you were as a share of one 8th note, so it's fair at any tempo (Dec 11: a grade instead of a bare ms number) */
   const RM_G=[[0.04,"A+","Locked in","#5fe0a8"],[0.07,"A","Tight","#5fd38d"],[0.12,"B","Good","#b5d36a"],[0.2,"C","Loose","#e9c46a"],[9,"D","Lost","#e76f51"]];
   const gradeOf=(ms,bpm,missRate)=>{const e8=60000/bpm/2;let k=RM_G.findIndex(g=>ms/e8<=g[0]);if(missRate>0.25)k=Math.min(4,k+1);if(missRate>0.5)k=4;return k;};
-  const onKey=e=>{if(e.code==="Space"&&!/INPUT|TEXTAREA|SELECT/.test((e.target&&e.target.tagName)||"")){e.preventDefault();tap();}};document.addEventListener("keydown",onKey);
+  /* any plain key taps (Space, or F and J to drum lightly with two hands); modifier, arrow, Tab, Escape and Enter keys don't */
+  const onKey=e=>{if(e.metaKey||e.ctrlKey||e.altKey||/^(Tab|Escape|Enter|Shift|Control|Alt|Meta|CapsLock|Backspace|Delete|Arrow\w+|F\d+|Home|End|PageUp|PageDown)$/.test(e.key)||/INPUT|TEXTAREA|SELECT/.test((e.target&&e.target.tagName)||""))return;e.preventDefault();if(!e.repeat)tap(e);};document.addEventListener("keydown",onKey);
+  /* MIDI pads or keys (e.g. the Donner's pads): every note-on is a tap; remembered once connected */
+  let midiAcc=null;const onMidi=ev=>{const d=ev.data;if(d&&(d[0]&0xF0)===0x90&&d[2]>0)tap(ev);};
+  const midiHook=()=>{if(!midiAcc)return;const names=[];midiAcc.inputs.forEach(i=>{names.push(i.name||"MIDI device");i.removeEventListener("midimessage",onMidi);i.addEventListener("midimessage",onMidi);});const n=$("#rmMidi");if(n)n.textContent=names.length?"✓ "+names[0]:"No MIDI device found — plug it in";};
+  const midiConnect=quiet=>{const n0=$("#rmMidi");if(!navigator.requestMIDIAccess){if(!quiet&&n0)n0.textContent="This browser can’t read MIDI — use Chrome on a computer";return;}
+    navigator.requestMIDIAccess().then(acc=>{midiAcc=acc;acc.addEventListener("statechange",midiHook);midiHook();if(!cfg.midi){cfg.midi=1;saveCfg();}}).catch(()=>{const n=$("#rmMidi");if(n)n.textContent="MIDI was blocked — allow it in the browser’s site settings";});};
   const P=()=>RM_PATS.find(p=>p.id===cfg.patId)||RM_PATS[0];
-  teardown=()=>{running=false;if(schID)clearInterval(schID);if(raf)cancelAnimationFrame(raf);document.removeEventListener("keydown",onKey);};
+  teardown=()=>{running=false;if(schID)clearInterval(schID);if(raf)cancelAnimationFrame(raf);document.removeEventListener("keydown",onKey);try{if(midiAcc){midiAcc.removeEventListener("statechange",midiHook);midiAcc.inputs.forEach(i=>i.removeEventListener("midimessage",onMidi));}}catch(e){}};
   function saveCfg(){save(mk("rhythmmind","cfg"),cfg);}
   function bestFor(id){const arr=load(mk("rhythmmind","best"),[]).filter(x=>(x.pat||"pulse")===id);if(!arr.length)return null;let b=null;arr.forEach(x=>{const k=gradeOf(x.ms,x.bpm||80,x.miss||0);if(!b||k<b.k||(k===b.k&&x.bpm>b.bpm))b={k:k,bpm:x.bpm||80};});return b;}
   function cellsHTML(){const p=P(),cpb=p.cpb,narrow=(view.clientWidth||window.innerWidth)<640,cols=narrow?2*p.div:4*p.div,lab=p.div===4?["","e","&","a"]:p.div===3?["","&","a"]:["","&"];
@@ -17294,15 +17307,18 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
       cellsHTML()+
       '<div class="rrow"><span class="rlab">Tempo</span><button class="rtap" id="rmDn">−</button><span class="rbpm" id="rmBpmV">'+cfg.bpm+'</span><button class="rtap" id="rmUp">+</button><input type="range" id="rmBpm" min="50" max="140" value="'+cfg.bpm+'" style="flex:1"></div>'+
       '<div class="rrow2"><span class="rlab">Rounds</span><span class="rchips tight">'+[4,8,16,32,0].map(n=>'<button class="rchip sm'+(cfg.rounds===n?" sel":"")+'" data-rmr="'+n+'">'+(n?n:"∞ Endless")+'</button>').join("")+'</span></div>'+
-      '<div class="rrow2"><span class="rlab">On-time ding</span><span class="rchips tight">'+[[1,"On"],[0,"Off"]].map(d=>'<button class="rchip sm'+(cfg.ding===d[0]?" sel":"")+'" data-rmding="'+d[0]+'">'+d[1]+'</button>').join("")+'</span></div>'+
+      (navigator.requestMIDIAccess?'<div class="rrow2"><span class="rlab">MIDI pads</span><span class="rchips tight"><button class="rchip sm" id="rmMidi">'+(midiAcc?"✓ Connected":"Connect")+'</button></span></div>':'')+
+      '<div class="rrow2"><span class="rlab">Tap sound</span><span class="rchips tight">'+[[2,"Every tap"],[1,"On time"],[0,"Off"]].map(d=>'<button class="rchip sm'+(cfg.ding===d[0]?" sel":"")+'" data-rmding="'+d[0]+'">'+d[1]+'</button>').join("")+'</span></div>'+
       clickVolRow("rmClickV",CLICK_VOL)+
       '<div class="rbanner" id="rmPhase" style="margin:10px 0">Press Start — one bar of count-in, then listen</div>'+
-      '<div class="actions"><button class="btn" id="rmTap" style="font-size:1.3rem;padding:22px">TAP</button></div>'+
+      '<div class="actions"><button class="btn" id="rmTap" style="font-size:1.3rem;padding:22px;touch-action:manipulation;user-select:none;-webkit-user-select:none">TAP</button></div>'+
+      (matchMedia("(pointer:fine)").matches?'<p class="small muted" style="text-align:center;margin:-4px 0 10px">Any key taps too (try F and J), or connect MIDI pads in ⚙ Settings</p>':'')+
       '<div class="actions"><button class="btn ghost" id="rmStart">▶ Start</button></div>'+
       '<div class="idea-fb" id="rmScore" style="margin-top:12px">Tap every hit of the pattern while it&rsquo;s silent — aim for dead-on.</div></div>';
     $("#eBack").onclick=()=>{running=false;if(schID)clearInterval(schID);if(fromRhythm)goHome();else renderMeditation();};
     view.querySelectorAll("[data-rmp]").forEach(b=>{b.onclick=()=>{if(running)stopR();cfg.patId=b.dataset.rmp;saveCfg();draw();};});
     view.querySelectorAll("[data-rmr]").forEach(b=>{b.onclick=()=>{cfg.rounds=+b.dataset.rmr;saveCfg();draw();};});
+    const mb=$("#rmMidi");if(mb)mb.onclick=()=>midiConnect(false);if(midiAcc)midiHook();
     view.querySelectorAll("[data-rmding]").forEach(b=>{b.onclick=()=>{cfg.ding=+b.dataset.rmding;saveCfg();draw();};});
     view.querySelectorAll("[data-rmcat]").forEach(b=>{b.onclick=()=>{if(P().cat===b.dataset.rmcat)return;if(running)stopR();cfg.patId=RM_PATS.find(x=>x.cat===b.dataset.rmcat).id;saveCfg();draw();};});
     const bp=$("#rmBpm"),setB=v=>{cfg.bpm=Math.max(50,Math.min(140,v));bp.value=cfg.bpm;$("#rmBpmV").textContent=cfg.bpm;saveCfg();};
@@ -17310,23 +17326,25 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     $("#rmDn").onclick=()=>{if(!running)setB(cfg.bpm-2);};$("#rmUp").onclick=()=>{if(!running)setB(cfg.bpm+2);};
     bindClickVol("rmClickV",function(v){setClickVol(v);});
     $("#rmStart").onclick=()=>{if(running)stopR(true);else startR();};
-    const tp=$("#rmTap");tp.onclick=()=>tap();const sq=$("#rmSeq");if(sq)sq.addEventListener("pointerdown",e=>{e.preventDefault();tap();});
+    const tp=$("#rmTap");tp.addEventListener("pointerdown",e=>{e.preventDefault();tap(e);});tp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();tap(e);}});const sq=$("#rmSeq");if(sq)sq.addEventListener("pointerdown",e=>{e.preventDefault();tap(e);});
   }
   function light(i){const cs=view.querySelectorAll("[data-rmc]");if(lit>=0&&cs[lit])cs[lit].classList.remove("on");if(i>=0&&cs[i])cs[i].classList.add("on");lit=i;}
-  function tap(){if(!running||phase!=="silent")return;const t=ac().currentTime;taps.push(t);const p=P(),e8=60/cfg.bpm/2;
+  /* a tap counts from the end of the count-in on, so one a hair early on the first silent note, or a hair late on the last, is no longer thrown away */
+  function tap(ev){if(cfg.ding===2)tock();if(!running||phase==="count")return;const t=tapTime(ev);taps.push(t);const p=P(),e8=60/cfg.bpm/2;
     let best=null;expect.forEach(e=>{const d=t-e.t;if(!best||Math.abs(d)<Math.abs(best.d))best={d:d,ic:e.ic};});
+    if(best&&Math.abs(best.d)>winOf(p))best=null;if(!best&&phase!=="silent")return;
     const ad=best?Math.abs(best.d):9,cls=ad<=Math.max(0.03,e8*0.12)?"g":ad<=Math.max(0.06,e8*0.25)?"yel":"miss";
     ding(cls);const fl=$("#rmTap");if(fl){fl.classList.remove("g","yel","miss");void fl.offsetWidth;fl.classList.add(cls);setTimeout(()=>fl.classList.remove(cls),180);}
     if(best&&cls!=="miss"){const c=view.querySelector('[data-rmc="'+best.ic+'"]');if(c){c.classList.add(cls);setTimeout(()=>c.classList.remove(cls),220);}}}
   function startR(){unlockAudio();const p=P();if(CLICK_VOL<=0.001||APPVOL<=0.02){const el=$("#rmScore");if(el)el.innerHTML=APPVOL<=0.02?"🔇 The app volume is at 0 — open the ♩ pill (bottom-left) and raise App vol.":"🔇 Click volume is off — slide the 🥁 Click row up so you can hear the rhythm.";return;}
-    running=true;cell=0;taps=[];expect=[];results=[];visQ=[];roundsDone=0;phase="count";const sc0=$("#rmScore");if(sc0)sc0.innerHTML="Tap every lit step while it&rsquo;s silent — green means on time.";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
+    running=true;runId++;cell=0;taps=[];expect=[];results=[];visQ=[];roundsDone=0;phase="count";const sc0=$("#rmScore");if(sc0)sc0.innerHTML="Tap every lit step while it&rsquo;s silent — green means on time.";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
     schID=setInterval(sched,25);raf=requestAnimationFrame(frameR);}
   function stopR(byUser){if(byUser&&running){scoreRound();running=false;if(results.length)showFinal();}running=false;const ph0=$("#rmPhase");if(ph0)ph0.textContent="Done — press Start to go again";if(schID){clearInterval(schID);schID=null;}if(raf)cancelAnimationFrame(raf);light(-1);const b=$("#rmStart");if(b)b.textContent="▶ Start";}
   function sched(){const a=ac(),p=P(),cpb=p.cpb,cellDur=(60/cfg.bpm)/p.div,totalBars=cfg.rounds?1+cfg.rounds*2:Infinity;
     while(running&&nextT<a.currentTime+0.12){
       const bar=Math.floor(cell/cpb),ic=cell%cpb;
-      if(bar>=totalBars){clearInterval(schID);schID=null;const wait=(nextT-a.currentTime)*1000+200;setTimeout(()=>{if(running){scoreRound();stopR();showFinal();}},Math.max(60,wait));return;}
-      if(ic===0&&bar>0&&((bar-1)%2)===1&&bar!==1)scoreRound(); /* leaving a silent bar */
+      if(bar>=totalBars){clearInterval(schID);schID=null;const wait=(nextT-a.currentTime+winOf(p))*1000+80;setTimeout(()=>{if(running){scoreRound();stopR();showFinal();}},Math.max(60,wait));return;}
+      if(ic===0&&bar>1&&((bar-2)%2)===1){const id=runId;setTimeout(()=>{if(running&&id===runId)scoreRound();},(nextT-a.currentTime+winOf(p))*1000+40);} /* leaving a silent bar: score once the last note's late taps have had time to land (the scheduler runs ahead of the sound) */
       const silent=bar>0&&((bar-1)%2)===1;
       phase=bar===0?"count":silent?"silent":"audible";
       if(bar===0){if(ic%p.div===0)click(nextT,ic%(4*p.div)===0?"accent":"beat");}
@@ -17337,8 +17355,7 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
   function scoreRound(){if(!expect.length)return;const p=P(),cellDur=(60/cfg.bpm)/p.div;
     let gaps=[],idx=[];p.pat.split("").forEach((c,i)=>{if(c==="X")idx.push(i);});
     for(let i=1;i<idx.length;i++)gaps.push((idx[i]-idx[i-1])*cellDur);if(idx.length>1)gaps.push((p.cpb-idx[idx.length-1]+idx[0])*cellDur);
-    const minGap=gaps.length?Math.min.apply(null,gaps):cellDur*p.div;
-    const win=Math.max(0.09,Math.min(0.28,minGap*0.45));
+    const win=winOf(p);
     expect.forEach(et=>{let bd=null;taps.forEach(tt=>{const d=tt-et.t;if(bd===null||Math.abs(d)<Math.abs(bd))bd=d;});if(bd!==null&&Math.abs(bd)<=win)results.push(bd*1000);else results.push(null);});
     expect=[];taps=[];roundsDone++;
     if(!cfg.rounds||cfg.rounds>=16){const h=results.filter(x=>x!=null);if(h.length){const av=Math.round(h.reduce((a,b)=>a+Math.abs(b),0)/h.length),k=gradeOf(av,cfg.bpm,(results.length-h.length)/results.length),el=$("#rmScore");
@@ -17359,7 +17376,7 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     while(visQ.length&&visQ[0].t<=now){const e=visQ.shift();light(e.ic);
       const ph=$("#rmPhase");if(ph)ph.textContent=e.ph==="count"?("Count-in… ("+(Math.floor(e.ic/P().div)%4+1)+")"):e.ph==="audible"?"🔊 Listen — round "+(Math.floor((e.bar-1)/2)+1)+" of "+cfg.rounds:"🤫 Silent — TAP the pattern";}
     raf=requestAnimationFrame(frameR);}
-  draw();
+  draw();if(cfg.midi)midiConnect(true);
 }
 function renderMedSession(){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
   let mins=10,running=false,raf=null,startT=0,intention=load(mk("med","intention"),""),bellEvery=0,msPrg=load("mjk-msprg","off"),msPrgV=load("mjk-msprgv","pad");
