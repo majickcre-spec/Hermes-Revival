@@ -2937,6 +2937,35 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab ➜ Studio — the song plays once and arrives in Studio as two tracks at bar 1, music and vocals, at the song's tempo; the voice lands at the exact moment Lyric Lab played it (within 15 ms) and the first line starts on a bar", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 }, takes: { Verse: 1 }, takeSel: { Verse: 1 }, lineTake: { Verse: { 0: 1, 1: 1 } } })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    /* the song's melody and one sung take (made-up: half a second of quiet, then a tone) */
+    await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); const sr = 44100, n = sr * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, i < sr / 2 ? 0 : Math.sin(i * 2 * Math.PI * 330 / sr) * 14000, true);
+      sg.takeMeta = { [swTakeKey(sg, "Verse", 1)]: { bpm: 120, at: { 0: 0.2, 1: 1.2 } } }; await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), new Blob([buf], { type: "audio/wav" })); SW.takeBlob = {}; SW.voxBuf = {}; swSave(); swDraw();
+      window.__starts = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off) { if (this.buffer && Math.abs(this.buffer.duration - 3) < 0.01) window.__starts.push({ when: when || 0, off: off || 0, t0: SW.t0 }); return o.apply(this, arguments); }; });
+    await pg.locator("#swToSt").scrollIntoViewIfNeeded(); await pg.locator("#swToSt").click(); await pg.waitForTimeout(1500);
+    assert(/■ Stop/.test(await pg.locator("#swToSt").innerText()), "➜ Studio didn't start");
+    for (let k = 0; k < 120 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(1500);
+    if (!(await pg.locator("#lv").count())) throw new Error("Studio didn't open: " + await pg.evaluate(() => ((document.getElementById("swBncTop") || {}).textContent || "") + " | btn=" + ((document.getElementById("swToSt") || {}).textContent || "") + " | tst=" + !!SW._tst + " | starts=" + JSON.stringify(window.__starts) + " runEnd=" + SW.runEnd));
+    const r = await pg.evaluate(async () => { const S = LV.set, ts = S.tracks.filter((t) => /Only One/.test(t.name)), out = { names: ts.map((t) => t.name), starts: ts.map((t) => t.arr[0] && t.arr[0].start), bpm: S.bpm, view: LV.view };
+      const onset = async (t) => { const b = await lvLoadAudio(t.arr[0].clip.audio.key), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.02) return i / b.sampleRate; return -1; };
+      const mus = ts.find((t) => /music/.test(t.name)), vox = ts.find((t) => /vocals/.test(t.name)); out.mus = mus && await onset(mus); out.vox = vox && await onset(vox);
+      const s0 = (window.__starts || [])[0]; out.expect = s0 ? (s0.when - s0.t0) + 0.5 - s0.off : null; out.line = s0 ? (s0.when - s0.t0) + 0.2 - s0.off : null; out.warp = ts.map((t) => t.arr[0].clip.warp); return out; });
+    assert(r.names.join(",") === "Only One · music,Only One · vocals" && r.starts.every((s) => s === 0) && r.bpm === 120 && r.view === "arr", "Studio tracks: " + JSON.stringify(r));
+    const beat = 0.5, onGrid = (t) => Math.abs(t / beat - Math.round(t / beat)) * beat < 0.012;
+    assert(r.mus >= 0 && onGrid(r.mus), "music isn't on Studio's beat grid: " + JSON.stringify(r));
+    assert(r.line != null && Math.abs(r.line / 2 - Math.round(r.line / 2)) * 2 < 0.012, "the first sung line doesn't start on a bar in Studio: " + JSON.stringify(r));
+    assert(r.expect != null && Math.abs(r.vox - r.expect) < 0.015 && r.warp.every((w) => w === false), "voice isn't where Lyric Lab played it: " + JSON.stringify(r));
+    await pg.screenshot({ path: "/tmp/aud/lyric-studio.png" });
+    await pg.locator("#lvBack").click(); await pg.waitForTimeout(600);
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {

@@ -4784,7 +4784,7 @@ function swVoxIn(){const a=ac(),fx=swData().vfx||"studio";let C=SW.voxCh;if(C&&C
   nd.connect(cp);cp.connect(out);
   if(P.dw){const dl=a.createDelay(2);dl.delayTime.value=Math.min(1.5,60/(swSong().bpm||90)*(P.dl||0.75));const fb=a.createGain();fb.gain.value=P.fb||0.25;const dw=a.createGain();dw.gain.value=P.dw;cp.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(dw);dw.connect(out);}
   if(P.rw){const cl=a.createConvolver(),sr=a.sampleRate,L=Math.floor(sr*P.rv[0]),bu=a.createBuffer(2,L,sr);for(let ch=0;ch<2;ch++){const d2=bu.getChannelData(ch);for(let i=0;i<L;i++)d2[i]=(Math.random()*2-1)*Math.pow(1-i/L,P.rv[1]);}cl.buffer=bu;const rw=a.createGain();rw.gain.value=P.rw;if(P.pre){const pd=a.createDelay(0.2);pd.delayTime.value=P.pre;const lp=a.createBiquadFilter();lp.type="lowpass";lp.frequency.value=7000;cp.connect(pd);pd.connect(cl);cl.connect(lp);lp.connect(rw);}else{cp.connect(cl);cl.connect(rw);}rw.connect(out);}
-  SW.voxCh={ctx:a,fx:fx,inp:inp};return inp;}
+  SW.voxCh={ctx:a,fx:fx,inp:inp,out:out};return inp;}
 function swMixApply(){const m=swMixHeard();try{Object.keys(SW.bus||{}).forEach(k=>{SW.bus[k].gain.value=m[k]||0;});}catch(e){}try{if(SW.voxCh)SW.voxCh.inp.gain.value=m.vox||0;}catch(e){}try{if(BK.play&&BK.bus)BK.bus.gain.value=m.ch||0;}catch(e){}try{if(BK.play)R.gv=+m.clk||0;}catch(e){}}
 /* ---- record a vocal take over the loop (or the section): hear melody / chords / click at the levels you set ---- */
 /* ---- undo: deleting a section or a line can be taken back for a few seconds ---- */
@@ -5003,7 +5003,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
     <div class="sw-sub" id="swRecMsg" data-nocz style="text-align:center;margin:2px 0 4px">${swRecNoteHTML()}</div>
     <div class="sw-mix" data-nocz>${[["mel","🎵 Melody"],["ch","🎹 Chords"],["vox","🎤 My voice"],["clk","🥁 Groove"]].map(x=>{const v=Math.round((+swMix()[x[0]]||0)*100);return '<label><span>'+x[1]+'</span><input type="range" min="0" max="100" value="'+v+'" data-mix="'+x[0]+'"><b>'+(v?v+"%":"off")+'</b></label>';}).join("")}</div>
     
-    <div data-nocz style="text-align:center;margin:4px 0 2px"><button class="rchip sm" id="swBounce">${SW._bnc?"■ Stop bounce":swBncLbl()}</button></div>
+    <div data-nocz style="text-align:center;margin:4px 0 2px"><button class="rchip sm" id="swBounce">${SW._bnc?"■ Stop bounce":swBncLbl()}</button> <button class="rchip sm" id="swToSt">${SW._tst?"■ Stop":"➜ Studio"}</button></div>
     <details id="swSet" style="margin-top:8px"${setOpen?" open":""}><summary style="cursor:pointer;list-style:none;padding:8px 2px;font:800 .85rem system-ui;color:var(--muted)">⚙️ Settings</summary>
       <div class="rrow2"><span class="rlab">Songs</span><span class="rchips tight">${D.songs.map(s=>'<button class="rchip sm'+(s.id===song.id?" sel":"")+'" data-song="'+s.id+'">'+swEsc(s.title||"Untitled")+'</button>').join("")}<button class="rchip sm" id="swNew">+ New song</button></span></div>
       <div class="rrow"><span class="rlab">Topic</span><input id="swTopic" value="${swEsc(song.topic)}" placeholder="What's it about?" style="flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:inherit;padding:6px"></div>
@@ -5066,7 +5066,7 @@ function swWire(D,song){
   if($("#swHear"))$("#swHear").onclick=()=>{const m=swMix();if(!(m.vox>0.05)){m.vox=0.8;swMixApply();}if(SW.stopT){SW.loopOn=false;swStopPlay();}swPlayMain();};if($("#swThrow"))$("#swThrow").onclick=swThrowLast;
   view.querySelectorAll("[data-mix]").forEach(r=>{const k=r.dataset.mix;r.oninput=()=>{const m=swMix();m[k]=r.value/100;if(k==="clk")D.click=m.clk>0;const l=r.nextElementSibling;if(l)l.textContent=+r.value?r.value+"%":"off";swMixApply();};r.onchange=()=>swSave();});
   
-  if($("#swBounce"))$("#swBounce").onclick=swBounce;swBncPaint();swLoopMark();if($("#swMelB"))$("#swMelB").onclick=swMelToggle;if($("#swRevB"))$("#swRevB").onclick=()=>{swStopPlay();RV.cache={};renderReview();};if(SW.mshow)swRecMark();
+  if($("#swBounce"))$("#swBounce").onclick=swBounce;if($("#swToSt"))$("#swToSt").onclick=swToStudio;swBncPaint();swLoopMark();if($("#swMelB"))$("#swMelB").onclick=swMelToggle;if($("#swRevB"))$("#swRevB").onclick=()=>{swStopPlay();RV.cache={};renderReview();};if(SW.mshow)swRecMark();
   const vb=$("#swVoice");if(vb)vb.onclick=()=>{if(SW.voiceQ||SW.takeAud){swStopPlay();swDraw();return;}
     const tags=[...new Set(song.sections.filter(x=>swTakeN(song,swTT(song,x))).map(x=>swTT(song,x)))];
     if(!tags.length){vb.textContent="No recordings yet — 🎤 Sing it in";setTimeout(()=>{if(vb.isConnected&&!SW.voiceQ)vb.textContent="🎤 My voice";},2200);return;}
@@ -5839,6 +5839,40 @@ function swBounce(){const b=$("#swBounce");if(SW._bnc){swBounceCancel("Bounce st
   const fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");
   SW._bncIv=setInterval(()=>{if(SW._bnc!==B){clearInterval(SW._bncIv);SW._bncIv=null;return;}if(!B.done&&!SW.stopT){swBounceCancel("Bounce stopped before the end — tap Bounce to try again.");return;}
     const t=Math.max(0,ac().currentTime-SW.t0),T=SW.runEnd||0,bb=$("#swBounce");if(bb)bb.textContent="■ Stop bounce · "+(B.done?"saving…":fmt(Math.min(t,T))+" / "+fmt(T));swBncMsg("● Bouncing <b>"+swEsc(name.replace(/\.wav$/,""))+"</b> · "+(B.done?"finishing…":fmt(Math.min(t,T))+" / "+fmt(T))+'<div class="sw-sub" style="margin:4px 0 0">Plays once, then the file appears here.</div>');},500);}
+/* ---- ➜ Studio: the song plays once; the music and your voice are each recorded by a sample-exact tap, trimmed to bar 1, and arrive in Studio as two lined-up tracks ---- */
+var TAPW=null;
+function swTap(a){const code='class T extends AudioWorkletProcessor{constructor(){super();this.L=[];this.R=[];this.n=0;this.f=-1;this.port.onmessage=e=>{if(e.data==="flush")this.fl(true);};}fl(end){if(this.n){const l=new Float32Array(this.n),r=new Float32Array(this.n);let p=0;for(let i=0;i<this.L.length;i++){l.set(this.L[i],p);r.set(this.R[i],p);p+=this.L[i].length;}this.port.postMessage({f:this.f,l:l,r:r},[l.buffer,r.buffer]);this.L=[];this.R=[];this.n=0;}if(end)this.port.postMessage({end:1,f:this.f});}process(i){const x=i[0]||[];if(this.f<0)this.f=currentFrame;const l=x[0]?new Float32Array(x[0]):new Float32Array(128);this.L.push(l);this.R.push(x[1]?new Float32Array(x[1]):l);this.n+=128;if(this.n>=16384)this.fl(false);return true;}}registerProcessor("mjk-tap",T);';
+  const ready=(TAPW&&TAPW.ctx===a)?TAPW.p:(TAPW={ctx:a,p:a.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"application/javascript"})))}).p;
+  return ready.then(()=>{const nd=new AudioWorkletNode(a,"mjk-tap",{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:"explicit",outputChannelCount:[1]}),mute=a.createGain();mute.gain.value=0;nd.connect(mute);mute.connect(a.destination);
+    const T={nd:nd,L:[],R:[],f:null};let endRes=null;
+    nd.port.onmessage=e=>{const d=e.data;if(d.f!=null&&d.f>=0&&T.f==null)T.f=d.f;if(d.l){T.L.push(d.l);T.R.push(d.r);}if(d.end&&endRes){endRes();endRes=null;}};
+    T.stop=()=>new Promise(res=>{endRes=()=>{try{nd.disconnect();mute.disconnect();}catch(e){}res();};try{nd.port.postMessage("flush");}catch(e){}setTimeout(()=>{if(endRes){endRes();endRes=null;}},800);});
+    /* the take from context time t0, dur seconds long */
+    T.buf=(t0,dur)=>{const sr=a.sampleRate,n=Math.max(1,Math.round(dur*sr)),out=a.createBuffer(2,n,sr),oL=out.getChannelData(0),oR=out.getChannelData(1),skip=Math.round(t0*sr-(T.f||0));let p=0;
+      for(let i=0;i<T.L.length;i++){const l=T.L[i],r=T.R[i];for(let j=0;j<l.length;j++,p++){const q=p-skip;if(q>=0&&q<n){oL[q]=l[j];oR[q]=r[j];}}}return out;};
+    return T;});}
+async function swToStudio(){const b=$("#swToSt");if(SW._tst){SW._tst.cancel("Stopped.");return;}if(SW._bnc)return;const song=swSong(),k=swLoopKeys();if(k&&!k.size){if(b)b.textContent="Write a line first";return;}
+  const a=ac();if(!a.audioWorklet||!window.AudioWorkletNode){swBncMsg("This browser can't record the song for Studio — use ⬇ Bounce instead.");return;}
+  unlockAudio();try{await a.resume();}catch(e){}swVoxIn();const V=SW.voxCh,master=pianoMaster(a);let music,vox;
+  try{music=await swTap(a);vox=await swTap(a);}catch(e){swBncMsg("Couldn't start — try again.");return;}
+  const outs=()=>(window.__MJK_OUTS||[]).map(w=>w.deref&&w.deref()).filter(nd=>nd&&nd.context===a);
+  outs().forEach(nd=>{try{nd.connect(music.nd);}catch(e){}});
+  if(V&&V.out){try{V.out.disconnect();}catch(e){}V.out.connect(vox.nd);V.out.connect(a.destination);}   /* your voice goes to its own tap (and still to your ears) */
+  const undo=()=>{outs().forEach(nd=>{try{nd.disconnect(music.nd);}catch(e){}});if(V&&V.out){try{V.out.disconnect();}catch(e){}try{V.out.connect(master);}catch(e){}}};
+  const B=SW._tst={done:false};B.cancel=why=>{if(SW._tst===B)SW._tst=null;clearInterval(B.iv);undo();music.stop();vox.stop();try{swStopPlay();}catch(e){}const bb=$("#swToSt");if(bb){bb.disabled=false;bb.textContent="➜ Studio";}swBncMsg(why||"");};
+  if(b)b.textContent="■ Stop";swBncMsg("● Recording the song for Studio — it plays once, then Studio opens with the music and your voice on their own tracks.");
+  const fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");
+  const done=()=>{B.done=true;if(B.when)B.when();setTimeout(async()=>{if(SW._tst!==B)return;if(B.t0==null){B.cancel("Nothing played — try again.");return;}SW._tst=null;clearInterval(B.iv);undo();try{await Promise.all([music.stop(),vox.stop()]);
+    const dur=(B.end-B.t0)+2,mb=music.buf(B.t0,dur),vb=vox.buf(B.t0,dur),pk=x=>{let m=0;for(let c=0;c<2;c++){const d=x.getChannelData(c);for(let i=0;i<d.length;i+=4){const v=d[i]<0?-d[i]:d[i];if(v>m)m=v;}}return m;};
+    const title=String(song.title||"My song").slice(0,30),bpm=song.bpm||90,send=[];if(pk(mb)>0.0005)send.push([mb,title+" · music",0]);if(pk(vb)>0.0005)send.push([vb,title+" · vocals",1]);
+    if(!send.length){B.cancel("Nothing played — pick a melody or record a line first.");return;}swBncMsg("Saving for Studio…");
+    try{for(const x of send){const id=await stuAddClip(new Blob([bufferToWav(x[0])],{type:"audio/wav"}),{name:x[1],kind:"audio",src:"lyric",bpm:bpm,dur:x[0].duration});if(!id)throw new Error("save");lvInboxAdd({k:"clip",id:id,name:x[1],bpm:bpm});}}
+    catch(e){B.cancel("Couldn't save — your device may be out of space.");return;}
+    try{useEv("done","Lyric Lab → Studio");}catch(e){}const bb=$("#swToSt");if(bb){bb.disabled=false;bb.textContent="➜ Studio";}try{teardown&&teardown();}catch(e){}liveOpen();}catch(e){B.cancel("Couldn't send it to Studio ("+(e&&e.message||e)+") — try again.");}},1500);};
+  swPlaySecs(song.sections,{pick:k?(sec,li)=>k.has(sec.id+":"+li):null,onEnd:done,_bnc:true});
+  if(!SW.stopT){B.cancel("Pick a melody first, then send it to Studio.");return;}
+  const when=()=>{if(B.t0==null&&SW.t0!=null&&SW.runEnd){B.t0=SW.t0;B.end=SW.t0+SW.runEnd;}};B.when=when;when();
+  B.iv=setInterval(()=>{if(SW._tst!==B){clearInterval(B.iv);return;}when();if(B.t0==null)return;if(!B.done&&!SW.stopT){B.cancel("Stopped before the end — tap ➜ Studio to try again.");return;}const t=Math.max(0,ac().currentTime-B.t0),T=B.end-B.t0,bb=$("#swToSt");if(bb)bb.textContent="■ Stop · "+(B.done?"saving…":fmt(Math.min(t,T))+" / "+fmt(T));},500);}
 /* file name: song · section(s) · how many bars, e.g. "Only One - Verse 2 - 4 bars.wav" */
 function swBounceName(song,k){const nb=swData().bars||1,secName=sec=>{const same=song.sections.filter(x=>x.tag===sec.tag);return sec.tag+(same.length>1?" "+(same.indexOf(sec)+1):"");};
   const secs=[];let lines=0;song.sections.forEach(sec=>{let used=0;swLinesOf(song,sec).forEach((ln,li)=>{if(!ln.t.trim())return;if(k&&!k.has(sec.id+":"+li))return;used++;});if(used){lines+=used;secs.push(secName(sec));}});
@@ -7858,7 +7892,7 @@ function renderPianoRoll(clipId){if(toneRAF)cancelAnimationFrame(toneRAF);home.h
   draw();
 }
 /* the Ableton-style Studio lives in /live/*.js and loads the first time it's opened */
-const LIVE_PARTS=["lv-1-core","lv-2-engine","lv-3-session","lv-4-arr","lv-5-detail","lv-6-app","lv-7-auto","lv-8-pro","lv-9-proui","lv-10-export","lv-11-inbox"],LIVE_VER="6";
+const LIVE_PARTS=["lv-1-core","lv-2-engine","lv-3-session","lv-4-arr","lv-5-detail","lv-6-app","lv-7-auto","lv-8-pro","lv-9-proui","lv-10-export","lv-11-inbox"],LIVE_VER="7";
 function liveOpen(){if(window.lvOpen){window.lvOpen();return;}home.hidden=true;view.hidden=false;view.innerHTML='<div class="panel" style="text-align:center;padding:40px">Loading Studio…</div>';
   let i=0;const next=()=>{if(i>=LIVE_PARTS.length){if(window.lvOpen)window.lvOpen();return;}const sc=document.createElement("script");sc.src="/live/"+LIVE_PARTS[i++]+".js?v="+LIVE_VER;sc.onload=next;sc.onerror=()=>{view.innerHTML='<div class="panel" style="text-align:center;padding:40px">Couldn’t load the Studio — check your connection. <button class="btn" onclick="renderStudio()">Open Classic Studio</button></div>';};document.head.appendChild(sc);};next();}
 function renderStudio(){

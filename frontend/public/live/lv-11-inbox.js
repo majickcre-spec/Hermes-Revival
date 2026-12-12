@@ -29,7 +29,7 @@ function lvInboxRun(){var items=lvInboxTake();if(!items.length||!LV.set)return;v
     if(it.k==="kit"){if(first&&it.bpm)S.bpm=it.bpm;var t=newTrack("midi","kit:"+lvId(),it.name||"Sampler kit");t.kitPads=it.pads||[];
       var c=lvNewClip("midi",4,it.name||"Sampler beat");(it.grid||[]).forEach(function(row,i){(row||[]).forEach(function(on,st){if(on)c.notes.push({s:st*0.25,d:0.25,m:36+i,v:100});});});
       t.arr.push({id:lvId(),start:0,len:16,off:0,on:true,clip:c});names.push(t.name);return;}
-    if(it.k==="clip"||it.k==="audio"){var key=it.key||("clip-"+it.id),nm=it.name||"Sound";
+    if(it.k==="clip"||it.k==="audio"){if(first&&it.bpm)S.bpm=it.bpm;var key=it.key||("clip-"+it.id),nm=it.name||"Sound";
       jobs.push(lvLoadAudio(key).then(function(b){if(!b)return;var at=it.at||0,beats=Math.max(0.25,Math.round(b.duration*S.bpm/60*4)/4),t=newTrack("audio",null,nm),c=lvNewClip("audio",beats,nm);c.warp=false;c.audio={key:key,bpm:S.bpm,dur:b.duration,beats:beats};
         if(it.vol!=null)t.vol=it.vol;t.arr.push({id:lvId(),start:at,len:beats,off:0,on:true,clip:c});names.push(nm);}));}});
   Promise.all(jobs).then(function(){LV.view="arr";LV.sel.t=Math.max(0,S.tracks.length-1);lvPreload();lvEngineSync();lvSave();lvRender();
