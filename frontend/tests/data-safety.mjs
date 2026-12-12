@@ -2848,7 +2848,7 @@ export async function run() {
       await arr.click(); await pg.waitForTimeout(600); assert((await pg.evaluate(() => LV.view)) === "arr", "Arrangement didn't open");
       const hit = await pg.evaluate(() => { const f = document.getElementById("sensFab"); if (!f || !f.offsetParent) return []; const r = f.getBoundingClientRect(); return [...document.querySelectorAll("#lv button,#lv input,#lv select")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom; }).map((e) => e.title || e.textContent.trim()); });
       assert(!hit.length, "heart button covers " + hit.join(","));
-      if (w === 390) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); const t = await pg.locator("#lvBr").innerText(); assert(/Clips\s*1/.test(t), "the Sampler beat isn't in Studio's Clips: " + t.slice(0, 200)); }
+      if (w === 390) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); const t = await pg.locator("#lvBr").innerText(); assert(/From my app\s*1/.test(t), "the Sampler beat isn't in Studio's browser: " + t.slice(0, 200)); }
       await pg.screenshot({ path: `/tmp/aud/studio-${w}.png` });
       await pg.locator("#lvBack").click(); await pg.waitForTimeout(500); assert(await pg.locator("#homeSearch").isVisible(), "← didn't come home");
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
@@ -2869,7 +2869,7 @@ export async function run() {
       await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Studio$/ }) }).first().click(); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
       await pg.locator("#lvVA").click(); await pg.waitForTimeout(300);
       if (!(await pg.locator("#lvBr .lvBrC").first().isVisible())) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); }
-      await pg.locator("#lvBr .lvBrC", { hasText: "Clips" }).click(); await pg.waitForTimeout(300);
+      await pg.locator("#lvBr .lvBrC", { hasText: "From my app" }).click(); await pg.waitForTimeout(300);
       await pg.locator("#lvBr .lvBrI").filter({ hasText: "Sampler beat" }).first().locator(".add").click(); await pg.waitForTimeout(1000);
       const placed = await pg.evaluate(() => LV.set.tracks.filter((t) => t.arr.length).map((t) => t.name + "@" + t.arr[0].start)); assert(placed.length === 1 && /@0$/.test(placed[0]), "the beat didn't land on the timeline at bar 1: " + placed);
       if (await pg.locator("#lvBr .lvBrC").first().isVisible() && w < 1000) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(200); }
@@ -2892,6 +2892,48 @@ export async function run() {
       assert(Math.abs(chk.loop - chk.bars) < 0.01, "loop length: " + JSON.stringify(chk));
       assert(chk.saved, "Studio stopped saving the set");
       await pg.locator("#exC").click(); await pg.locator("#lvBack").click(); await pg.waitForTimeout(400);
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
+  await S.test("REAL TAPS: ➜ Studio — the Sampler sends its kit (pads, trims, layer) and beat as an editable pattern on a new 'Sampler kit' track; Sound Catcher sends its sound to a new audio track; both land at bar 1 in the Arrangement, nothing else changes, the kit plays its own pads, and the stems export includes both", async () => {
+    for (const [w, h] of [[390, 844], [1366, 768]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); }
+        navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "square"; o.frequency.value = 180; g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__bang = (on) => g.gain.setTargetAtTime(on ? 0.5 : 0, c.currentTime, 0.004); return d.stream; }; });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.evaluate(() => { window.__f = []; swShareFile = (blob, name) => window.__f.push({ name, blob }); });
+      const open = async (t) => { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type(t); await pg.waitForTimeout(400); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: new RegExp("^" + t + "$") }) }).first().click(); await pg.waitForTimeout(800); };
+      // Studio already has something of yours
+      await open("Studio"); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(600);
+      const before = await pg.evaluate(() => LV.set.tracks.map((t) => t.name)); await pg.locator("#lvBack").click(); await pg.waitForTimeout(500);
+      // Sampler → Studio
+      await open("Sampler"); for (let k = 0; k < 30 && !(await pg.locator("#spGrid .spcell").count()); k++) await pg.waitForTimeout(250);
+      for (const [r, c] of [[0, 0], [0, 8], [1, 4], [1, 12], [2, 2]]) await pg.locator("#spGrid .sprow").nth(r).locator(".spcell").nth(c).click();
+      await pg.locator('#spSlices').scrollIntoViewIfNeeded(); await pg.locator('.sppad[data-i="1"]').click(); await pg.locator('.sppad[data-i="1"]').click();
+      await pg.locator("#spEnd, [data-pe=\"en\"]").first().fill("60");
+      await pg.locator("#spToSt").click(); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(1500);
+      let st = await pg.evaluate(() => { const t = LV.set.tracks.find((x) => x.inst && x.inst.indexOf("kit:") === 0); return { names: LV.set.tracks.map((x) => x.name), view: LV.view, kit: t && { pads: t.kitPads.filter(Boolean).map((p) => p.name), en: t.kitPads[1].en, start: t.arr[0].start, len: t.arr[0].len, notes: t.arr[0].clip.notes.map((n) => n.m + "@" + n.s).join(" ") }, bpm: LV.set.bpm, toast: (document.querySelector(".lvToast") || {}).textContent }; });
+      assert(st.kit && st.kit.pads.slice(0, 3).join(",") === "Kick,Snare,Hat" && st.kit.en === 0.6 && st.kit.start === 0 && st.kit.notes === "36@0 36@2 37@1 37@3 38@0.5", "kit/pattern wrong: " + JSON.stringify(st));
+      assert(st.view === "arr" && before.every((n) => st.names.includes(n)) && st.names.length === before.length + 1 && st.bpm === 90 && /Sampler kit/.test(st.toast || ""), "Studio state: " + JSON.stringify(st));
+      await pg.screenshot({ path: `/tmp/aud/tost-kit-${w}.png` });
+      // the kit plays its own pads
+      await pg.evaluate(() => { window.__v = 0; const o = sampVoice; sampVoice = function () { window.__v++; return o.apply(this, arguments); }; });
+      await pg.locator("#lvTop button[title^='Play'], .lvTop button[title^='Play']").first().click(); await pg.waitForTimeout(2500); await pg.locator(".lvTop button[title^='Stop']").first().click();
+      assert((await pg.evaluate(() => window.__v)) >= 3, "the Sampler kit didn't play its pads");
+      await pg.locator("#lvBack").click(); await pg.waitForTimeout(500);
+      // Sound Catcher → Studio
+      await open("Sound Catcher"); await pg.locator("#scRec").click(); await pg.waitForTimeout(1000); await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(300); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(500);
+      await pg.locator("#scRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => !!SC.raw && !SC.mr)); k++) await pg.waitForTimeout(250);
+      await pg.locator("#scName").fill("Door knock"); await pg.locator("#scToSt").click(); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(1500);
+      st = await pg.evaluate(() => { const t = LV.set.tracks.find((x) => x.name === "Door knock"); return { n: LV.set.tracks.length, kit: LV.set.tracks.some((x) => x.inst && x.inst.indexOf("kit:") === 0), t: t && { type: t.type, start: t.arr[0].start, warp: t.arr[0].clip.warp } }; });
+      assert(st.kit && st.t && st.t.type === "audio" && st.t.start === 0 && st.t.warp === false, "caught sound: " + JSON.stringify(st));
+      if (!(await pg.locator("#lvBr .lvBrC").first().isVisible())) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); }
+      assert(/From my app/.test(await pg.locator("#lvBr").innerText()), "browser doesn't say From my app"); if (w < 1000) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(200); }
+      // stems include both
+      await pg.locator("#lvExpB").click(); await pg.locator('[data-ek="stems"]').click(); await pg.locator("#exGo").click(); for (let i = 0; i < 160 && !/✓|Couldn|Nothing/.test(await pg.locator("#exRes").innerText()); i++) await pg.waitForTimeout(250);
+      const z = await pg.evaluate(async () => { const f = window.__f.at(-1), z = new Uint8Array(await f.blob.arrayBuffer()), out = []; let i = 0; while (i < z.length - 30 && z[i] === 0x50 && z[i + 1] === 0x4b && z[i + 2] === 3) { const sz = z[i + 18] | z[i + 19] << 8 | z[i + 20] << 16 | z[i + 21] << 24, nl = z[i + 26] | z[i + 27] << 8, nm = new TextDecoder().decode(z.slice(i + 30, i + 30 + nl)); let e = 0; if (/\.wav$/.test(nm)) { const dv = new DataView(z.buffer, i + 30 + nl + 44, Math.min(sz - 44, 400000)); for (let k = 0; k + 2 < dv.byteLength; k += 30) { const v = Math.abs(dv.getInt16(k + 1, true)); if (v > e) e = v; } } out.push(nm + ":" + (e > 1000 ? "sound" : "silent")); i += 30 + nl + sz; } return out; });
+      assert(z.some((n) => /Sampler kit\.wav:sound/.test(n)) && z.some((n) => /Door knock\.wav:sound/.test(n)) && z.some((n) => /Sampler kit\.mid/.test(n)), "stems: " + z.join(", "));
+      await pg.locator("#exC").click(); await pg.screenshot({ path: `/tmp/aud/tost-both-${w}.png` }); await pg.locator("#lvBack").click(); await pg.waitForTimeout(300);
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 

@@ -7711,7 +7711,7 @@ function renderSampler(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=tr
       '<div class="rlab" style="display:block;margin:14px 0 4px">🥁 Beat</div>'+
       '<div id="spGrid">'+gridH+'</div>'+
       '<div class="rrow2"><span class="rlab">Tempo</span><input type="range" min="60" max="140" value="'+SAMP.bpm+'" id="spBpm" style="flex:1"><b id="spBpmV" style="min-width:52px;text-align:right">'+SAMP.bpm+' bpm</b></div>'+
-      '<div class="actions" style="justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="spPlay">'+(SAMP.playing?"⏸ Stop":"▶ Play")+'</button><button class="btn ghost" id="spClrGrid">Clear grid</button><button class="btn ghost" id="spSend">📤 Send to My beats</button><button class="btn ghost" id="spLoopDl">⬇ Loop WAV</button></div><div class="site-note" id="spSendMsg" style="text-align:center;min-height:1em"></div>'+
+      '<div class="actions" style="justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="spPlay">'+(SAMP.playing?"⏸ Stop":"▶ Play")+'</button><button class="btn ghost" id="spClrGrid">Clear grid</button><button class="btn ghost" id="spSend">📤 Send to My beats</button><button class="btn ghost" id="spLoopDl">⬇ Loop WAV</button><button class="btn ghost" id="spToSt">➜ Studio</button></div><div class="site-note" id="spSendMsg" style="text-align:center;min-height:1em"></div>'+
       '<div class="rrow2" style="margin-top:14px"><span class="rlab">Save</span><input id="spKitName" placeholder="name this kit" style="flex:1;background:rgba(255,255,255,.06);color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px"><button class="btn" id="spSave" style="margin-left:8px">💾</button></div>'+
       '<div id="spKits">'+kitsH+'</div>'+
       '<div class="site-note" style="margin-top:10px">Only load sounds you have the rights to — your own recordings, your productions, or royalty-free packs. Build your library here.</div></div>';
@@ -7744,6 +7744,7 @@ function renderSampler(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=tr
     const bp=$("#spBpm");if(bp)bp.oninput=()=>{SAMP.bpm=+bp.value;$("#spBpmV").textContent=SAMP.bpm+" bpm";};
     $("#spPlay").onclick=sampStart;
     {const sb=$("#spSend");if(sb)sb.onclick=()=>{const m=$("#spSendMsg");if(m)m.textContent="Rendering 2 bars…";sampRenderToBeats(2).then(()=>{if(m)m.innerHTML="✓ Saved to <b>My beats</b> — load it in the Lyric Lab or Write + Beat Lab.";}).catch(()=>{if(m)m.textContent="Add some hits to the grid first.";});};}
+    {const ts=$("#spToSt");if(ts)ts.onclick=()=>{const m=$("#spSendMsg");if(m)m.textContent="Sending your kit and beat to Studio…";sampToStudio().then(()=>{sampStop();spPlaceClose();try{teardown&&teardown();}catch(e){}liveOpen();}).catch(()=>{if(m)m.textContent="Put a sound on a pad first.";});};}
     {const ld=$("#spLoopDl");if(ld)ld.onclick=()=>{const m=$("#spSendMsg");if(m)m.textContent="Bouncing 2 bars…";sampRenderLoop(2).then(r=>{const nm2="MMU beat "+r.bpm+" BPM";swShareFile(new Blob([bufferToWav(r.buf)],{type:"audio/wav"}),nm2+".wav");if(m)m.textContent="WAV ready: "+nm2+".wav — 2 bars that loop seamlessly. In Ableton, set the clip to "+r.bpm+" BPM.";}).catch(()=>{if(m)m.textContent="Add some hits to the grid first.";});};}
     $("#spClrGrid").onclick=()=>{SAMP.grid=Array.from({length:SAMP.pads.length},()=>new Array(16).fill(false));draw();};
     $("#spSave").onclick=()=>{const n=($("#spKitName").value||"My kit").trim();msg("saving…");sampSaveKit(n).then(()=>{msg("Saved kit “"+n+"”.");if(activeId())addBeans(3);draw();});};
@@ -7751,6 +7752,15 @@ function renderSampler(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidden=tr
     document.querySelectorAll(".spKitDel").forEach(b=>{b.onclick=()=>{const n=b.dataset.n;const kits=sampKits().filter(k=>k.name!==n);save(mk("samp","kits"),kits);for(let i=0;i<SAMP_MAX;i++){idbDel("samp-"+n+"-"+i);idbDel("samp-"+n+"-"+i+"-L");}draw();};});
   }
 }
+/* ➜ Studio: leave a note for Studio to pick up when it opens (the audio itself goes into this device's storage) */
+function lvInboxAdd(it){try{const l=JSON.parse(localStorage.getItem("lv-inbox")||"[]");l.push(it);localStorage.setItem("lv-inbox",JSON.stringify(l));}catch(e){}}
+/* the kit (every pad with its trims, envelope and layer) + the beat as an editable pattern */
+function sampToStudio(){sampRows();const id=Date.now().toString(36),pads=[],jobs=[];
+  SAMP.pads.forEach((p,i)=>{if(!p||!p.buf){pads.push(null);return;}const key="lv-k-"+id+"-"+i,m={name:p.name,key:key,rate:p.rate||1,st:p.st,en:p.en,atk:p.atk,rel:p.rel,vol:p.vol,rev:!!p.rev};jobs.push(idbPut(key,new Blob([bufferToWav(p.buf)],{type:"audio/wav"})));
+    if(p.lay&&p.lay.buf){m.layKey=key+"-L";m.lay={name:p.lay.name,vol:p.lay.vol||0,tune:p.lay.tune||0,at:p.lay.at||0};jobs.push(idbPut(m.layKey,new Blob([bufferToWav(p.lay.buf)],{type:"audio/wav"})));}pads.push(m);});
+  if(!pads.some(Boolean))return Promise.reject(new Error("empty"));
+  const grid=SAMP.grid.slice(0,SAMP.pads.length).map((r,i)=>SAMP.mute[i]?r.map(()=>false):r.slice());
+  return Promise.all(jobs).then(()=>{lvInboxAdd({k:"kit",name:"Sampler kit",bpm:SAMP.bpm,pads:pads,grid:grid});});}
 /* sounds waiting to be placed (each catch or track keeps its own pieces; newest first) */
 function spChopSrc(s,m){s.slices=(m==="auto"?detectSlices(s.buf,16):sliceEven(s.buf,+m));const sh=(String(s.name).trim().split(/\s+/)[0]||"Piece").slice(0,6);s.slices.forEach((x,i)=>{x.name=sh+" "+(i+1);});}
 function spSrcAdd(buf,name){const s={name:String(name||"Sound").slice(0,24),buf,slices:[]};spChopSrc(s,"auto");SAMP.srcs.unshift(s);if(SAMP.srcs.length>6)SAMP.srcs.pop();return s;}
@@ -7848,7 +7858,7 @@ function renderPianoRoll(clipId){if(toneRAF)cancelAnimationFrame(toneRAF);home.h
   draw();
 }
 /* the Ableton-style Studio lives in /live/*.js and loads the first time it's opened */
-const LIVE_PARTS=["lv-1-core","lv-2-engine","lv-3-session","lv-4-arr","lv-5-detail","lv-6-app","lv-7-auto","lv-8-pro","lv-9-proui","lv-10-export"],LIVE_VER="5";
+const LIVE_PARTS=["lv-1-core","lv-2-engine","lv-3-session","lv-4-arr","lv-5-detail","lv-6-app","lv-7-auto","lv-8-pro","lv-9-proui","lv-10-export","lv-11-inbox"],LIVE_VER="6";
 function liveOpen(){if(window.lvOpen){window.lvOpen();return;}home.hidden=true;view.hidden=false;view.innerHTML='<div class="panel" style="text-align:center;padding:40px">Loading Studio…</div>';
   let i=0;const next=()=>{if(i>=LIVE_PARTS.length){if(window.lvOpen)window.lvOpen();return;}const sc=document.createElement("script");sc.src="/live/"+LIVE_PARTS[i++]+".js?v="+LIVE_VER;sc.onload=next;sc.onerror=()=>{view.innerHTML='<div class="panel" style="text-align:center;padding:40px">Couldn’t load the Studio — check your connection. <button class="btn" onclick="renderStudio()">Open Classic Studio</button></div>';};document.head.appendChild(sc);};next();}
 function renderStudio(){
@@ -10804,7 +10814,7 @@ function renderSoundCatcher(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidd
         (SC.layers.length<4?'<div class="rchips tight" style="margin-top:6px"><button class="rchip" id="scLRec">● Catch a layer</button><button class="rchip" id="scLLib">＋ From your library</button></div>':'<div class="site-note">4 layers is the most.</div>')+'</div>'+
       '<div class="rrow2" style="margin-top:10px"><span class="rlab">Name</span><input id="scName" class="pin-input name" maxlength="28" placeholder="name your sound" value="'+esc(SC.name)+'" style="flex:1;margin:0;min-width:0"></div>'+
       '<div class="rrow2" style="margin-top:6px"><span class="rlab">Type</span><span class="rchips tight" id="scCats"></span></div>'+
-      '<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" id="scSave">💾 Save to Library</button><button class="btn ghost" id="scToSp">🎛 Send to Sampler</button><button class="btn ghost" id="scDl">⬇ WAV file</button></div></div>'+
+      '<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" id="scSave">💾 Save to Library</button><button class="btn ghost" id="scToSp">🎛 Send to Sampler</button><button class="btn ghost" id="scToSt">➜ Studio</button><button class="btn ghost" id="scDl">⬇ WAV file</button></div></div>'+
       '<div class="rrow2" style="justify-content:center;margin-top:8px"><button class="rchip sm" id="scOpen">📂 Open a recording</button><input type="file" id="scFile" accept="audio/*,video/*" hidden></div>'+
       '<div class="feedback" id="scFb" style="min-height:22px"></div></div>';
     $("#eBack").onclick=function(){scStopRec();scStopPlay();goHome();};
@@ -10833,6 +10843,9 @@ function renderSoundCatcher(){if(toneRAF)cancelAnimationFrame(toneRAF);home.hidd
     $("#scToSp").onclick=function(){if(SC.busy)return;SC.busy=true;fb("Chopping it up…");scStopPlay();scRender().then(function(buf){var nm=(SC.name||"").trim()||"Caught sound";
         spSrcAdd(buf,nm);SC.busy=false;SAMP.fromCatcher=nm;try{useEv("done","Sound Catcher → Sampler");}catch(e){}renderSampler();})
       .catch(function(){SC.busy=false;fb("Couldn't send it — try again.");});};
+    $("#scToSt").onclick=function(){if(SC.busy)return;SC.busy=true;fb("Sending to Studio…");scStopPlay();scRender().then(function(buf){var nm=(SC.name||"").trim()||"Caught sound";
+        return stuAddClip(new Blob([bufferToWav(buf)],{type:"audio/wav"}),{name:nm,kind:"audio",src:"catcher",dur:buf.duration}).then(function(id){if(!id)throw new Error("save");lvInboxAdd({k:"clip",id:id,name:nm});SC.busy=false;try{useEv("done","Sound Catcher → Studio");}catch(e){}try{teardown&&teardown();}catch(e){}liveOpen();});})
+      .catch(function(){SC.busy=false;fb("Couldn't send it — your device may be out of space.");});};
     $("#scDl").onclick=function(){fb("Bouncing…");scRender().then(function(buf){var nm=((SC.name||"").trim()||"Caught sound").replace(/[\\/:*?"<>|]+/g,"");swShareFile(new Blob([bufferToWav(buf)],{type:"audio/wav"}),nm+".wav");fb("WAV ready: "+esc(nm)+".wav (44.1/48 kHz, 16-bit) — drop it into Ableton or any DAW.");}).catch(function(){fb("Couldn't make the file.");});};}
   function fb(h){var e=$("#scFb");if(e)e.innerHTML=h;}
   function bindWave(){var cv=$("#scWave");if(!cv||!SC.raw)return;var drag=null;
