@@ -2854,6 +2854,47 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Studio Export — a Sampler beat goes on the Arrangement with the browser's +, then ⬇ Export makes a mastered song (WAV at −10 LUFS, MP3 that plays), a stems zip (every track + full mix + read-me, same length) and a seamless loop; Studio still saves your set; phone-size dialog fits", async () => {
+    for (const [w, h] of [[1366, 768], [390, 844]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000 }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.evaluate(() => { window.__f = []; swShareFile = (blob, name) => window.__f.push({ name, blob }); });
+      const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Sampler"); await pg.waitForTimeout(400);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Sampler$/ }) }).first().click(); for (let k = 0; k < 30 && !(await pg.locator("#spGrid .spcell").count()); k++) await pg.waitForTimeout(250);
+      for (const [r, c] of [[0, 0], [0, 8], [1, 4], [1, 12], [2, 2], [2, 6]]) await pg.locator("#spGrid .sprow").nth(r).locator(".spcell").nth(c).click();
+      await pg.locator("#spSend").click(); for (let k = 0; k < 20 && !/✓/.test(await pg.locator("#spSendMsg").innerText()); k++) await pg.waitForTimeout(250);
+      await pg.locator("#eBack").click(); await pg.waitForTimeout(500);
+      await q.fill(""); await q.click(); await pg.keyboard.type("Studio"); await pg.waitForTimeout(400);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Studio$/ }) }).first().click(); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
+      await pg.locator("#lvVA").click(); await pg.waitForTimeout(300);
+      if (!(await pg.locator("#lvBr .lvBrC").first().isVisible())) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); }
+      await pg.locator("#lvBr .lvBrC", { hasText: "Clips" }).click(); await pg.waitForTimeout(300);
+      await pg.locator("#lvBr .lvBrI").filter({ hasText: "Sampler beat" }).first().locator(".add").click(); await pg.waitForTimeout(1000);
+      const placed = await pg.evaluate(() => LV.set.tracks.filter((t) => t.arr.length).map((t) => t.name + "@" + t.arr[0].start)); assert(placed.length === 1 && /@0$/.test(placed[0]), "the beat didn't land on the timeline at bar 1: " + placed);
+      if (await pg.locator("#lvBr .lvBrC").first().isVisible() && w < 1000) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(200); }
+      await pg.locator("#lvExpB").click(); await pg.waitForTimeout(300);
+      const fits = await pg.evaluate(() => { const r = document.querySelector("#lvExpM .bx").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }); assert(fits, "Export dialog runs off screen at " + w);
+      await pg.screenshot({ path: `/tmp/aud/export-${w}.png` });
+      const run = async (k, extra) => { await pg.locator(`[data-ek="${k}"]`).click(); for (const e of extra || []) await pg.locator(e).click(); await pg.locator("#exGo").click(); for (let i = 0; i < 160 && !/✓|Couldn|Nothing|Set the/.test(await pg.locator("#exRes").innerText()); i++) await pg.waitForTimeout(250); return pg.locator("#exRes").innerText(); };
+      let r = await run("song", ['[data-eg="fmt"][data-ev="wav"]', '[data-eg="loud"][data-ev="full"]']); assert(/✓/.test(r), "song: " + r);
+      r = await run("song", ['[data-eg="fmt"][data-ev="mp3"]']); assert(/✓.*\.mp3/.test(r), "mp3: " + r);
+      r = await run("stems"); assert(/✓.*stems/.test(r), "stems: " + r);
+      r = await run("loop"); assert(/✓.*loops seamlessly/.test(r), "loop: " + r);
+      const chk = await pg.evaluate(async () => { const f = window.__f, out = {}; const dec = async (blob) => await ac().decodeAudioData(await blob.arrayBuffer());
+        const wav = await dec(f[0].blob); out.lufs = lvKWeightLufs(wav); out.peak = lvPeakDb(wav); out.wavName = f[0].name;
+        const mp3 = await dec(f[1].blob); out.mp3 = mp3.duration; out.mp3Lufs = lvKWeightLufs(mp3);
+        const z = new Uint8Array(await f[2].blob.arrayBuffer()), names = []; let i = 0; while (i < z.length - 30 && z[i] === 0x50 && z[i + 1] === 0x4b && z[i + 2] === 3) { const sz = z[i + 18] | z[i + 19] << 8 | z[i + 20] << 16 | z[i + 21] << 24, nl = z[i + 26] | z[i + 27] << 8; names.push(new TextDecoder().decode(z.slice(i + 30, i + 30 + nl))); i += 30 + nl + sz; } out.zip = names;
+        const loop = await dec(f[3].blob); out.loop = loop.duration; out.bars = LV.set.loop.l * 60 / LV.set.bpm; out.saved = !!localStorage.getItem(Object.keys(localStorage).find((k) => /set-/.test(k)) || "x"); return out; });
+      assert(Math.abs(chk.lufs + 10) < 1 && chk.peak <= -0.9, "song isn't mastered: " + JSON.stringify(chk));
+      assert(chk.mp3 > 2 && Math.abs(chk.mp3Lufs + 10) < 1.5, "mp3 doesn't play right: " + JSON.stringify(chk));
+      assert(chk.zip[0] === "00 Full mix.wav" && chk.zip.some((n) => /^01 .*\.wav$/.test(n)) && chk.zip.includes("Read me.txt"), "zip: " + chk.zip.join(","));
+      assert(Math.abs(chk.loop - chk.bars) < 0.01, "loop length: " + JSON.stringify(chk));
+      assert(chk.saved, "Studio stopped saving the set");
+      await pg.locator("#exC").click(); await pg.locator("#lvBack").click(); await pg.waitForTimeout(400);
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
   await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
