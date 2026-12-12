@@ -3739,7 +3739,7 @@ await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps 
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
     await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
-    assert((await pg.locator("#rmSeq .rmStep").count()) === 16, "Steady pulse should show 16 step pads");
+    assert((await pg.locator("#rmSeq .rmStep").count()) === 8, "Steady pulse should show 8 step pads (8th notes)");
     const rr = (await pg.locator("[data-rmr]").allTextContents()).join(","); assert(/16/.test(rr) && /32/.test(rr) && /Endless/.test(rr), "long-run options missing: " + rr);
     assert(/\b4\b/.test(await pg.locator("[data-rmr].sel").first().textContent()), "4 rounds should be the default");
     await pg.locator("#rmStart").click(); let green = 0;
@@ -3775,6 +3775,12 @@ await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — strai
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
     await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
     assert(/Every tap/.test(await pg.locator("[data-rmding].sel").first().textContent()), "Tap sound should default to Every tap");
+    await pg.evaluate(() => { const c = window.click; window.__tapSnd = 0; window.click = function (t) { try { if (Math.abs(t - AC.currentTime) < 0.02) window.__tapSnd++; } catch (e) {} return c.apply(this, arguments); }; });
+    assert((await pg.locator("#rmSeq .rmStep").count()) === 8, "Steady pulse should show 8 big pads (8th notes)");
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.locator("[data-rmp]", { hasText: "Eighths" }).click(); await pg.waitForTimeout(300);
+    const bx = await pg.locator("#rmSeq .rmStep").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.width)]; }));
+    assert(bx.length === 8 && new Set(bx.map((x) => x[0])).size === 2 && bx.every((x) => x[1] >= 90 && x[2] >= 70), "on a phone, 8th-note rhythms should be 2 rows of 4 big pads: " + JSON.stringify(bx));
+    await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(200);
     await pg.locator("[data-rmp]", { hasText: "Sixteenths" }).click(); await pg.waitForTimeout(300);
     await pg.locator("#rmStart").click();
     const fb = await pg.evaluate(async () => { await new Promise((r) => setTimeout(r, 450)); const a = AC, t0 = CLICKLOG[0].t, c16 = 60 / 80 / 4, start = t0 + 2 * (60 / 80 * 4);
@@ -3783,13 +3789,13 @@ await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — strai
         const el = document.getElementById("rmTap"); el.classList.remove("g", "yel", "miss"); document.dispatchEvent(new KeyboardEvent("keydown", { key: i % 2 ? "j" : "f", code: i % 2 ? "KeyJ" : "KeyF", bubbles: true })); const m = el.className.match(/\b(g|yel|miss)\b/); out.push(m ? m[1] : "none"); }
       return out; });
     assert(fb.length === 16 && fb.every((x) => x === "g" || x === "yel"), "every 16th (F/J keys) should count, incl. the last note and an early first note: " + fb.join(","));
-    assert((await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length)) >= 16, "every tap should make a sound");
+    assert((await pg.evaluate(() => window.__tapSnd)) >= 16, "every tap should play the pattern's sound (" + (await pg.evaluate(() => window.__tapSnd)) + ")");
     await pg.locator("#rmStart").click(); await pg.waitForTimeout(300);
     await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
     await pg.locator("#rmMidi").click(); await pg.waitForFunction(() => /Test pads/.test(document.getElementById("rmMidi").textContent), null, { timeout: 3000 });
     await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
-    const n1 = await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length); await pg.evaluate(() => window.__pad(100)); await pg.evaluate(() => window.__pad(0));
-    assert((await pg.evaluate(() => window.__osc.filter((f) => f === 1150).length)) === n1 + 1, "a MIDI pad hit should tap (note-off/velocity 0 should not)");
+    const n1 = await pg.evaluate(() => window.__tapSnd); await pg.evaluate(() => window.__pad(100)); await pg.evaluate(() => window.__pad(0));
+    assert((await pg.evaluate(() => window.__tapSnd)) === n1 + 1, "a MIDI pad hit should tap (note-off/velocity 0 should not)");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 

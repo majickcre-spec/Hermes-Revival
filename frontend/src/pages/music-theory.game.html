@@ -17264,7 +17264,8 @@ RM_PATS.forEach(function(p){p.cpb=p.pat.length;});
 function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
   const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4,ding:2},load(mk("rhythmmind","cfg"),{}));
   /* a ding when a tap is on time (green: bright, yellow: soft), on the click bus so the Click volume applies */
-  /* Tap sound (Dec 11): 2 = every tap plays a woodblock so you hear yourself, 1 = a ding only when on time, 0 = off */
+  /* Tap sound (Dec 11): 2 = every tap plays the pattern's own sound (the click it played, the snare in a kit groove) so you hear yourself playing it, 1 = a ding only when on time, 0 = off */
+  const tapSnd=()=>{try{const t=ac().currentTime;if(P().src){const k=P().src.kit;if(k&&k.snare&&k.snare.length){htKitStep({kit:{kick:[],snare:[0],hat:[],kit:k.kit}},0,t,1);return;}}click(t,"beat");}catch(e){}};
   const tock=()=>{try{const a=ac(),t=a.currentTime,o=a.createOscillator(),e=a.createGain();o.type="triangle";o.frequency.value=1150;o.frequency.setValueAtTime(1150,t);o.frequency.exponentialRampToValueAtTime(720,t+0.04);e.gain.setValueAtTime(0.0001,t);e.gain.exponentialRampToValueAtTime(0.55,t+0.002);e.gain.exponentialRampToValueAtTime(0.0001,t+0.09);o.connect(e);e.connect(clickBus(a));o.start(t);o.stop(t+0.12);}catch(e){}};
   /* when the finger landed, on the audio clock as heard (iPhone reports the speaker delay here), not when the code got to it */
   const tapTime=ev=>{const a=ac();try{if(ev&&ev.timeStamp&&a.getOutputTimestamp){const ts=a.getOutputTimestamp();if(ts&&ts.contextTime>0&&ts.performanceTime>0){const t=ts.contextTime+(ev.timeStamp-ts.performanceTime)/1000;if(Math.abs(t-a.currentTime)<0.5)return t;}}}catch(x){}return a.currentTime;};
@@ -17287,15 +17288,16 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
   teardown=()=>{running=false;if(schID)clearInterval(schID);if(raf)cancelAnimationFrame(raf);document.removeEventListener("keydown",onKey);try{if(midiAcc){midiAcc.removeEventListener("statechange",midiHook);midiAcc.inputs.forEach(i=>i.removeEventListener("midimessage",onMidi));}}catch(e){}};
   function saveCfg(){save(mk("rhythmmind","cfg"),cfg);}
   function bestFor(id){const arr=load(mk("rhythmmind","best"),[]).filter(x=>(x.pat||"pulse")===id);if(!arr.length)return null;let b=null;arr.forEach(x=>{const k=gradeOf(x.ms,x.bpm||80,x.miss||0);if(!b||k<b.k||(k===b.k&&x.bpm>b.bpm))b={k:k,bpm:x.bpm||80};});return b;}
-  function cellsHTML(){const p=P(),cpb=p.cpb,narrow=(view.clientWidth||window.innerWidth)<640,cols=narrow?2*p.div:4*p.div,lab=p.div===4?["","e","&","a"]:p.div===3?["","&","a"]:["","&"];
+  /* rhythms with no 16th notes show as 8th-note pads (8 a bar); on a phone the pads sit in rows of 4 (one beat of 16ths or two beats of 8ths a row), big enough to tap */
+  function cellsHTML(){const p=P(),cpb=p.cpb,narrow=(view.clientWidth||window.innerWidth)<640,st=(p.div===4&&p.pat.split("").every((c,i)=>c!=="X"||i%2===0))?2:1,per=p.div/st,cols=narrow?((p.bars||1)>1?8:p.div===3?6:4):4*per,rows=Math.ceil(cpb/st/cols),lab=st===2?["","&"]:p.div===4?["","e","&","a"]:p.div===3?["","&","a"]:["","&"];
     let h='<style>.rmSeq{display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:5px;margin:12px 0 16px;user-select:none;-webkit-user-select:none;touch-action:manipulation;cursor:pointer}'+
-      '.rmStep{height:'+(narrow?(cpb>16?'56px':'72px'):'clamp(72px,9vw,'+(cpb>16?'96':'124')+'px)')+';border-radius:10px;background:#191d24;border:1px solid #2a303a;display:flex;align-items:flex-end;justify-content:center;font:700 .9rem system-ui,sans-serif;color:#6b7280;padding-bottom:4px;transition:background .07s,box-shadow .07s}'+
+      '.rmStep{height:'+(narrow?(rows<=2?'96px':rows<=4?'66px':'54px'):'clamp(72px,9vw,'+(cpb>16?'96':'124')+'px)')+';border-radius:12px;background:#191d24;border:1px solid #2a303a;display:flex;align-items:flex-end;justify-content:center;font:700 '+(narrow&&rows<=2?'1.15rem':'.9rem')+' system-ui,sans-serif;color:#6b7280;padding-bottom:6px;transition:background .07s,box-shadow .07s}'+
       '.rmStep.b1{margin-left:10px}.rmStep.x{background:#4a3a18;border-color:#c9972f;color:#ffd27a}.rmStep.on{box-shadow:inset 0 0 0 2px #fff;filter:brightness(1.7)}'+
       '.rmStep.g{background:#2fbf71!important;border-color:#7ff0b0!important;color:#062!important}.rmStep.yel{background:#d9a52b!important;border-color:#ffd27a!important;color:#330!important}'+
       '#rmTap.g{background:#2fbf71!important;color:#041!important}#rmTap.yel{background:#d9a52b!important}#rmTap.miss{background:#7a2e2e!important}</style>'+
       '<div class="rmSeq" data-nocz id="rmSeq">';
-    for(let i=0;i<cpb;i++){const hit=p.pat[i]==="X",bs=i%p.div===0;
-      h+='<div class="rmStep'+(hit?" x":"")+(bs&&i%cols>0?" b1":"")+'" data-rmc="'+i+'">'+(bs?((i/p.div)%4+1):lab[i%p.div])+'</div>';}
+    let k=0;for(let i=0;i<cpb;i+=st){const hit=p.pat[i]==="X",bs=i%p.div===0;
+      h+='<div class="rmStep'+(hit?" x":"")+(bs&&k%cols>0&&!narrow?" b1":"")+'" data-rmc="'+i+'">'+(bs?((i/p.div)%4+1):lab[(i%p.div)/st])+'</div>';k++;}
     return h+'</div>';}
   function draw(){
     const p=P(),best=bestFor(p.id);
@@ -17328,9 +17330,9 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     $("#rmStart").onclick=()=>{if(running)stopR(true);else startR();};
     const tp=$("#rmTap");tp.addEventListener("pointerdown",e=>{e.preventDefault();tap(e);});tp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();tap(e);}});const sq=$("#rmSeq");if(sq)sq.addEventListener("pointerdown",e=>{e.preventDefault();tap(e);});
   }
-  function light(i){const cs=view.querySelectorAll("[data-rmc]");if(lit>=0&&cs[lit])cs[lit].classList.remove("on");if(i>=0&&cs[i])cs[i].classList.add("on");lit=i;}
+  function light(i){const o=view.querySelector(".rmStep.on");if(o)o.classList.remove("on");const c=i>=0?view.querySelector('[data-rmc="'+i+'"]'):null;if(c)c.classList.add("on");lit=i;}
   /* a tap counts from the end of the count-in on, so one a hair early on the first silent note, or a hair late on the last, is no longer thrown away */
-  function tap(ev){if(cfg.ding===2)tock();if(!running||phase==="count")return;const t=tapTime(ev);taps.push(t);const p=P(),e8=60/cfg.bpm/2;
+  function tap(ev){if(cfg.ding===2)tapSnd();if(!running||phase==="count")return;const t=tapTime(ev);taps.push(t);const p=P(),e8=60/cfg.bpm/2;
     let best=null;expect.forEach(e=>{const d=t-e.t;if(!best||Math.abs(d)<Math.abs(best.d))best={d:d,ic:e.ic};});
     if(best&&Math.abs(best.d)>winOf(p))best=null;if(!best&&phase!=="silent")return;
     const ad=best?Math.abs(best.d):9,cls=ad<=Math.max(0.03,e8*0.12)?"g":ad<=Math.max(0.06,e8*0.25)?"yel":"miss";
