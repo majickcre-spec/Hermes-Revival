@@ -2828,6 +2828,32 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Studio is back on Create — opens with no errors at phone, landscape and laptop sizes; Arrangement and File are on screen in phone landscape; heart and brain buttons stay off the mixer; a Sampler beat sent to My beats shows in Studio's Clips", async () => {
+    for (const [w, h] of [[390, 844], [844, 390], [1366, 768]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000 }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      if (w === 390) { // a beat from the Sampler first
+        const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Sampler"); await pg.waitForTimeout(400);
+        await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Sampler$/ }) }).first().click(); for (let k = 0; k < 30 && !(await pg.locator("#spGrid .spcell").count()); k++) await pg.waitForTimeout(250);
+        await pg.locator("#spGrid .sprow").first().locator(".spcell").first().click(); await pg.locator("#spSend").click(); for (let k = 0; k < 20 && !/✓/.test(await pg.locator("#spSendMsg").innerText()); k++) await pg.waitForTimeout(250);
+        assert(/My beats/.test(await pg.locator("#spSendMsg").innerText()), "Send to My beats failed: " + await pg.locator("#spSendMsg").innerText());
+        await pg.locator("#eBack").click(); await pg.waitForTimeout(500); }
+      const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type("Studio"); await pg.waitForTimeout(400);
+      const card = pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Studio$/ }) }).first(); assert(await card.count(), "Studio card is hidden");
+      await card.click(); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
+      const arr = pg.locator('#lv button[title^="Arrangement View"]'), file = pg.locator("#lvFile");
+      const inView = async (l) => pg.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }, await l.elementHandle());
+      assert(await inView(arr) && await inView(file), w + "x" + h + ": Arrangement or File is off screen");
+      await arr.click(); await pg.waitForTimeout(600); assert((await pg.evaluate(() => LV.view)) === "arr", "Arrangement didn't open");
+      const hit = await pg.evaluate(() => { const f = document.getElementById("sensFab"); if (!f || !f.offsetParent) return []; const r = f.getBoundingClientRect(); return [...document.querySelectorAll("#lv button,#lv input,#lv select")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom; }).map((e) => e.title || e.textContent.trim()); });
+      assert(!hit.length, "heart button covers " + hit.join(","));
+      if (w === 390) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); const t = await pg.locator("#lvBr").innerText(); assert(/Clips\s*1/.test(t), "the Sampler beat isn't in Studio's Clips: " + t.slice(0, 200)); }
+      await pg.screenshot({ path: `/tmp/aud/studio-${w}.png` });
+      await pg.locator("#lvBack").click(); await pg.waitForTimeout(500); assert(await pg.locator("#homeSearch").isVisible(), "← didn't come home");
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
   await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {

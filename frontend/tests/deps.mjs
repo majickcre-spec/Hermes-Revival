@@ -18,6 +18,7 @@ function parts(src) {
 }
 /* features: which code belongs to which feature, and the walkthroughs that prove it still works (Travis's protected flows) */
 const FEATURES = [
+  ["Studio", /^(liveOpen|LIVE_|renderStudio|studio[A-Z]|stu[A-Z]|STU$|LV_|lv[A-Z]|beatClipSave|dkRenderClip)/, ["REAL TAPS: Studio is back"]],
   ["Sound Catcher + Sampler", /^(renderSoundCatcher|renderSampler|sc[A-Z]|SC$|samp[A-Z]|SAMP|sp[A-Z]|SPPL|detectSlices|sliceEven|makeSliceBuf)/, ["REAL TAPS: Sound Catcher — record a sound", "Sound Catcher → Sampler", "Sound Catcher playhead"]],
   ["Karaoke", /^(renderKaraoke|renderKkSing|kk[A-Z]|KK|findVideos|addSong)/, ["REAL TAPS: Karaoke — add singers", "Singer-Songwriter genre", "rhythm score doesn", "Karaoke on a computer inside", "Karaoke on iPhone size", "Karaoke melody file with words", "Karaoke never strands", "built-in carols", "every carol shows its words", "leaderboard keeps singers straight", "never hangs on the mic", "carol words show while it plays on a big screen", "recorded take", "grading spreads singers out", "Scale Ear Trainer — after you answer", "Rap & Flow — every groove"]],
   ["Vocal genre training", /^(vx|VX|renderStyleMenu|toneMenu|voxOpen|voxScreen|renderTone|playSing)/, ["Sing in a style is honest", "after watching a reference", "Singer-Songwriter hears you"]],
