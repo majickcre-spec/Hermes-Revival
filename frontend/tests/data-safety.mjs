@@ -2760,32 +2760,100 @@ export async function run() {
     }
   });
 
-  await S.test("REAL TAPS: Sound Catcher → Sampler — three hits caught, Send to Sampler chops them into 3 pieces on the hits, Fill all pads puts them on pads, Whole sound → pad works, a programmed step plays them", async () => {
+  await S.test("REAL TAPS: Sound Catcher → Sampler — three hits caught, Send to Sampler cuts them into 3 pieces; → pad puts a piece on an empty or new pad (the kick stays), swap and layer by choice; a second catch keeps the first; the layer is heard with its own volume; the beat plays them; loop and pad WAVs; a kit keeps the layer", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); }
       navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "square"; o.frequency.value = 180; g.gain.value = 0; o.connect(g); g.connect(d); o.start();
-        window.__bang = (on) => g.gain.setTargetAtTime(on ? 0.5 : 0, c.currentTime, 0.004); return d.stream; };
-    });
+        window.__bang = (on, lv) => g.gain.setTargetAtTime(on ? (lv || 0.5) : 0, c.currentTime, 0.004); return d.stream; };
+      window.__files = []; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.evaluate(() => { swShareFile = (blob, name) => window.__files.push({ name, size: blob.size }); });
+    const openSC = async () => { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type("Sound Catcher"); await pg.waitForTimeout(400);
+      await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Sound Catcher$/ }) }).first().click(); await pg.waitForTimeout(800); };
+    const catchHits = async (n, name) => { await pg.locator("#scRec").click(); await pg.waitForTimeout(1200);
+      for (let k = 0; k < n; k++) { await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(180); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(600); }
+      await pg.locator("#scRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => !!SC.raw && !SC.mr)); k++) await pg.waitForTimeout(250);
+      await pg.locator("#scName").fill(name); await pg.locator("#scToSp").click(); for (let k = 0; k < 30 && !(await pg.locator("#spSlices .spsrc").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800); };
+    await openSC(); await catchHits(3, "Three Knocks");
+    assert((await pg.evaluate(() => SAMP.srcs[0].slices.length)) === 3, "expected 3 pieces on the hits");
+    assert(/Three Knocks/.test(await pg.locator("#spMsg").innerText()) && /Three Knocks/i.test(await pg.locator("#spSlices").innerText()), "Sampler didn't say where the sound came from");
+    const kick = await pg.evaluate(() => SAMP.pads[0].name); const before = await pg.evaluate(() => SAMP.pads.map((p) => p && p.name).join(","));
+    // → pad: kick selected, but the piece goes on a new pad
+    await pg.locator("#spSlices .spSlTo").nth(1).click(); await pg.waitForTimeout(300);
+    assert(await pg.locator("#spPlace").isVisible(), "→ pad didn't ask where the piece goes");
+    await pg.screenshot({ path: "/tmp/aud/sp-place.png" });
+    await pg.locator('#spPlace [data-to="new"]').click(); await pg.waitForTimeout(300);
+    let st = await pg.evaluate(() => ({ n: SAMP.pads.length, p8: SAMP.pads[8] && SAMP.pads[8].name, k: SAMP.pads[0].name, rows: document.querySelectorAll("#spGrid .sprow").length }));
+    assert(st.n === 9 && /^Three 1$/.test(st.p8) && st.k === kick && st.rows === 9, "piece should land on new pad 9 with its own row, kick kept: " + JSON.stringify(st));
+    // all pieces on empty / new pads, nothing replaced
+    await pg.locator("#spSlices .spAddAll").first().click(); await pg.waitForTimeout(300);
+    st = await pg.evaluate(() => SAMP.pads.map((p) => p && p.name)); assert(st.length === 12 && st.slice(0, 8).join(",") === before && st.slice(9).every((x) => /^Three \d$/.test(x)), "All pieces replaced a pad: " + st.join(","));
+    // swap out by choice keeps the row's hits
+    await pg.locator('#spGrid .sprow').nth(1).locator(".spcell").nth(4).click();
+    await pg.locator("#spSlices .spSlTo").first().click(); await pg.waitForTimeout(200); await pg.locator('#spPlace [data-to="1"][data-how="swap"]').click(); await pg.waitForTimeout(300);
+    assert((await pg.evaluate(() => SAMP.pads[1].name)) === "Three Knocks" && (await pg.evaluate(() => SAMP.grid[1][4])), "swap didn't land on pad 2 with its hits kept");
+    // a second catch keeps the first
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(500); await openSC(); await catchHits(2, "Two Taps");
+    st = await pg.evaluate(() => SAMP.srcs.map((s) => s.name + ":" + s.slices.length)); assert(st.join(",") === "Two Taps:2,Three Knocks:3", "second catch replaced the first: " + st.join(","));
+    assert((await pg.evaluate(() => SAMP.pads.length)) === 12, "pads changed when a new sound arrived");
+    // layer: Two Taps under the kick, with its own volume
+    await pg.locator("#spSlices .spsrc").first().locator(".spSlTo").first().click(); await pg.waitForTimeout(200);
+    await pg.locator('#spPlace [data-to="0"][data-how="layer"]').click(); await pg.waitForTimeout(400);
+    assert((await pg.evaluate(() => SAMP.sel === 0 && SAMP.pads[0].name === "Kick" && /Two Taps/.test(SAMP.pads[0].lay.name))), "layer didn't go with the kick");
+    assert(await pg.locator('[data-pl="vol"]').isVisible() && await pg.locator('[data-pl="tune"]').isVisible() && /Two Taps/.test(await pg.locator('.sppad[data-i="0"]').innerText()), "layer controls/badge missing");
+    await pg.locator(".splayed").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/aud/sp-layer.png" });
+    const energy = () => pg.evaluate(() => sampRenderPad(SAMP.pads[0]).then((b) => { const d = b.getChannelData(0), s0 = Math.floor(0.25 * b.sampleRate); let e = 0; for (let i = s0; i < d.length; i++) e += d[i] * d[i]; return { e, len: b.duration }; }));
+    const withLayer = await energy();
+    await pg.locator('[data-pl="vol"]').fill("-24"); await pg.waitForTimeout(100); const quiet = await energy();
+    assert(withLayer.e > quiet.e * 4 && withLayer.len > 0.3, "layer volume doesn't change what you hear: " + JSON.stringify([withLayer, quiet]));
+    await pg.locator('[data-pl="vol"]').fill("0");
+    // the beat plays the new pads
+    await pg.evaluate(() => { window.__trig = []; const o = sampTrigger; sampTrigger = function (i) { window.__trig.push(i); return o.apply(this, arguments); }; });
+    await pg.locator('#spGrid .sprow').nth(9).locator(".spcell").first().click(); await pg.locator('#spGrid .sprow').first().locator(".spcell").nth(8).click();
+    await pg.locator("#spPlay").click(); await pg.waitForTimeout(2200); await pg.locator("#spPlay").click();
+    const t = await pg.evaluate(() => window.__trig); assert(t.includes(9) && t.includes(0) && t.includes(1), "the step sequencer didn't play pads 1, 2 and 10: " + JSON.stringify(t));
+    // WAVs for Ableton
+    await pg.locator("#spLoopDl").click(); await pg.waitForTimeout(1500); await pg.locator('.sppad[data-i="0"]').click(); await pg.locator("#spPadDl").click(); await pg.waitForTimeout(1000);
+    const files = await pg.evaluate(() => window.__files); assert(files.some((f) => /^MMU beat 90 BPM\.wav$/.test(f.name) && f.size > 100000) && files.some((f) => f.name === "Kick.wav"), "WAV files: " + JSON.stringify(files));
+    const loopLen = await pg.evaluate(() => sampRenderLoop(2).then((r) => r.buf.duration)); assert(Math.abs(loopLen - 2 * 4 * 60 / 90) < 0.01, "loop isn't exactly 2 bars: " + loopLen);
+    // a kit keeps the extra pads and the layer
+    await pg.locator("#spKitName").fill("Layer kit"); await pg.locator("#spSave").click(); await pg.waitForTimeout(1500);
+    await pg.evaluate(() => { SAMP.pads[0].lay = null; SAMP.pads.length = 8; }); await pg.locator(".spKitLoad").filter({ hasText: "Layer kit" }).click(); await pg.waitForTimeout(1500);
+    st = await pg.evaluate(() => ({ n: SAMP.pads.length, lay: SAMP.pads[0].lay && SAMP.pads[0].lay.name, hit: SAMP.grid[9][0] }));
+    assert(st.n === 12 && /Two Taps/.test(st.lay) && st.hit, "kit lost pads or the layer: " + JSON.stringify(st));
+    const over = await pg.evaluate(() => [...document.querySelectorAll("#view *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && e.offsetParent).map((e) => e.className || e.tagName).slice(0, 5));
+    assert(!over.length, "runs past the right edge: " + over.join(","));
+    await pg.screenshot({ path: "/tmp/aud/sp-pads.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+  await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); }
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "square"; o.frequency.value = 180; g.gain.value = 0; o.connect(g); g.connect(d); o.start();
+        window.__bang = (on) => g.gain.setTargetAtTime(on ? 0.5 : 0, c.currentTime, 0.004); return d.stream; }; });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Sound Catcher"); await pg.waitForTimeout(400);
     await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Sound Catcher$/ }) }).first().click(); await pg.waitForTimeout(800);
-    await pg.locator("#scRec").click(); await pg.waitForTimeout(1200);
-    for (let k = 0; k < 3; k++) { await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(180); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(600); }
+    await pg.locator("#scRec").click(); await pg.waitForTimeout(800); await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(1500); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(500);
     await pg.locator("#scRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => !!SC.raw && !SC.mr)); k++) await pg.waitForTimeout(250);
-    await pg.locator("#scName").fill("Three Knocks");
-    await pg.locator("#scToSp").click(); for (let k = 0; k < 30 && !(await pg.locator("#spSlices").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
-    const n = await pg.evaluate(() => SAMP.slices.length); assert(n === 3, "expected 3 pieces on the hits, got " + n);
-    assert(/Three Knocks/.test(await pg.locator("#spMsg").innerText()) && /Three Knocks/i.test(await pg.locator("#spSlices").innerText()), "Sampler didn't say where the sound came from");
-    await pg.screenshot({ path: "/tmp/aud/sp-arrive.png" });
-    await pg.locator("#spFill").click(); await pg.waitForTimeout(300);
-    assert((await pg.evaluate(() => SAMP.pads.slice(0, 3).map((p) => p && p.name).join(","))) === "Slice 1,Slice 2,Slice 3", "Fill all pads didn't load the pieces");
-    await pg.locator('.sppad[data-i="4"]').click(); await pg.locator('.sppad[data-i="4"]').click(); await pg.locator("#spWhTo").click(); await pg.waitForTimeout(300);
-    assert((await pg.evaluate(() => SAMP.pads[4] && SAMP.pads[4].name)) === "Three Knocks", "Whole sound → pad didn't land on the selected pad");
-    await pg.evaluate(() => { window.__trig = []; const o = sampTrigger; sampTrigger = function (i) { window.__trig.push(i); return o.apply(this, arguments); }; });
-    await pg.locator('#spGrid .sprow').first().locator(".spcell").first().click(); await pg.locator('#spGrid .sprow').nth(1).locator(".spcell").nth(4).click();
-    await pg.locator("#spPlay").click(); await pg.waitForTimeout(2200); await pg.locator("#spPlay").click();
-    const t = await pg.evaluate(() => window.__trig); assert(t.includes(0) && t.includes(1), "the step sequencer didn't play the pieces: " + JSON.stringify(t));
+    for (const [k, v] of [["echo", "80"], ["verb", "80"], ["pitch", "5"]]) { await pg.locator("#scF_" + k).fill(v); await pg.locator("#scF_" + k).dispatchEvent("change"); }
+    // a quiet layer that runs on past the sound
+    await pg.locator("#scPlay").click(); for (let k = 0; k < 40 && !(await pg.evaluate(() => !!SC.play)); k++) await pg.waitForTimeout(100);
+    await pg.waitForTimeout(500);
+    const r = await pg.evaluate(() => { const a = ac(), lat = a.outputLatency || a.baseLatency || 0, el = a.currentTime - SC.playT0 - lat, seg = (SC.b - SC.a) * SC.raw.duration, want = SC.a + (SC.b - SC.a) * Math.min(1, el * Math.pow(2, 5 / 12) / seg), old = SC.a + (SC.b - SC.a) * Math.min(1, (a.currentTime - SC.playT0) / SC.playDur);
+      return { got: scHeadPos(a), want, old, dur: SC.playDur, seg }; });
+    assert(Math.abs(r.got - r.want) < 0.01 && r.dur > r.seg * 1.5 && Math.abs(r.old - r.want) > 0.05, "playhead off: " + JSON.stringify(r));
+    await pg.screenshot({ path: "/tmp/aud/sc-head.png" });
+    await pg.locator("#scPlay").click();
+    // a mic layer comes in at the same level as the main sound
+    await pg.locator("#scLRec").scrollIntoViewIfNeeded(); await pg.locator("#scLRec").click(); await pg.waitForTimeout(800); await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(400); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(400);
+    await pg.locator("#scLRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => SC.layers.length)); k++) await pg.waitForTimeout(250);
+    const pk = await pg.evaluate(() => { const d = SC.layers[0].buf.getChannelData(0); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); return m; });
+    assert(pk > 0.8, "layer came in quiet: peak " + pk);
+    assert((await pg.locator('[data-lv="0"]').getAttribute("max")) === "2", "layer volume can't go above 120%");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
