@@ -3799,6 +3799,25 @@ await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — strai
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: 📱 Inside the iPhone/Android app (Dec 12) no hidden silent track is made (iOS holds the sound session natively) and the metronome still sounds; in Safari it still is", async () => {
+    for (const native of [true, false]) {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript((native) => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); }
+        if (native) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios" };
+        const A = window.Audio; window.__silent = 0; window.Audio = function (src) { if (src && /^data:audio\/wav|^blob:/.test(src)) window.__silent++; return new A(src); }; window.Audio.prototype = A.prototype;
+        const oc = AudioNode.prototype.connect; AudioNode.prototype.connect = function (d, ...r) { const res = oc.call(this, d, ...r); if (d instanceof AudioDestinationNode) { const c = this.context; if (!c.__an) { c.__an = c.createAnalyser(); window.__an = c.__an; } oc.call(this, c.__an); } return res; }; }, native);
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+      await pg.locator("#rmStart").click();
+      const pk = await pg.evaluate(async () => { let pk = 0; const d = new Float32Array(2048); const t0 = performance.now(); while (performance.now() - t0 < 2500) { await new Promise((r) => setTimeout(r, 30)); if (!window.__an) continue; window.__an.getFloatTimeDomainData(d); for (const v of d) pk = Math.max(pk, Math.abs(v)); } return pk; });
+      const n = await pg.evaluate(() => window.__silent); await pg.locator("#rmStart").click();
+      assert(pk > 0.05, (native ? "in the app" : "in Safari") + " the clicks should sound (peak " + pk.toFixed(3) + ")");
+      assert(native ? n === 0 : n >= 1, (native ? "in the app no silent track should be made" : "in Safari the silent track should still be made") + " (" + n + ")");
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });

@@ -1884,7 +1884,10 @@ function loudOverlay(on){var el=document.getElementById("loudBox");if(!on){if(el
   loudStart();clearInterval(LOUD._ui);LOUD._ui=setInterval(function(){var r=loudRead(),G=loudGoal(),ok=r.S>=G-LOUD_STD.tol&&r.S<=G+LOUD_STD.tol,col=r.S<-60?"#888":ok?"#3fcf7a":r.S<G?"#7fb4ff":"#ff8f8c";
     el.innerHTML='<span style="color:#f5be46">🔊 LUFS</span><span>M '+(r.M<-60?"–":r.M)+'</span><span style="color:'+col+'">S '+(r.S<-60?"–":r.S)+'</span><span>I '+(r.I<-60?"–":r.I)+'</span><span style="opacity:.8">peak '+(r.peak<-60?"–":r.peak)+'</span><span style="opacity:.6">goal '+G+'±'+LOUD_STD.tol+' · tap to reset</span>';},250);}
 function micLive(){if(MIC_PEND>0)return true;MIC_LIVE=MIC_LIVE.filter(function(st){return st.getAudioTracks().some(function(t){return t.readyState==="live";});});return MIC_LIVE.length>0;}
+/* Inside the iPhone/Android app (Capacitor) iOS itself holds a playback audio session, so the hidden silent track that Safari needed is skipped: it could knock the sound out. */
+function inNativeApp(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());}catch(e){return false;}}
 function audioPlaybackCategory(){outLevel();try{if(navigator.audioSession){if(!micLive()){if(navigator.audioSession.type!=="playback")navigator.audioSession.type="playback";}}}catch(e){}
+  if(inNativeApp())return;
   try{if(typeof BGK!=="undefined"&&BGK.el&&BGK.on){if(_silentEl&&!_silentEl.paused)_silentEl.pause();return;} /* the session's own player keeps iPhone awake — never two players at once */
     var sr=AC?AC.sampleRate:48000;if(_silentEl&&_silentEl._sr!==sr){try{_silentEl.pause();}catch(e){}_silentEl=null;}
     if(!_silentEl){_silentEl=new Audio(_silentWavURL(sr));_silentEl._sr=sr;_silentEl.loop=true;_silentEl.setAttribute("playsinline","");_silentEl.setAttribute("webkit-playsinline","");_silentEl.preload="auto";}if(_silentEl.paused)_silentEl.play().catch(function(){});}catch(e){}}
