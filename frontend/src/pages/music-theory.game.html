@@ -16922,7 +16922,8 @@ function renderJourney(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if(to
 var PB={spd:load("mjk-pbspd","std"),rounds:load("mjk-pbrounds",3),n:load("mjk-pbn",30),snd:load("mjk-pbsnd","drums"),buf:{},noise:null};
 var PB_SND={drums:"Shamanic drums",pulse:"Heartbeat pulse",calm:"Calm swell"};
 var PB_HUES=[165,188,212,250,285,318,345,20,42];
-function pbHue(p){p=Math.max(0,Math.min(1,p));var i=p*(PB_HUES.length-1),k=Math.floor(i),f=i-k,a=PB_HUES[k],b=PB_HUES[Math.min(k+1,PB_HUES.length-1)];if(b<a-180)b+=360;return (a+(b-a)*f)%360;}
+/* colour moves from the first breaths (a fast start that keeps going to gold at the end) */
+function pbHue(p){p=Math.pow(Math.max(0,Math.min(1,p)),0.55);var i=p*(PB_HUES.length-1),k=Math.floor(i),f=i-k,a=PB_HUES[k],b=PB_HUES[Math.min(k+1,PB_HUES.length-1)];if(b<a-180)b+=360;return (a+(b-a)*f)%360;}
 var PB_SPD={slow:[2.0,2.0,"Slow"],std:[1.6,1.4,"Standard"],fast:[1.15,1.0,"Fast"]};
 var PB_PHI=1.6180339887;
 function pbFmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
@@ -17049,7 +17050,7 @@ function renderPowerBreath(){if(teardown){try{teardown();}catch(e){}teardown=nul
     g.globalCompositeOperation="source-over";}
   function frame(){var s=S;if(!s)return;var a=s.a,now=a.currentTime,c=$("#pbCirc"),big=$("#pbBig"),sm=$("#pbSmall");if(!c){return;}var sc=0.8;
     if(s.phase==="breathe"){var t=now-s.T0;if(t<0){big.textContent=Math.ceil(-t);sm.textContent="get ready";sc=0.55;ballCol(c,pbHue(0),0);}
-      else{var bi=Math.floor(t/s.cyc),ph=t-bi*s.cyc,p=Math.min(1,(bi+ph/s.cyc)/PB.n),h=pbHue(p);sc=ph<s.inS?0.55+0.45*Math.sin(ph/s.inS*Math.PI/2):0.55+0.45*Math.cos((ph-s.inS)/s.outS*Math.PI/2);big.textContent=Math.min(PB.n,bi+1);sm.textContent=ph<s.inS?"in":"let go";ballCol(c,Math.round(h),p);
+      else{var bi=Math.floor(t/s.cyc),ph=t-bi*s.cyc,p0=Math.min(1,(bi+ph/s.cyc)/PB.n),p=Math.pow(p0,0.6),h=pbHue(p0);sc=ph<s.inS?0.55+0.45*Math.sin(ph/s.inS*Math.PI/2):0.55+0.45*Math.cos((ph-s.inS)/s.outS*Math.PI/2);big.textContent=Math.min(PB.n,bi+1);sm.textContent=ph<s.inS?"in":"let go";ballCol(c,Math.round(h),p);
         /* rings of light: one per breath at first, then 2, 4 and 8 per breath (on the drum 8ths) as the round nears its end, with more colours */
         var E=Math.floor(t/(s.cyc/8)),k=p<0.35?1:p<0.65?2:p<0.88?4:8;if(E!==s.slot){s.slot=E;if(bi<PB.n&&((E%8)+4)%(8/k)===0){var sp=40+150*p;s.rings.push({t0:now,hue:Math.round((h+(Math.random()-0.5)*sp+360)%360),sat:Math.round(35+60*p),w:1.5+3*p,life:2.2+1.2*p,a0:0.3+0.5*p});}}
         if(bi>=PB.n-5)$("#pbMsg").textContent=bi>=PB.n-1?"Last one — breathe out and hold":"Almost there";else if(bi>0)$("#pbMsg").textContent="";}}
