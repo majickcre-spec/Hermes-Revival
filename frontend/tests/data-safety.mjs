@@ -3710,6 +3710,8 @@ await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Brea
     await pg.locator("[data-pbn='20']").click(); await pg.waitForTimeout(300);
     await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(400);
     assert((await pg.locator("[data-pbsnd]").count()) === 3, "Settings should offer 3 sounds (drums, heartbeat pulse, calm swell)");
+    assert((await pg.locator("[data-pbhold]").count()) === 4, "Settings should offer 4 hold sounds");
+    await pg.locator("[data-pbhold='handpan']").click(); await pg.waitForTimeout(400);
     await pg.locator("[data-pbsnd='pulse']").click(); await pg.waitForTimeout(400);
     await pg.locator("[data-pbs='fast']").click(); await pg.waitForTimeout(400);
     await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
