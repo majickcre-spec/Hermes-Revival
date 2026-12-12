@@ -3818,6 +3818,27 @@ await S.test("REAL TAPS: 📱 Inside the iPhone/Android app (Dec 12) no hidden s
     }
   });
 
+await S.test("REAL TAPS: 🎸 Sideways guitar neck looks like your own guitar (Dec 12) — low E on top, taps hit the string under your finger; ⚙ 'Like tab' puts high e back on top and is remembered", async () => {
+    for (const view of ["", "tab"]) {
+      const ctx = await b.newContext({ viewport: view === "tab" ? { width: 390, height: 844 } : { width: 844, height: 390 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator("#homeSearch").click(); await pg.keyboard.type("Guitar"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+      await pg.locator("#view .card:visible").filter({ has: pg.locator("h3", { hasText: /^Chords$/ }) }).first().click(); await pg.waitForTimeout(800);
+      await pg.locator("button:visible", { hasText: "On the neck" }).first().click(); await pg.waitForTimeout(1500);
+      if (view === "tab") { /* set once in portrait, in ⚙ Settings, then turn the phone sideways */
+        await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click(); await pg.waitForTimeout(500);
+        await pg.locator("[data-fbview='tab']").click(); await pg.waitForTimeout(300); await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+        await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(1200); }
+      const r = await pg.evaluate(() => { const lab = {}; [...document.querySelectorAll("#fbBox svg text")].forEach((t) => { const x = t.textContent.trim(); if ((x === "E" || x === "e") && t.getBoundingClientRect().x < 40) lab[x] = t.getBoundingClientRect().y; });
+        const sv = document.querySelector("#fbBox svg"), r0 = sv.getBoundingClientRect(), g = fbGeo(); const top = fbHitAt(sv, g, r0.left + r0.width * 0.45, lab.E < lab.e ? lab.E + 8 : lab.e + 8); return { lowE: lab.E, highE: lab.e, topTap: top && top.s, saved: localStorage.getItem("mjk-fbview") }; });
+      if (view === "tab") assert(r.highE < r.lowE && r.topTap === 5 && r.saved === "tab", "Like tab: high e on top " + JSON.stringify(r));
+      else assert(r.lowE < r.highE && r.topTap === 0, "default: low E on top like your own guitar, and a tap on the top string is low E " + JSON.stringify(r));
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
 await S.test("Karaoke rhythm score doesn't depend on the song's tempo: steady singing scores high at 66–132 bpm, random note starts score near 0 (it used to swing 2% ↔ 100% with tempo)", async () => {
     const ctx = await b.newContext({ viewport: { width: 393, height: 852 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
