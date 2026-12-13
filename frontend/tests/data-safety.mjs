@@ -4060,7 +4060,7 @@ await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start an
       assert(!hit(v.start, v.vid) && !hit(v.back, v.vid) && !hit(v.side, v.vid), w + "×" + h + ": on a computer Start, ← or the lane sit on top of the video (Dec 10: lost among YouTube's own buttons) " + JSON.stringify(v));
       assert(v.vid.r - v.vid.l >= 600 && v.vid.b - v.vid.t >= 300, w + "×" + h + ": video too small " + JSON.stringify(v.vid));
       assert(v.lane[0] >= 400 && v.lane[1] >= 110, w + "×" + h + ": melody lane too small " + JSON.stringify(v.lane));
-      if (w / h >= 2.1 && !bad) assert(v.side.l >= v.vid.r - 1, w + "×" + h + ": ultrawide should put the lane beside the video " + JSON.stringify(v));
+      if (!bad) assert(v.side.t >= v.vid.b - 1, w + "×" + h + ": the melody lane should sit under the video (Dec 13: Travis wants it stacked, ultrawide too) " + JSON.stringify(v));
       assert(v.start.r - v.start.l >= 180 && v.start.b - v.start.t >= 40, w + "×" + h + ": Start is too small to find on a computer " + JSON.stringify(v.start));
       if (nomic) { await fr.locator("#kkStart").click(); await pg.waitForTimeout(1500);
         const hb = await fr.evaluate(() => { const e = document.getElementById("kkHint"), b = e.getBoundingClientRect(); return { t: e.textContent, vis: getComputedStyle(e).display !== "none" && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 1 }; });
@@ -4142,6 +4142,42 @@ await S.test("REAL TAPS: Karaoke on a computer — 🔊 music volume in the cont
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(400);
     await pg.locator("#eBack").click(); await pg.waitForTimeout(800); await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1200);
     assert((await pg.locator("#kkVolR").inputValue()) === "40", "volume reset when the song was opened again");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Karaoke on Travis's ultrawide (Dec 13) — the melody lane sits under the video (stacked), 👆 Sync snaps the melody to the word you hear, ◀ ▶ 0.2s nudge it, and 🎧 Headphones / 🔈 Speakers turns echo cancel on for singing over speakers", async () => {
+    const ctx = await b.newContext({ viewport: { width: 3440, height: 1270 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "BBBBBBBBBBB", title: "Vance Joy - Riptide (Karaoke Version)", channel: "Zoom Karaoke", thumb: "" }] }) }));
+    await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#7c3;height:100vh"></body>'; document.getElementById(el).replaceWith(f); let st = -1, t0 = 0, tt = 0; this.getPlayerState = () => st; this.getCurrentTime = () => (st === 1 ? tt + (performance.now() - t0) / 1000 : tt); this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => { st = 1; t0 = performance.now(); }; this.pauseVideo = () => { if (st === 1) tt += (performance.now() - t0) / 1000; st = 2; }; this.unMute = () => {}; this.setVolume = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
+      /* a wobbly voice: vibrato plus short jumps, like a real singer through a phone mic */
+      try { navigator.mediaDevices.getUserMedia = async (c) => { (window.__cons = window.__cons || []).push(JSON.stringify(c)); const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5.5; lg.gain.value = 6; l.connect(lg); lg.connect(o.frequency); l.start(); const f = [220, 247, 262, 247, 220, 196]; let i = 0; setInterval(() => { o.frequency.value = f[i++ % f.length]; }, 400); o.connect(d); o.start(); return d.stream; }; } catch (e) {}
+      if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+    await pg.locator("#kkQ").fill("Vance Joy"); await pg.locator("#kkFind").click(); await pg.waitForTimeout(500); await pg.locator("[data-vi]").first().click(); await pg.waitForTimeout(500);
+    await pg.locator("[data-ks]").first().click(); await pg.waitForTimeout(1200);
+    const fs = await import("node:fs"); const tf = "/tmp/mmu-test-song.txt";
+    /* a made-up song (no real lyrics in tests): two lines, one held syllable written the UltraStar way */
+    fs.writeFileSync(tf, ["#TITLE:Test Tune", "#ARTIST:Nobody", "#BPM:200", "#GAP:1000", ": 0 4 0 Hel", ": 4 4 2 lo ", ": 8 4 4 sun", ": 12 4 5 ~ny ", ": 16 8 7 day ", "- 26", ": 30 4 7 Sing ", ": 34 4 5 a ", ": 38 8 4 long ", "E"].join("\n"));
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(800); await pg.locator("[data-ke]").first().click(); await pg.waitForTimeout(800);
+    await pg.locator("#kkFile").setInputFiles(tf); await pg.waitForTimeout(1000);
+    assert(/notes \+ lyrics/.test(await pg.locator("#view").innerText()), "imported melody should say it has lyrics");
+    await pg.locator("#kkGo").click(); await pg.waitForTimeout(1000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(2600);
+    const g = await pg.evaluate(() => { const v = document.querySelector(".kk-vid").getBoundingClientRect(), l = document.getElementById("kkLane").getBoundingClientRect(); return { vb: v.bottom, lt: l.top, lh: l.height, lw: l.width }; });
+    assert(g.lt >= g.vb - 1 && g.lh >= 160 && g.lw >= 1500, "lane not under the video / too small " + JSON.stringify(g));
+    await pg.waitForTimeout(600); await pg.screenshot({ path: "/tmp/aud/kk-3440.png" });
+    for (let k = 0; k < 5; k++) await pg.locator('[data-kn="0.2"]').click();
+    assert(Math.abs((await pg.evaluate(() => kkData().songs.find((x) => x.mel).offset)) - 1) < 0.01, "▶ 0.2s nudges didn't add up to +1 s");
+    await pg.locator("#kkSync").click(); await pg.waitForTimeout(150);
+    const sy = await pg.evaluate(() => { const so = kkData().songs.find((x) => x.mel); return { off: so.offset, hint: document.getElementById("kkHint").textContent }; });
+    assert(/Synced/.test(sy.hint) && Math.abs(sy.off - 1) > 0.01 && Math.abs(sy.off) < 3, "👆 Sync didn't snap the melody " + JSON.stringify(sy));
+    const n0 = await pg.evaluate(() => (window.__cons || []).length);
+    await pg.locator("#kkSpk").click(); await pg.waitForTimeout(1200);
+    const sp = await pg.evaluate(() => ({ on: load("mjk-micaec", null), lbl: document.getElementById("kkSpk").textContent, last: (window.__cons || []).slice(-1)[0] || "" }));
+    assert(sp.on === true && /Speakers/.test(sp.lbl) && /"echoCancellation":true/.test(sp.last) && (await pg.evaluate(() => (window.__cons || []).length)) > n0, "🔈 Speakers didn't reopen the mic with echo cancel " + JSON.stringify(sp));
+    await pg.locator("#kkSpk").click(); await pg.waitForTimeout(300); assert((await pg.evaluate(() => load("mjk-micaec", null))) === false, "back to headphones not saved");
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(300);
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
