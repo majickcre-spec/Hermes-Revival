@@ -2966,6 +2966,38 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Studio Master — tap Master to see its effects, ✨ Mastering chain adds EQ, glue compression and warmth that the mix runs through (stems skip it); a sound saved from the Sound Catcher shows under My sounds and + puts it on the timeline", async () => {
+    for (const [w, h] of [[1366, 768], [390, 844]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); }
+        navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "square"; o.frequency.value = 180; g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__bang = (on) => g.gain.setTargetAtTime(on ? 0.5 : 0, c.currentTime, 0.004); return d.stream; }; });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      const open = async (t) => { const q = pg.locator("#homeSearch"); await q.fill(""); await q.click(); await pg.keyboard.type(t); await pg.waitForTimeout(400); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: new RegExp("^" + t + "$") }) }).first().click(); await pg.waitForTimeout(800); };
+      await open("Sound Catcher"); await pg.locator("#scRec").click(); await pg.waitForTimeout(900); await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(300); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(400);
+      await pg.locator("#scRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => !!SC.raw && !SC.mr)); k++) await pg.waitForTimeout(250);
+      await pg.locator("#scName").fill("Bowl hit"); await pg.locator("#scSave").click(); for (let k = 0; k < 20 && !/Saved/.test(await pg.locator("#scFb").innerText()); k++) await pg.waitForTimeout(250);
+      await pg.locator("#eBack").click(); await pg.waitForTimeout(500);
+      await open("Studio"); for (let k = 0; k < 40 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
+      await pg.locator("#lvVA").click(); await pg.waitForTimeout(300);
+      if (!(await pg.locator("#lvBr .lvBrC").first().isVisible())) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(300); }
+      await pg.locator("#lvBr .lvBrC", { hasText: "My sounds" }).click(); await pg.waitForTimeout(300);
+      await pg.locator("#lvBr .lvBrI").filter({ hasText: "Bowl hit" }).first().locator(".add").click(); await pg.waitForTimeout(1200);
+      const t = await pg.evaluate(() => { const x = LV.set.tracks.find((t) => t.name === "Bowl hit"); return x && { type: x.type, n: x.arr.length, warp: x.arr[0] && x.arr[0].clip.warp }; });
+      assert(t && t.type === "audio" && t.n === 1 && t.warp === false, "My sounds didn't land on the timeline: " + JSON.stringify(t));
+      if (w < 1000) { await pg.locator("#lvBrT").click(); await pg.waitForTimeout(200); }
+      // the Master
+      const mLane = pg.locator(".lvLane .nm", { hasText: /^Master$/ }).first(); await mLane.scrollIntoViewIfNeeded(); await mLane.click(); await pg.waitForTimeout(500);
+      assert(/Master/.test(await pg.locator("#lvDetBar").innerText()) && await pg.locator("#lvMChain").isVisible(), "tapping Master didn't open its effects");
+      await pg.locator("#lvMChain").click(); await pg.waitForTimeout(600);
+      const m = await pg.evaluate(() => ({ glue: (() => { const g = LV.set.master.devs.find((d) => d.type === "glue"); return g && g.p.att === 5 && g.p.rel === 2; })(), devs: LV.set.master.devs.map((d) => d.type).join(","), live: (lvEngine().mDevs || []).length, cards: document.querySelectorAll("#lvDetBody .lvDev").length }));
+      assert(m.glue && m.devs === "eq3,glue,sat" && m.live === 3 && m.cards >= 3, "mastering chain: " + JSON.stringify(m));
+      await pg.screenshot({ path: `/tmp/aud/master-${w}.png` });
+      const r = await pg.evaluate(async () => { const e = lvSongEnd(), a = await lvRenderMix(0, e, 48000, { master: true }), b = await lvRenderMix(0, e, 48000, { master: true }); LV.set.master.devs.forEach((d) => { d.on = false; }); const c = await lvRenderMix(0, e, 48000, { master: true }); LV.set.master.devs.forEach((d) => { d.on = true; }); return { on: lvPeakDb(a), same: lvPeakDb(b), off: lvPeakDb(c) }; });
+      assert(Math.abs(r.on - r.same) < 0.1 && Math.abs(r.on - r.off) > 0.3, "the mix doesn't go through the master chain: " + JSON.stringify(r));
+      await pg.locator("#lvBack").click(); await pg.waitForTimeout(300);
+      assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
   await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {

@@ -13,7 +13,7 @@ window.LV_CSS2=(window.LV_CSS2||"")+
    o.master = false leaves out the master fader and limiter (stems for another DAW) */
 function lvRenderMix(a0,a1,sr,o){o=o||{};var S=JSON.parse(JSON.stringify(LV.set)),keys=[];
   if(o.solo)S.tracks.forEach(function(t){t.solo=t.id===o.solo;});
-  if(o.master===false&&S.master)S.master.vol=0;
+  if(o.master===false&&S.master){S.master.vol=0;S.master.devs=[];}
   S.tracks.forEach(function(t){if(o.solo&&t.id!==o.solo)return;t.arr.forEach(function(x){if(x.clip&&x.clip.audio)keys.push(x.clip.audio.key);});});
   return Promise.all(keys.map(lvLoadAudio)).then(function(){var bpm=S.bpm,tail=o.tail==null?2.5:o.tail,dur=(a1-a0)*60/bpm+tail,OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new OAC(2,Math.max(1,Math.ceil(dur*sr)),sr),M=lvMixBuild(oc,S,oc.destination);
     if(o.master===false){M.lim.threshold.value=0;M.lim.ratio.value=1;}
