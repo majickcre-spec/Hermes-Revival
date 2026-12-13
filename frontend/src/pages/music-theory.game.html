@@ -5181,14 +5181,54 @@ function swGuideKey(song){return "swguide:"+song.id;}
 async function swGuideBuf(song){const g=song.guide;if(!g)return null;SW.gBuf=SW.gBuf||{};if(SW.gBuf[song.id])return SW.gBuf[song.id];const bl=await idbGet(swGuideKey(song));if(!bl)return null;try{const b=await ac().decodeAudioData(await bl.arrayBuffer());SW.gBuf[song.id]=b;return b;}catch(e){return null;}}
 function swGuideStart(b){const d=b.getChannelData(0),W=Math.floor(0.05*b.sampleRate);for(let i=0;i+W<d.length;i+=Math.floor(W/2)){let e=0;for(let j=i;j<i+W;j+=2)e+=d[j]*d[j];if(Math.sqrt(e/(W/2))>0.05)return Math.max(0,i/b.sampleRate-0.02);}return 0;}
 async function swGuideAdd(song,file){const bl=new Blob([await file.arrayBuffer()],{type:file.type||"audio/wav"});let b=null;try{b=await ac().decodeAudioData(await bl.arrayBuffer());}catch(e){}if(!b)return "That file isn't audio this phone can play.";
-  await idbPut(swGuideKey(song),bl);SW.gBuf=SW.gBuf||{};SW.gBuf[song.id]=b;song.guide={name:file.name||"guide",off:+swGuideStart(b).toFixed(3),vol:0.8,on:true,dur:b.duration};swSave();return "";}
+  await idbPut(swGuideKey(song),bl);SW.gBuf=SW.gBuf||{};SW.gBuf[song.id]=b;song.guide={name:file.name||"guide",off:+swGuideStart(b).toFixed(3),vol:0.8,on:true,dur:b.duration};try{swGuideAuto(song);}catch(e){}swSave();return "";}
 function swGuidePlay(song,lineDur){const g=song.guide;if(!g||!g.on)return;const b=(SW.gBuf||{})[song.id];if(!b){swGuideBuf(song);return;}const a=ac(),A=swAllLines(song),pcs=[];
-  (SW.lastLines||[]).forEach(L=>{const gi=A.findIndex(x=>x.sec.id===L.sec&&x.li===L.li);if(gi<0)return;const off=g.off+gi*lineDur;if(off>=b.duration)return;const p=pcs[pcs.length-1];if(p&&Math.abs(p.at+p.dur-L.at)<0.02&&Math.abs(p.off+p.dur-off)<0.02)p.dur+=lineDur;else pcs.push({at:L.at,off:off,dur:lineDur});});
+  (SW.lastLines||[]).forEach(L=>{const b0=swGuideBar0(song,L.sec);if(b0==null)return;const nb=swData().bars||1,off=g.off+b0*(lineDur/nb)+L.li*lineDur;if(off>=b.duration)return;const p=pcs[pcs.length-1];if(p&&Math.abs(p.at+p.dur-L.at)<0.02&&Math.abs(p.off+p.dur-off)<0.02)p.dur+=lineDur;else pcs.push({at:L.at,off:off,dur:lineDur});});
   const out=a.createGain();out.gain.value=g.vol!=null?g.vol:0.8;out.connect(a.destination);
   pcs.forEach(p=>{const st=Math.max(a.currentTime+0.01,SW.t0+p.at),sk=st-(SW.t0+p.at),src=a.createBufferSource(),gn=a.createGain();src.buffer=b;src.connect(gn);gn.connect(out);gn.gain.setValueAtTime(0,st);gn.gain.linearRampToValueAtTime(1,st+0.01);gn.gain.setValueAtTime(1,Math.max(st+0.01,st+p.dur-sk-0.01));gn.gain.linearRampToValueAtTime(0,st+p.dur-sk);src.start(st,p.off+sk,Math.max(0.05,p.dur-sk));(SW.voxSrc=SW.voxSrc||[]).push(src);});}
+/* ---- 🗺 track map: where each of your sections sits in the guide track. Lyric Lab reads the track's level bar by bar
+   (at the song's tempo, bar 1 = the track's first sound), finds its quiet and full parts, and places your sections:
+   the first one after the intro, a Bridge/Break on the breakdown. Tap a section, then tap the map to move it. ---- */
+function swSecAbbr(tag){const t=String(tag||"").trim(),m=t.match(/(\d+)\s*$/),n=m?m[1]:"",w=t.replace(/\d+\s*$/,"").trim().toLowerCase();
+  const ab=/pre/.test(w)?"PC":/chorus/.test(w)?"C":/verse/.test(w)?"V":/bridge/.test(w)?"B":/break/.test(w)?"Bk":/hook/.test(w)?"H":/intro/.test(w)?"In":/outro/.test(w)?"Out":(t.slice(0,3)||"?");return ab+n;}
+function swSecCol(tag){const w=String(tag||"").toLowerCase();return /chorus|hook/.test(w)?"#f4b740":/verse/.test(w)?"#34e0c6":/bridge|break/.test(w)?"#a78bfa":"#9ca3af";}
+function swGuideSeq(song){const nb=swData().bars||1,o={};let b=0;song.sections.forEach(s=>{o[s.id]=b;b+=swLinesOf(song,s).length*nb;});return o;}
+function swGuideBar0(song,secId){const g=song.guide;if(g&&g.map&&g.map[secId]!=null)return g.map[secId];const q=swGuideSeq(song);return q[secId]!=null?q[secId]:null;}
+function swGuideFreeze(song){const g=song.guide;if(!g)return;const q=swGuideSeq(song),m=Object.assign({},g.map||{});song.sections.forEach(s=>{if(m[s.id]==null)m[s.id]=q[s.id];});g.map=m;}
+/* the track's level, bar by bar, at the song's tempo */
+function swGuideLv(song){const b=(SW.gBuf||{})[song.id],g=song.guide;if(!b||!g)return null;const bd=4*60/(song.bpm||90),k=song.id+":"+bd+":"+g.off+":"+b.length;SW.gLv=SW.gLv||{};if(SW.gLv[k])return SW.gLv[k];
+  const d=b.getChannelData(0),sr=b.sampleRate,n=Math.max(1,Math.floor((b.duration-g.off)/bd)),lv=[];for(let i=0;i<n;i++){const a=Math.floor((g.off+i*bd)*sr),e=Math.min(d.length,Math.floor((g.off+(i+1)*bd)*sr));let s=0,c=0;for(let j=a;j<e;j+=8){s+=d[j]*d[j];c++;}lv.push(10*Math.log10(s/Math.max(1,c)+1e-10));}
+  return SW.gLv[k]={bd:bd,lv:lv};}
+/* quiet and full parts, in 4-bar blocks: quiet = 2.5 dB or more under the track's usual full level */
+function swGuideParts(L){const lv=L.lv,blk=[];for(let i=0;i<lv.length;i+=4){const x=lv.slice(i,i+4);blk.push(x.reduce((a,v)=>a+v,0)/x.length);}
+  const srt=blk.slice().sort((a,v)=>a-v),hi=srt[Math.floor(srt.length*0.75)]||0,P=[];
+  blk.forEach((v,i)=>{const q=v<hi-2.5,p=P[P.length-1];if(p&&p.q===q)p.b=Math.min(lv.length,(i+1)*4);else P.push({a:i*4,b:Math.min(lv.length,(i+1)*4),q:q});});return P;}
+function swGuideAuto(song){const L=swGuideLv(song);if(!L)return false;const P=swGuideParts(L),nb=swData().bars||1,tot=L.lv.length,map={};
+  const first=P.find(p=>!p.q&&p.b-p.a>=8);let pos=first?first.a:0;const breaks=P.filter(p=>p.q&&p.b-p.a>=8&&(!first||p.a>first.a));
+  song.sections.forEach(s=>{const len=swLinesOf(song,s).length*nb;
+    if(/bridge|break/i.test(s.tag)){const bk=breaks.find(p=>p.b>pos);if(bk)pos=Math.max(pos,bk.a);}
+    else{const inQ=breaks.find(p=>pos>=p.a&&pos<p.b);if(inQ)pos=inQ.b;}
+    map[s.id]=Math.max(0,Math.min(pos,tot-1));pos+=len;});
+  song.guide.map=map;return true;}
+function swGMapDraw(song){const cv=document.getElementById("swGMap");if(!cv)return;const L=swGuideLv(song),W=cv.clientWidth||300,H=64,dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);const x=cv.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+  if(!L){x.fillStyle="rgba(255,255,255,.55)";x.font="12px system-ui";x.fillText("Reading your track…",8,36);return;}
+  const n=L.lv.length,bw=W/n,ok=L.lv.filter(v=>v>-80),mx=Math.max.apply(null,ok),mn=Math.min.apply(null,ok),nb=swData().bars||1;
+  song.sections.forEach(s=>{const a=swGuideBar0(song,s.id),len=swLinesOf(song,s).length*nb,c=swSecCol(s.tag),on=SW.gSel===s.id;x.fillStyle=c+(on?"70":"30");x.fillRect(a*bw,0,len*bw,H);x.fillStyle=c;x.fillRect(a*bw,0,on?3:2,H);x.font="800 11px system-ui";x.fillText(swSecAbbr(s.tag),a*bw+4,12);});
+  x.fillStyle="rgba(255,255,255,.6)";L.lv.forEach((v,i)=>{const h=Math.max(1,(Math.max(mn,v)-mn)/(mx-mn+1e-6)*(H-20));x.fillRect(i*bw+bw*.15,H-12-h,Math.max(1,bw*.7),h);});
+  x.fillStyle="rgba(255,255,255,.5)";x.font="9px system-ui";for(let i=0;i<n;i+=8)x.fillText(String(i+1),i*bw+1,H-2);}
 function swGuideRow(song){const g=song.guide;if(!g)return '<div class="sw-part sw-guide" data-nocz><span>Guide</span><button id="swGAdd">🎧 Add a guide track (audio file)</button><input type="file" id="swGFile" accept="audio/*,.wav,.mp3,.m4a,.aac" hidden></div>';
-  return '<div class="sw-part sw-guide" data-nocz><span>Guide</span><button data-gd="on" class="'+(g.on?"on":"")+'">🎧 '+swEsc(g.name.replace(/\.(wav|mp3|m4a|aac)$/i,"").slice(0,26))+(g.on?" · on":" · off")+'</button><button data-gd="-" aria-label="Guide earlier">◀</button><button data-gd="+" aria-label="Guide later">▶</button><button data-gd="x" aria-label="Remove guide">✕</button><div class="sw-gmsg">Plays with ▶ Play in time with your song (not in recordings or bounces). ◀ ▶ nudge it if it drifts from the beat.</div></div>';}
-function swGuideWire(){const song=swSong(),add=document.getElementById("swGAdd"),fi=document.getElementById("swGFile");if(song.guide&&!(SW.gBuf||{})[song.id])swGuideBuf(song);
+  return '<div class="sw-part sw-guide" data-nocz><span>Guide</span><button data-gd="on" class="'+(g.on?"on":"")+'">🎧 '+swEsc(g.name.replace(/\.(wav|mp3|m4a|aac)$/i,"").slice(0,26))+(g.on?" · on":" · off")+'</button><button data-gd="-" aria-label="Guide earlier">◀</button><button data-gd="+" aria-label="Guide later">▶</button><button data-gd="x" aria-label="Remove guide">✕</button>'+
+    '<div class="sw-gmap" style="flex-basis:100%;margin-top:6px"><canvas id="swGMap" aria-label="Track map: where each section sits in your track" style="width:100%;height:64px;display:block;border-radius:8px;background:rgba(255,255,255,.04);cursor:pointer;touch-action:manipulation"></canvas>'+
+    '<div class="rchips tight" style="margin-top:6px;flex-wrap:wrap">'+song.sections.map(s=>'<button class="rchip sm'+(SW.gSel===s.id?' sel':'')+'" data-gsec="'+s.id+'" style="border-color:'+swSecCol(s.tag)+'">'+swEsc(swSecAbbr(s.tag))+' · bar '+((swGuideBar0(song,s.id)||0)+1)+'</button>').join("")+'</div>'+
+    '<div class="rchips tight" style="margin-top:4px"><button class="rchip sm" data-gm="-1"'+(SW.gSel?'':' disabled')+'>◀ 1 bar</button><button class="rchip sm" data-gm="1"'+(SW.gSel?'':' disabled')+'>1 bar ▶</button><button class="rchip sm" data-gm="auto">✨ Match to my track</button></div></div>'+
+    '<div class="sw-gmsg">Plays with ▶ Play in time with your song (not in recordings or bounces). The map shows where each section sits in your track — tap a section, then tap the map to move it. ◀ ▶ by the name nudge the whole track if it drifts from the beat.</div></div>';}
+function swGuideWire(){const song=swSong(),add=document.getElementById("swGAdd"),fi=document.getElementById("swGFile");
+  if(song.guide){const ready=()=>{if(swSong()!==song||!song.guide)return;if(!song.guide.map&&swGuideAuto(song)){swSave();const k=view.querySelector(".sw-gmap .rchips");if(k){swDraw();return;}}swGMapDraw(song);};if((SW.gBuf||{})[song.id])ready();else swGuideBuf(song).then(ready);}
+  const cv=document.getElementById("swGMap");if(cv)cv.onclick=e=>{const L=swGuideLv(song);if(!L)return;const r=cv.getBoundingClientRect(),bar=Math.max(0,Math.min(L.lv.length-1,Math.floor((e.clientX-r.left)/r.width*L.lv.length))),nb=swData().bars||1;
+    if(!SW.gSel){const hit=song.sections.slice().reverse().find(s=>{const a=swGuideBar0(song,s.id);return bar>=a&&bar<a+swLinesOf(song,s).length*nb;});if(hit){SW.gSel=hit.id;swDraw();}return;}
+    swGuideFreeze(song);song.guide.map[SW.gSel]=bar;swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}swDraw();};
+  view.querySelectorAll("[data-gsec]").forEach(b=>b.onclick=()=>{SW.gSel=SW.gSel===b.dataset.gsec?null:b.dataset.gsec;swDraw();});
+  view.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{const v=b.dataset.gm;if(v==="auto"){if(!swGuideAuto(song))return;}else{if(!SW.gSel)return;swGuideFreeze(song);const L=swGuideLv(song),mx=L?L.lv.length-1:999;song.guide.map[SW.gSel]=Math.max(0,Math.min(mx,song.guide.map[SW.gSel]+(+v)));}swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}swDraw();});
   if(add&&fi){add.onclick=()=>fi.click();fi.onchange=async()=>{const f=fi.files&&fi.files[0];if(!f)return;add.textContent="Loading…";const err=await swGuideAdd(song,f);if(err){add.textContent=err;return;}swDraw();};}
   view.querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>{const g=song.guide;if(!g)return;const v=b.dataset.gd;
     if(v==="on")g.on=!g.on;else if(v==="-")g.off=+Math.max(0,g.off+0.02).toFixed(3);else if(v==="+")g.off=+Math.max(0,g.off-0.02).toFixed(3);

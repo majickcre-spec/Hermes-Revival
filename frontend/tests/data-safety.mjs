@@ -2937,6 +2937,36 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab track map — add a guide track shaped like a real beat (quiet 12-bar intro, full groove, 12-bar breakdown, full again): sections are placed on it (Verse 1 after the intro, Bridge on the breakdown), ▶ Play starts the beat at Verse 1's bar, and tapping a section then the map moves it", async () => {
+    const fs = await import("node:fs"); const sr = 8000, bars = [[12, 0.12], [56, 0.5], [12, 0.08], [16, 0.5]], tot = bars.reduce((a, b) => a + b[0], 0), n = tot * 2 * sr, buf = Buffer.alloc(44 + n * 2);
+    buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVEfmt ", 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+    let bar = 0; for (const [cnt, lv] of bars) for (let k = 0; k < cnt; k++, bar++) for (let i = 0; i < 2 * sr; i++) { const t = i / sr, beat = t % 0.5, v = lv * Math.exp(-beat * 18) * Math.sin(2 * Math.PI * 60 * t) + lv * 0.25 * Math.sin(2 * Math.PI * 220 * t); buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 30000))), 44 + (bar * 2 * sr + i) * 2); }
+    fs.writeFileSync("/tmp/mmu-guide-test.wav", buf);
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("g1", "Map Test", ["one", "two"], { bpm: 120 })], cur: "g1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.sections = ["Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge", "Chorus"].map((t) => swSec(t)); swSave(); swDraw(); });
+    const add = pg.locator("#swGAdd"); await add.scrollIntoViewIfNeeded();
+    const [fc] = await Promise.all([pg.waitForEvent("filechooser"), add.click()]); await fc.setFiles("/tmp/mmu-guide-test.wav");
+    for (let k = 0; k < 40 && !(await pg.locator("[data-gsec]").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
+    const chips = await pg.locator("[data-gsec]").allInnerTexts();
+    assert(chips.join(" | ") === "V1 · bar 13 | C · bar 21 | V2 · bar 29 | C · bar 37 | B · bar 69 | C · bar 81", "sections not placed on the track: " + chips.join(" | "));
+    await pg.locator("#swGMap").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/aud/gmap-390.png" });
+    // ▶ Play: the beat under Verse 1 starts at bar 13 of the track
+    await pg.evaluate(() => { window.__g = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (w, off) { if (this.buffer && this.buffer.duration > 150) window.__g.push(+(off || 0).toFixed(2)); return o.apply(this, arguments); }; });
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(1500); await pg.locator("#swPlay").click();
+    const offs = await pg.evaluate(() => ({ g: window.__g, off: swSong().guide.off })); assert(offs.g.length && Math.abs(offs.g[0] - (offs.off + 24)) < 0.05, "Play didn't start the track at Verse 1's bar: " + JSON.stringify(offs));
+    // move the second Chorus: tap it, then tap the map near bar 41
+    await pg.locator("[data-gsec]").nth(3).click(); await pg.waitForTimeout(200);
+    const bx = await pg.locator("#swGMap").boundingBox(); await pg.mouse.click(bx.x + bx.width * (40.5 / 96), bx.y + bx.height / 2); await pg.waitForTimeout(300);
+    assert((await pg.locator("[data-gsec]").nth(3).innerText()) === "C · bar 41", "tapping the map didn't move the section: " + await pg.locator("[data-gsec]").nth(3).innerText());
+    await pg.locator('[data-gm="1"]').click(); await pg.waitForTimeout(200); assert((await pg.locator("[data-gsec]").nth(3).innerText()) === "C · bar 42", "1 bar ▶ didn't nudge");
+    await pg.locator('[data-gm="auto"]').click(); await pg.waitForTimeout(200); assert((await pg.locator("[data-gsec]").nth(3).innerText()) === "C · bar 37", "✨ Match didn't put it back");
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-guide *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "guide row runs off the right edge");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab ➜ Studio — the song plays once and arrives in Studio as two tracks at bar 1, music and vocals, at the song's tempo; the voice lands at the exact moment Lyric Lab played it (within 15 ms) and the first line starts on a bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["am I the only one", "who feels it all"], { bpm: 120, prog: { Verse: 1 }, takes: { Verse: 1 }, takeSel: { Verse: 1 }, lineTake: { Verse: { 0: 1, 1: 1 } } })], cur: "a1" } });
