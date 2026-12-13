@@ -2965,6 +2965,27 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Lyric Lab 'Does it sing the way you say it?' is back with no melody picked (Dec 13) — 💡 on line 1 shows the syllables (CAPITAL = the ones you lean on) on the beat grid, says which land wrong, and offers versions that fit better (with ▶ and Use)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const PR = { city: "S IH1 T IY0", never: "N EH1 V ER0", sleeps: "S L IY1 P S", tonight: "T AH0 N AY1 T" };
+    await ctx.route(/api\.datamuse\.com/, (r) => { const u = new URL(r.request().url()), sp = u.searchParams.get("sp"); const body = sp && PR[sp] ? [{ word: sp, tags: ["pron:" + PR[sp] + " "] }] : []; r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(body) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("f1", "Fit", ["the city never sleeps tonight", ""], { bpm: 90 })], cur: "f1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const L = pg.locator('.sw-line[data-l="0"]').first(); await L.locator(".sw-t").click(); await pg.waitForTimeout(200); await L.locator('[data-a="ideas"]').click();
+    await pg.waitForFunction(() => /Does it sing the way you say it/i.test((document.querySelector(".sw-fitm") || {}).textContent || ""), null, { timeout: 8000 });
+    const t = await L.locator(".sw-fitm").innerText();
+    assert(/the CI-ty NE-ver SLEEPS to-NIGHT/i.test(t) && /No melody yet/.test(t), "stress breakdown missing: " + t.slice(0, 300));
+    await pg.waitForFunction(() => /Try one of these/.test((document.querySelector(".sw-fitm") || {}).textContent || ""), null, { timeout: 8000 });
+    const v = await L.locator(".sw-fitm .sw-pfv").allInnerTexts();
+    assert(v.some((x) => /^City never sleeps tonight/.test(x)), "no better-fitting version offered: " + v.join(" | "));
+    await pg.screenshot({ path: "/tmp/aud/fit-390.png" });
+    await L.locator(".sw-fitm [data-pu]").first().click(); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => swSong().sections[0].lines[0].t !== "the city never sleeps tonight"), "Use didn't change the line");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab 🎨 Word painting + 🎬 Show, don't tell — on a line, 🎨 lists the words the music can act out (up…down, falling, stop) right away, ✨ More painting ideas asks the AI (mode paint, the line sent) and adds its ideas; 🎬 asks for the line rewritten as pictures (mode show) and its ideas can be heard and used", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); const got = [];
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); const bd = JSON.parse(r.request().postData() || "{}"); got.push(bd);
@@ -4031,6 +4052,36 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
     const pop = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "p", "any")).length), ss = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "w", "any")).length);
     assert(ss >= 30 && pop > 60, "song pools wrong " + JSON.stringify({ ss, pop }));
     assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Karaoke on iPhone inside /music-theory (Dec 13 report) — portrait 393×660, normal and oversized frame: video on top, the melody lane fills the space under it (not crushed into a strip under the lyrics), Start on screen", async () => {
+    const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
+    /* laptops, Travis's ultrawide monitor (3440×1440, full screen and as a window), a 2560×1080 ultrawide, half an ultrawide, and the oversized-frame case */
+    for (const [w, h, bad, nomic] of [[393, 660, 0], [393, 660, 1], [390, 844, 1]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort()); await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.route(url + "/mt-wrap", (r) => r.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id=w style="position:fixed;inset:0;background:#140d28"></div></body></html>' }));
+      /* the stand-in YouTube player paints a real, visible picture at full size like the real one */
+      await pg.addInitScript(() => { window.YT = { Player: function (el, o) { const f = document.createElement("iframe"); f.id = el; f.width = 640; f.height = 360; f.srcdoc = '<body style="margin:0;background:#2af;height:100vh"></body>'; document.getElementById(el).replaceWith(f); this.getPlayerState = () => 1; this.getCurrentTime = () => 0; this.destroy = () => {}; this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {}; setTimeout(() => o.events && o.events.onReady && o.events.onReady({ target: this }), 50); } };
+        try { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; } catch (e) {}
+        if (!localStorage.getItem("majick-karaoke")) { localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); localStorage.setItem("majick-karaoke", JSON.stringify({ songs: [{ id: "a1", title: "Summer Nights", yt: "AAAAAAAAAAA", offset: 0, start: 0, end: 0 }], results: [], singers: [] })); } });
+      if (nomic) await pg.addInitScript(() => { try { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("denied", "NotAllowedError"); }; } catch (e) {} });
+      await pg.goto(url + "/mt-wrap");
+      await pg.evaluate(([html, bad]) => { const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups"); f.setAttribute("allow", "microphone; fullscreen"); f.style.cssText = bad ? "position:absolute;top:0;left:0;width:120%;height:160%;border:0" : "display:block;width:100%;height:100%;border:0"; if (bad) document.getElementById("w").style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%"; f.srcdoc = html; document.getElementById("w").appendChild(f); }, [app, bad]);
+      await pg.waitForTimeout(1500); const fr = pg.frames()[1];
+      await fr.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await fr.locator("#homeSearch").click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await fr.locator("#searchResults .card:visible").filter({ has: fr.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700);
+      if (bad) await pg.evaluate(() => scrollTo(0, 178));
+      await fr.locator("[data-ks]").first().click(); if (bad) await pg.evaluate(() => scrollTo(0, 178)); await pg.waitForTimeout(2000);
+      const v = await pg.evaluate(() => { const f = document.querySelector("iframe"), r = f.getBoundingClientRect(), d = f.contentDocument, box = (id) => { const e = d.getElementById(id); if (!e) return null; const k = e.getBoundingClientRect(); return { l: r.left + k.left, t: r.top + k.top, r: r.left + k.right, b: r.top + k.bottom }; }; const vb = d.querySelector(".kk-vid").getBoundingClientRect(), lb = d.getElementById("kkLane").getBoundingClientRect(); return { W: innerWidth, H: innerHeight, start: box("kkStart"), back: box("eBack"), side: box("kkSide"), vid: { l: r.left + vb.left, t: r.top + vb.top, r: r.left + vb.right, b: r.top + vb.bottom }, lane: [Math.round(lb.width), Math.round(lb.height)], ly: (() => { const e = d.getElementById("kkLy"); if (!e) return null; const k = e.getBoundingClientRect(); return { t: r.top + k.top, b: r.top + k.bottom }; })(), lt: r.top + lb.top }; });
+      const on = (x) => x && x.l >= 0 && x.t >= 0 && x.r <= v.W + 1 && x.b <= v.H + 1 && x.r - x.l > 10;
+      assert(on(v.start) && on(v.back), w + "×" + h + (bad ? " oversized frame" : "") + ": Start or ← off the window " + JSON.stringify(v));
+      assert(on(v.start), w + "×" + h + (bad ? " oversized frame" : "") + ": Start off the screen " + JSON.stringify(v));
+      assert(v.side.t >= v.vid.b - 1, w + "×" + h + (bad ? " oversized frame" : "") + ": the melody panel sits on top of the video " + JSON.stringify(v));
+      assert(v.lane[1] >= 120, w + "×" + h + (bad ? " oversized frame" : "") + ": melody lane crushed " + JSON.stringify(v.lane));
+      await pg.screenshot({ path: "/tmp/aud/kkfr-" + w + "x" + h + (bad ? "-bad" : "") + ".png" });
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
   });
 
 await S.test("REAL TAPS: Karaoke on a computer inside /music-theory — Start and ← stay on screen even when the browser leaves the app's frame bigger than the window and scrolled (Dec 10: Start/Stop vanished under the video); Space starts, Esc goes back", async () => {
