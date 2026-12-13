@@ -2998,6 +2998,24 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Sound Catcher plays after a quiet pause — the app sleeps its sound engine after ~12 s of quiet; with iPhone rules (only a tap can wake it) ▶ Play still makes sound", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "g1", name: "Gina", mode: "adult" }])); }
+      /* iPhone rule: only code running inside the tap itself can wake sound (not a moment later) */ window.__inTap = false; ["touchend", "click", "pointerup", "keydown"].forEach((ev) => document.addEventListener(ev, () => { window.__inTap = true; setTimeout(() => { window.__inTap = false; }, 0); }, true));
+      const r = AudioContext.prototype.resume; AudioContext.prototype.resume = function () { if (!window.__inTap && this.state !== "running") return Promise.resolve(); return r.call(this); };
+      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.type = "square"; o.frequency.value = 180; g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__bang = (on) => g.gain.setTargetAtTime(on ? 0.5 : 0, c.currentTime, 0.004); return d.stream; }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Gina", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Sound Catcher"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Sound Catcher$/ }) }).first().click(); await pg.waitForTimeout(800);
+    await pg.locator("#scRec").click(); await pg.waitForTimeout(900); await pg.evaluate(() => window.__bang(true)); await pg.waitForTimeout(500); await pg.evaluate(() => window.__bang(false)); await pg.waitForTimeout(300);
+    await pg.locator("#scRec").click(); for (let k = 0; k < 20 && !(await pg.evaluate(() => !!SC.raw && !SC.mr)); k++) await pg.waitForTimeout(250);
+    for (let k = 0; k < 40 && (await pg.evaluate(() => AC.state)) === "running"; k++) await pg.waitForTimeout(1000);
+    assert((await pg.evaluate(() => AC.state)) !== "running", "the sound engine never went to sleep (test can't check the wake-up)");
+    await pg.locator("#scPlay").click(); let lv = 0; for (let k = 0; k < 15; k++) { await pg.waitForTimeout(100); lv = Math.max(lv, await pg.evaluate(() => (AC.state === "running" && typeof acLevel === "function") ? acLevel() : 0)); }
+    const st = await pg.evaluate(() => AC.state); assert(st === "running" && lv > 0.001, "no sound after a pause: state " + st + ", level " + lv);
+    await pg.locator("#scPlay").click(); assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Sound Catcher playhead follows what you hear — with echo, space and pitch the line sits where the sound is, not stretched over the tail", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
