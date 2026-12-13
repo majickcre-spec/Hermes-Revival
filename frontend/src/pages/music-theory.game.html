@@ -1814,7 +1814,7 @@ function ac(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
    Any sound wakes it instantly via ac(). Interruptions by the phone (screen recording, calls) are still brought back. */
 var _acIdle=false,_acLastUse=Date.now(),_acQuietSince=0,_acMeter=null,_acMeterBuf=null;
 function acLevel(){try{var c=AC;if(!c||!c.__mv)return 0;if(_acMeter&&_acMeter.context!==c)_acMeter=null;if(!_acMeter){_acMeter=c.createAnalyser();_acMeter.fftSize=512;_acMeterBuf=new Float32Array(512);c.__mv.connect(_acMeter);}_acMeter.getFloatTimeDomainData(_acMeterBuf);var m=0;for(var i=0;i<512;i++){var a=Math.abs(_acMeterBuf[i]);if(a>m)m=a;}return m;}catch(e){return 1;}}
-function acIdleCheck(){try{if(!AC||_acIdle||AC.state!=="running")return;if((typeof LUC!=="undefined"&&LUC.on)||(typeof BGK!=="undefined"&&BGK.on)||(typeof MED!=="undefined"&&(MED.master||MED.jSess))){_acQuietSince=0;return;}var now=Date.now();if(acLevel()>0.0005||micLive()||now-_acLastUse<8000){_acQuietSince=0;return;}if(!_acQuietSince){_acQuietSince=now;return;}if(now-_acQuietSince<4000)return;
+function acIdleCheck(){try{if(!AC||_acIdle||AC.state!=="running")return;if((typeof LUC!=="undefined"&&LUC.on)||(typeof BGK!=="undefined"&&BGK.on)||(typeof MED!=="undefined"&&(MED.master||MED.jSess))||(typeof PB!=="undefined"&&PB.live)){_acQuietSince=0;return;}var now=Date.now();if(acLevel()>0.0005||micLive()||now-_acLastUse<8000){_acQuietSince=0;return;}if(!_acQuietSince){_acQuietSince=now;return;}if(now-_acQuietSince<4000)return;
   _acIdle=true;_acQuietSince=0;silentRelease();try{AC.suspend();}catch(e){}}catch(e){}}
 /* stop AND unload the silent keep-alive loop: the browser/phone then stops showing MMU as "playing", so dictation and other apps can use audio */
 function silentRelease(){try{if(_silentEl){_silentEl.pause();_silentEl.removeAttribute("src");_silentEl.load();_silentEl=null;}}catch(e){}try{if(navigator.mediaSession)navigator.mediaSession.playbackState="none";}catch(e){}}
@@ -17185,7 +17185,7 @@ function pbHist(){return load("mjk-pbhist",[]);}
 function pbBest(){var b=0;pbHist().forEach(function(h){(h.holds||[]).forEach(function(x){if(x>b)b=x;});});return b;}
 function renderPowerBreath(){if(teardown){try{teardown();}catch(e){}teardown=null;}if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);pbLoad();
   var S=null; /* the running session */
-  function stopAll(keep){if(!S)return;var s=S;S=null;clearInterval(s.iv);cancelAnimationFrame(s.raf);try{document.removeEventListener("keydown",s.key);}catch(e){}
+  function stopAll(keep){PB.live=false;if(!S)return;var s=S;S=null;clearInterval(s.iv);cancelAnimationFrame(s.raf);try{document.removeEventListener("keydown",s.key);}catch(e){}
     try{var n=s.a.currentTime;s.out.gain.cancelScheduledValues(n);s.out.gain.setValueAtTime(s.out.gain.value,n);s.out.gain.linearRampToValueAtTime(0.0001,n+0.6);s.oscs.forEach(function(o){try{o.stop(n+0.7);}catch(e){}});setTimeout(function(){try{s.out.disconnect();}catch(e){}},900);}catch(e){}
     try{medWake(false);}catch(e){}if(keep&&s.holds.length){var h=pbHist();h.push({d:Date.now(),holds:s.holds,spd:PB.spd,n:PB.n,hr:s.hrs});while(h.length>60)h.shift();save("mjk-pbhist",h);}return s;}
   teardown=function(){stopAll(true);};
@@ -17237,7 +17237,7 @@ function renderPowerBreath(){if(teardown){try{teardown();}catch(e){}teardown=nul
     [110,164.81,220,329.63,440*PB_PHI/2].forEach(function(f,i){var o=a.createOscillator();o.type="sine";o.frequency.value=f;var g=a.createGain();g.gain.value=0.05/(1+i*0.5);var l=a.createOscillator();l.frequency.value=0.05+i*0.017;var lg=a.createGain();lg.gain.value=0.02/(1+i*0.5);l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(s.float);o.start();l.start();s.oscs.push(o,l);});
     s.bin=[];[[-1,0],[1,10]].forEach(function(q){var o=a.createOscillator();o.frequency.value=160+q[1];var g=a.createGain();g.gain.value=0.05;var p=a.createStereoPanner?a.createStereoPanner():null;if(p){p.pan.value=q[0];o.connect(p);p.connect(g);}else o.connect(g);g.connect(s.float);o.start();s.oscs.push(o);s.bin.push(o);});}
   /* ---------- session ---------- */
-  function start(){unlockAudio();var a=ac();S={a:a,out:mkOut(a),oscs:[],rings:[],slot:-1,holds:[],hrs:[],round:0,phase:"breathe",iv:null,raf:null,key:null};buildBeds();try{medWake(true);}catch(e){}
+  function start(){unlockAudio();var a=ac();PB.live=true;S={a:a,out:mkOut(a),oscs:[],rings:[],slot:-1,holds:[],hrs:[],round:0,phase:"breathe",iv:null,raf:null,key:null};buildBeds();try{medWake(true);}catch(e){}
     var sp=PB_SPD[PB.spd];S.inS=sp[0];S.outS=sp[1];S.cyc=sp[0]+sp[1];
     view.innerHTML='<div id="pbStage" style="position:fixed;inset:0;z-index:90;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none">'+
       '<canvas id="pbFx" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0"></canvas>'+
@@ -17256,7 +17256,7 @@ function renderPowerBreath(){if(teardown){try{teardown();}catch(e){}teardown=nul
   function nextRound(){var s=S;s.round++;s.phase="breathe";s.T0=s.a.currentTime+2.2;s.nextB=0;s.nextE=0;
     var t=s.a.currentTime;s.pad.gain.cancelScheduledValues(t);s.pad.gain.setTargetAtTime(0.9,t,1.2);s.padF.frequency.cancelScheduledValues(t);s.padF.frequency.setTargetAtTime(500,t,0.5);s.float.gain.setTargetAtTime(0,t,0.6);s.space.gain.setTargetAtTime(0.9,t,0.3);
     $("#pbRound").textContent="Round "+s.round+" of "+PB.rounds;$("#pbMsg").textContent="Get ready — breathe in with the circle";}
-  function sched(){var s=S;if(!s)return;var a=s.a,now=a.currentTime,hz=now+0.25;
+  function sched(){var s=S;if(!s)return;_acLastUse=Date.now();var a=s.a,now=a.currentTime,hz=now+0.25;
     if(s.phase==="breathe"){var n=PB.n,e8=s.cyc/8;
       while(true){var bi=Math.floor(s.nextE/8),e=s.nextE%8,t=s.T0+bi*s.cyc+e*e8;if(bi>=n||t>hz)break;
         var x=Math.max(0,(bi-(n-8))/8),acc=1+x*0.9,pan=(e%2?0.25:-0.25);

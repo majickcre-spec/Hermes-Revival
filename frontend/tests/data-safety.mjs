@@ -4212,6 +4212,24 @@ await S.test("REAL TAPS: Brainwave Journey settings (Dec 10) — every sound con
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+await S.test("REAL TAPS: ⚡ Power Breath keeps going past 4 breaths (Dec 13 report) — default drums at normal speed: after 30 s the sound engine is still awake and the count keeps climbing (the app's quiet-engine sleep used to stop it ~12 s in)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Brainwave"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#view .card:visible").filter({ has: pg.locator("h3", { hasText: /^\S*\s*Breathwork$/ }) }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#brPower").click(); await pg.waitForTimeout(500);
+    await pg.locator("[data-pbn='30']").click(); await pg.waitForTimeout(300);
+    /* like iPhone: the app's output-level meter can't hear Power Breath (it plays straight to the speaker), so only a session flag keeps the engine awake */
+    await pg.evaluate(() => { window.acLevel = () => 0; });
+    await pg.locator("#pbGo").click(); await pg.waitForTimeout(31000);
+    const r = await pg.evaluate(() => ({ st: AC.state, idle: _acIdle, n: document.getElementById("pbBig").textContent }));
+    await pg.waitForTimeout(4000); const n2 = await pg.locator("#pbBig").innerText();
+    assert(r.st === "running" && !r.idle && +r.n >= 8 && +n2 > +r.n, "Power Breath stalled: " + JSON.stringify(r) + " then " + n2);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: ⚡ Power Breath (Dec 11) — Breathwork → Power Breath, 1 round of 20 fast breaths to the drums, out-breath hold ended by a tap (a tap in the first 2 s doesn't count), 15 s recovery, results saved per player", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
