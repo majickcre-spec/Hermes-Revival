@@ -2937,6 +2937,45 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab rap flow — on a rapped line, 🥁 Flow cycles Even → Syncopated → Triplets (syllables move off the beat / three to a beat), and 👆 Tap rhythm counts in, takes your taps in time and saves that rhythm (snapped to 16ths), with Undo", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("r1", "Flow Test", ["one two three four five six", "seven eight"], { bpm: 90, genre: "Hip-hop" })], cur: "r1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.sections[0].how = "rap"; sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
+    const L = () => pg.locator('.sw-line[data-l="0"]').first(), st = () => pg.evaluate(() => swLineNotes(swSong(), "Verse", 0, swSong().sections[0].lines[0].t).map((n) => n.step));
+    await L().locator(".sw-t").click(); await pg.waitForTimeout(200);
+    const even = await st(); assert(JSON.stringify(even.map((x) => x - even[0])) === "[0,2,4,6,8,10]", "even flow " + even);
+    assert(/Flow: Even/.test(await L().locator('[data-a="flow"]').innerText()), "no flow button on a rap line");
+    await L().locator('[data-a="flow"]').click(); await pg.waitForTimeout(300);
+    assert(/Flow: Syncopated/.test(await L().locator('[data-a="flow"]').innerText()), "flow didn't change");
+    const sy = await st(); assert(JSON.stringify(sy) === "[0,3,6,8,10,13]", "syncopated steps " + sy);
+    await L().locator('[data-a="flow"]').click(); await pg.waitForTimeout(300);
+    const tr = await st(); assert(JSON.stringify(tr.map((x) => +x.toFixed(2))) === "[0,1.33,2.67,4,5.33,6.67]", "triplet steps " + tr);
+    await L().locator('[data-a="flow"]').click(); await pg.waitForTimeout(300); assert(/Flow: Even/.test(await L().locator('[data-a="flow"]').innerText()), "back to even");
+    // 👆 Tap rhythm: tap on 16th steps 0, 3, 5, 8, 11, 12 (a little loose), in time with the count-in + line
+    await L().locator('[data-a="tap"]').click(); await pg.waitForTimeout(100);
+    assert(await pg.locator("#swTapPad").isVisible(), "no tap pad");
+    await pg.locator("#swTapPad").screenshot({ path: "/tmp/aud/tap-pad.png" }).catch(() => {});
+    await pg.screenshot({ path: "/tmp/aud/tap-390.png" });
+    const want = [0, 3, 5, 8, 11, 12], jit = [0.08, -0.1, 0.12, -0.05, 0.1, -0.12];
+    const bx = await pg.locator("#swTapPad").boundingBox();
+    for (let i = 0; i < want.length; i++) {
+      await pg.waitForFunction(([s, j]) => SW.t0 != null && SW.tap && ac().currentTime >= SW.t0 + SW.tap.lead + (s + j) * swS16() - 0.004, [want[i], jit[i]], { timeout: 15000, polling: 2 });
+      await pg.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2);
+    }
+    await pg.waitForFunction(() => !SW.tap, null, { timeout: 15000 }); await pg.waitForTimeout(300);
+    const r = await pg.evaluate(() => ({ rhy: swSong().sections[0].lines[0].rhy, flow: swSong().sections[0].lines[0].flow, steps: swLineNotes(swSong(), "Verse", 0, swSong().sections[0].lines[0].t).map((n) => n.step), msg: document.querySelector('.sw-line[data-l="0"] .sw-msg').innerText }));
+    assert(JSON.stringify(r.steps) === JSON.stringify(want), "tapped rhythm not kept: " + JSON.stringify(r));
+    assert(/Your rhythm is saved/.test(r.msg) && /Flow: Tapped/.test(await L().locator('[data-a="flow"]').innerText()), "no saved message / label " + r.msg);
+    const saved = await pg.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /mjk-sw$/.test(k)))).songs[0].sections[0].lines[0].rhy);
+    assert(JSON.stringify(saved) === JSON.stringify(want), "rhythm not saved: " + JSON.stringify(saved));
+    await pg.locator("[data-tapundo]").click(); await pg.waitForTimeout(200);
+    assert(JSON.stringify(await st()) === JSON.stringify(even), "undo didn't restore");
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-line *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "line tools run off the right edge");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab track map — add a guide track shaped like a real beat (quiet 12-bar intro, full groove, 12-bar breakdown, full again): sections are placed on it (Verse 1 after the intro, Bridge on the breakdown), ▶ Play starts the beat at Verse 1's bar, and tapping a section then the map moves it", async () => {
     const fs = await import("node:fs"); const sr = 8000, bars = [[12, 0.12], [56, 0.5], [12, 0.08], [16, 0.5]], tot = bars.reduce((a, b) => a + b[0], 0), n = tot * 2 * sr, buf = Buffer.alloc(44 + n * 2);
     buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVEfmt ", 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
