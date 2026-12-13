@@ -2937,6 +2937,38 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab 🎨 Word painting + 🎬 Show, don't tell — on a line, 🎨 lists the words the music can act out (up…down, falling, stop) right away, ✨ More painting ideas asks the AI (mode paint, the line sent) and adds its ideas; 🎬 asks for the line rewritten as pictures (mode show) and its ideas can be heard and used", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); const got = [];
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); const bd = JSON.parse(r.request().postData() || "{}"); got.push(bd);
+      const lines = bd.mode === "paint" ? ["keep — repeat it twice like an echo", "ladder — climb a step on each rung"] : ["my coffee's cold beside the phone", "your coat still hangs behind the door", "the porch light buzzing on its own"];
+      return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("p1", "Painting", ["the ups and downs keep falling", "I feel so lonely now", "then the music has to stop"], { bpm: 90 })], cur: "p1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const L = (i) => pg.locator('.sw-line[data-l="' + i + '"]').first();
+    await L(0).locator(".sw-t").click(); await pg.waitForTimeout(200); await L(0).locator('[data-a="ideas"]').click(); await pg.waitForTimeout(400);
+    await L(0).locator('[data-aip]').click(); await pg.waitForTimeout(300);
+    const loc = await L(0).locator(".sw-paint").allInnerTexts();
+    assert(loc.some((x) => /up … down/.test(x)) && loc.some((x) => /^falling/.test(x)), "local painting ideas missing: " + loc.join(" | "));
+    await L(0).locator("[data-aipai]").click(); for (let k = 0; k < 20 && (await L(0).locator(".sw-paint").count()) < loc.length + 2; k++) await pg.waitForTimeout(250);
+    const all = await L(0).locator(".sw-paint").allInnerTexts();
+    assert(all.some((x) => /^ladder — climb/.test(x)), "AI painting ideas not shown: " + all.join(" | "));
+    assert(got.some((b) => b.mode === "paint" && b.current === "the ups and downs keep falling"), "paint request wrong " + JSON.stringify(got));
+    await pg.screenshot({ path: "/tmp/aud/paint-390.png" });
+    // 🎬 on line 2
+    await L(1).locator(".sw-t").click(); await pg.waitForTimeout(200); await L(1).locator('[data-a="ideas"]').click(); await pg.waitForTimeout(400);
+    await L(1).locator('[data-ais]').click(); for (let k = 0; k < 20 && !(await L(1).locator("[data-au]").count()); k++) await pg.waitForTimeout(250);
+    assert(/Show it, don't tell it/i.test(await L(1).locator(".sw-ai h5").innerText()), "show heading missing");
+    const sb = got.filter((b) => b.mode === "show").pop(); assert(sb && sb.current === "I feel so lonely now", "show request wrong " + JSON.stringify(sb));
+    await pg.screenshot({ path: "/tmp/aud/show-390.png" });
+    await L(1).locator("[data-aimore]").click(); await pg.waitForTimeout(800); assert(got.filter((b) => b.mode === "show").length === 2, "More pictures didn't ask again in show mode");
+    await L(1).locator("[data-au]").first().click(); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => /coffee|coat|porch/.test(swSong().sections[0].lines[1].t)), "Use didn't put the picture line in");
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-line *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "ideas run off the right edge");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab tidy — ▶ Play song sits right under the Backing bar; Guide track, Loop, Mix and Bounce live in ⚙ Settings; + Intro goes to the top of the song; a 💡 line idea's ▶ plays it (even with no melody picked yet, in the line's rap flow) and turns to ■ to stop", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); await ctx.addInitScript(() => { window.__inTap = false; ["touchend", "click", "pointerup", "keydown"].forEach((ev) => document.addEventListener(ev, () => { window.__inTap = true; setTimeout(() => { window.__inTap = false; }, 0); }, true)); const r = AudioContext.prototype.resume; AudioContext.prototype.resume = function () { if (!window.__inTap && this.state !== "running") return Promise.resolve(); return r.call(this); }; });
     await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["walking down the empty street", "every road leads back to you", "holding on to what we knew"] }) }); });

@@ -31,7 +31,7 @@ export type LineReq = {
   delivery?: 'sing' | 'rap' | 'speak';     // how this part is performed
   avoid?: string[];                        // ideas already shown
   like?: string;                           // 'More like this': an idea the singer liked — write more in that direction
-  mode?: 'next' | 'fit';                   // 'fit' = rewrite the current line to sit on the beat
+  mode?: 'next' | 'fit' | 'show' | 'paint'; // 'fit' = rewrite the current line to sit on the beat; 'show' = show, don't tell; 'paint' = word-painting ideas
   pattern?: string;                        // fit: one slot per sung syllable, DUM (strong beat) / dum (beat) / da (off-beat)
 };
 
@@ -66,7 +66,34 @@ export async function lyricLines(acc: string, b: LineReq, guest = false): Promis
   const pattern = clip(b.pattern, 200).replace(/[^DUMdum a]/g, '').trim();
 const SENSE = `- MOST IMPORTANT: every line must make plain, literal sense as an English sentence, and follow naturally from the line before it \u2014 a listener should get it the first time. A line that rhymes and fits the beat but doesn't make sense is worthless. Sense comes first, then rhyme, then syllable count: a slant rhyme or a syllable or two off is fine if it keeps the line natural. No random images, no words picked only because they rhyme, no word salad.`;
   const CHECK = `Before answering, read each line out loud after the line above it. Drop any that sound odd, forced or unclear, and replace it. List the strongest line first.`;
-  const prompt = fit ? [
+  const cur = clip(b.current, 140).trim();
+  const SHOW = b.mode === 'show' ? [
+    `You are a hit songwriter. Song: "${clip(b.title, 60) || 'untitled'}". Section: ${clip(b.section, 20) || 'Verse'}. ${story}\nLyrics so far:\n${sheet}`,
+    cur ? `Line ${li + 1} TELLS the listener what to feel: "${cur}". Rewrite it so it SHOWS the moment instead \u2014 paint the picture, don't explain it.` : `Write line ${li + 1} so it SHOWS the moment instead of telling it \u2014 paint the picture, don't explain it.`,
+    `- Swap stated feelings and abstract words (sad, love, lonely, changing, everything, nothing) for things a listener can see, hear, touch or watch happen: an action someone does, an object, a place, a small true-to-life detail of the scene.`,
+    `- One clear image per line, from the world of this song and this section's story. The listener should feel it without being told.`,
+    cur ? `- Keep the writer's meaning, mood and point of view; it should still say what their line says, only shown.` : `- Continue the story of the lines above; same point of view.`,
+    `- About ${syl} syllables (${Math.max(2, syl - 1)}\u2013${syl + 1}).`,
+    rhyme ? `- End on a word that rhymes with "${rhyme}" (a close slant rhyme is ok).` : (cur ? `- Keep the same end word if you can, since it may carry the rhyme.` : `- End on a strong, singable word.`),
+    styleLine.replace(/- Style: CONVERSATIONAL[^\n]*/, `- Style: plain, everyday words \u2014 the image does the work, not fancy language.`),
+    SENSE,
+    `- Original words only.`,
+    avoid.length ? `- Don't repeat these: ${avoid.map((x) => `"${x}"`).join('; ')}` : '',
+    CHECK,
+    `Write 6 different versions, each with a different image. Reply with JSON only: {"lines":["...","..."]}`,
+  ] : null;
+  const PAINT = b.mode === 'paint' && cur ? [
+    `You are a songwriter and producer. Song: "${clip(b.title, 60) || 'untitled'}". ${story}${genre ? ` Genre: ${genre}.` : ''} This line is ${b.delivery === 'rap' ? 'rapped' : b.delivery === 'speak' ? 'spoken' : 'sung'}: "${cur}"`,
+    `Give 5 WORD PAINTING ideas for this line: ways the music acts out what the words say.`,
+    `- Each idea picks one word or short phrase from the line and says exactly what to do on it: the melody climbs, falls or leaps; hold it long; cut to silence before or after it; the beat drops out; choppy short notes; a sudden change of rhythm; a whisper or a shout; repeat or echo it; a low or high note; a chord change right there.`,
+    b.delivery === 'rap' ? `- It's rapped, so favor flow tricks: double-time on a fast word, a pause before a punch word, stretching syllables, stopping the beat, switching the pocket, an echo ad-lib.` : '',
+    `- You may also suggest swapping one word for a word that paints better, then how to paint it.`,
+    `- Only ideas that fit THIS line's words and meaning. Plain words, under 18 words each.`,
+    `- Format each idea as: word or phrase \u2014 what to do`,
+    `Reply with JSON only: {"lines":["...","..."]}`,
+  ] : null;
+  if (b.mode === 'paint' && !cur) throw { status: 400, msg: 'Write the line first, then ask for word painting ideas.' };
+  const prompt = PAINT ? PAINT.filter(Boolean).join('\n') : SHOW ? SHOW.filter(Boolean).join('\n') : fit ? [
     `You are a hit songwriter and vocal coach. Song: "${clip(b.title, 60) || 'untitled'}". ${story}\nLyrics so far:\n${sheet}`,
     `Rewrite line ${li + 1}: "${fit}" so it sings naturally on the melody's rhythm.`,
     pattern ? `The melody's rhythm, one slot per sung syllable: ${pattern}\n(DUM = strong beat 1 or 3, dum = beat 2 or 4, da = between beats.)` : '',
