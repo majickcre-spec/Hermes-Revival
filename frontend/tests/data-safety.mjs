@@ -1124,13 +1124,13 @@ export async function run() {
       const melKeep = swHeard().mel; btn.click(); await w(150); const ov = document.getElementById("coOv"); out.open = !!ov && !ov.hidden && !!document.getElementById("coLane");
       /* the "singer": follow the melody exactly (shift 0) or 3 semitones off */
       const sing = () => { const c = CO.cur; if (!c) return; o.frequency.cancelScheduledValues(0); c.lines.forEach((x) => x.notes.forEach((n) => o.frequency.setValueAtTime(440 * Math.pow(2, (n.midi + shift - 69) / 12), Math.max(a.currentTime, SW.t0 + n.t)))); };
-      const run = async (li, sh) => { shift = sh; document.querySelector('#coOv [data-col="' + li + '"]').click(); await w(80); if (CO.loop) document.getElementById("coLoop").click(); document.getElementById("coGo").click(); for (let k = 0; k < 20 && !(CO.cur && CO.cur.lines.length); k++) await w(50); sing(); for (let k = 0; k < 80 && !CO.res[li]; k++) await w(150); swCoachStop(); await w(100); return CO.res[li]; };
+      const run = async (li, sh) => { shift = sh; document.querySelector('#coOv [data-col="' + li + '"]').click(); await w(80); if (CO.lr) document.getElementById("coLR").click(); if (CO.loop) document.getElementById("coLoop").click(); document.getElementById("coGo").click(); for (let k = 0; k < 20 && !(CO.cur && CO.cur.lines.length); k++) await w(50); sing(); for (let k = 0; k < 80 && !CO.res[li]; k++) await w(150); swCoachStop(); await w(100); return CO.res[li]; };
       out.bad = await run(1, 3); out.fb2 = document.getElementById("coFb").textContent;
       out.good = await run(0, 0); out.best = (swSong().coach || {})[CO.sec]; out.fb1 = document.getElementById("coFb").textContent; out.next = !document.getElementById("coNext").hidden;
       document.getElementById("coNext").click(); await w(100); out.nextGoes = CO.li;
       out.chip0 = document.querySelector('#coOv [data-col="0"]').className;
       document.getElementById("coX").click(); await w(150); out.closed = document.getElementById("coOv").hidden; out.melSame = swHeard().mel === melKeep; out.playing = !!SW.stopT; try { o.stop(); } catch (e) {} return out; });
-    assert(!r.before && r.btn, "Coach button visibility wrong " + JSON.stringify(r));
+    assert(r.btn, "Coach button visibility wrong " + JSON.stringify(r));
     assert(r.open, "Coach screen didn't open " + JSON.stringify(r));
     assert(r.good && r.good.score >= 80 && r.best && r.best[0] === r.good.score && /pitch/.test(r.fb1), "in-tune line not scored high / not saved " + JSON.stringify(r));
     assert(r.bad && r.bad.score < 60 && /sharp|under|miss/.test(r.fb2) && r.next && r.nextGoes === 1, "off line not scored low / no Next weak line " + JSON.stringify(r));
@@ -2935,6 +2935,34 @@ export async function run() {
       assert(z.some((n) => /Sampler kit\.wav:sound/.test(n)) && z.some((n) => /Door knock\.wav:sound/.test(n)) && z.some((n) => /Sampler kit\.mid/.test(n)), "stems: " + z.join(", "));
       await pg.locator("#exC").click(); await pg.screenshot({ path: `/tmp/aud/tost-both-${w}.png` }); await pg.locator("#lvBack").click(); await pg.waitForTimeout(300);
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
+  });
+
+  await S.test("REAL TAPS: Coach — 🎧 Listen → 🎤 Repeat: on a rapped section with no melody yet, 🎯 Coach opens with the line broken into syllables, each under its beat (1 & 2 & …); Start plays the line first while the syllables light up in time (not scored), then it's your turn and the take is scored on timing", async () => {
+    const ctx = await fresh();
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("c1", "Pocket", ["I keep on moving through the night", "the city never sleeps"], { bpm: 120, genre: "Hip-hop" })], cur: "c1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) SW.lib = false; swSong().sections[0].how = "rap"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { unlockAudio(); const a = ac(); const o = a.createOscillator(), an = a.createAnalyser(); an.fftSize = 2048; o.connect(an); o.start(); window.__osc = o; o.frequency.value = 30; window.ensureMic = () => { toneAnalyser = an; return Promise.resolve(true); }; });
+    const cb = pg.locator('[data-m="coach"]').first(); assert(await cb.isVisible(), "no 🎯 Coach on a section without a melody"); await cb.click(); await pg.waitForTimeout(400);
+    await pg.locator('#coOv [data-col="0"]').click(); await pg.waitForTimeout(200);
+    const chips = await pg.locator("#coSylBox .coS").allInnerTexts();
+    assert(chips.length === 8 && /^I\s*1$/.test(chips[0].trim()) && /&/.test(chips[1]) && /2/.test(chips[2]), "syllables/beats wrong: " + JSON.stringify(chips));
+    assert(/sel/.test(await pg.locator("#coLR").getAttribute("class")), "Listen → Repeat isn't on by default");
+    if (/sel/.test(await pg.locator("#coLoop").getAttribute("class"))) await pg.locator("#coLoop").click();
+    await pg.screenshot({ path: "/tmp/aud/coach-390.png" });
+    await pg.locator("#coGo").click();
+    await pg.waitForFunction(() => CO.cur && CO.cur.listen && document.querySelector("#coSylBox .coS.on"), null, { timeout: 8000 });
+    const h1 = await pg.locator("#coHint").innerText(); assert(/Listen/.test(h1), "listen phase hint " + h1);
+    await pg.screenshot({ path: "/tmp/aud/coach-listen-390.png" });
+    await pg.waitForFunction(() => CO.cur && !CO.cur.listen && CO.cur.lines.length, null, { timeout: 12000 });
+    await pg.evaluate(() => { const c = CO.cur, o = window.__osc, a = ac(); o.frequency.cancelScheduledValues(0); c.lines.forEach((x) => x.notes.forEach((n) => { o.frequency.setValueAtTime(440 * Math.pow(2, (n.midi - 69) / 12), Math.max(a.currentTime, SW.t0 + n.t)); o.frequency.setValueAtTime(30, Math.max(a.currentTime, SW.t0 + n.t + n.d * 0.9)); })); });
+    await pg.waitForFunction(() => /Your turn|Now you/.test(document.getElementById("coHint").textContent), null, { timeout: 8000 });
+    await pg.waitForFunction(() => CO.res[0], null, { timeout: 15000 });
+    const r = await pg.evaluate(() => ({ res: CO.res[0], fb: document.getElementById("coFb").textContent, runs: CO.runs }));
+    assert(r.res.timing >= 70 && r.res.score >= 70 && r.runs === 1, "your turn wasn't scored on timing " + JSON.stringify(r));
+    await pg.locator("#coX").click(); await pg.waitForTimeout(200); await pg.evaluate(() => { try { window.__osc.stop(); } catch (e) {} });
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
   await S.test("REAL TAPS: Lyric Lab 🎨 Word painting + 🎬 Show, don't tell — on a line, 🎨 lists the words the music can act out (up…down, falling, stop) right away, ✨ More painting ideas asks the AI (mode paint, the line sent) and adds its ideas; 🎬 asks for the line rewritten as pictures (mode show) and its ideas can be heard and used", async () => {
