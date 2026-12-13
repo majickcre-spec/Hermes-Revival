@@ -412,7 +412,7 @@ export async function run() {
     /* a 12 s file: 2 s of silence, then a tone */
     const sr = 22050, n = sr * 12, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
     for (let i = 0; i < n; i++) b.writeInt16LE(i > sr * 2 ? Math.round(Math.sin(i * 0.1) * 12000) : 0, 44 + i * 2);
-    await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "my bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "my bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const out = {}; const g = swSong().guide; out.name = g && g.name; out.off = g && g.off; out.row = document.querySelector(".sw-guide").textContent;
       unlockAudio(); await ac().resume(); const log = []; const os = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off, dur) { if (this.buffer && Math.abs(this.buffer.duration - 12) < 0.1) log.push([+(when - SW.t0).toFixed(2), +(off || 0).toFixed(2), +(dur || 0).toFixed(2)]); return os.apply(this, arguments); };
       document.getElementById("swPlay").click(); await w(600); swStopPlay(); out.play = log.splice(0);
@@ -435,7 +435,7 @@ export async function run() {
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [empty], cur: "a1" } }); await open(pg); await pg.evaluate(() => { SW.lib = false; swDraw(); });
     const sr = 22050, n = sr * 14, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
     for (let i = 0; i < n; i++) b.writeInt16LE(i > sr * 1 ? Math.round(Math.sin(i * 0.1) * 12000) : 0, 44 + i * 2);
-    await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swGAdd").click(); await pg.locator("#swGFile").setInputFiles({ name: "bounce.wav", mimeType: "audio/wav", buffer: b }); await pg.waitForTimeout(800);
     await pg.reload(); await pg.waitForTimeout(500); await open(pg);
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); SW.lib = false; swDraw(); unlockAudio(); await ac().resume(); SW.gBuf = {};
       const log = []; const os = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off, dur) { if (this.buffer && Math.abs(this.buffer.duration - 14) < 0.1) log.push([+(off || 0).toFixed(2), +(dur || 0).toFixed(2)]); return os.apply(this, arguments); };
@@ -2937,6 +2937,45 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab tidy — ▶ Play song sits right under the Backing bar; Guide track, Loop, Mix and Bounce live in ⚙ Settings; + Intro goes to the top of the song; a 💡 line idea's ▶ plays it (even with no melody picked yet, in the line's rap flow) and turns to ■ to stop", async () => {
+    const ctx = await fresh(); await fakeApi(ctx, "travis"); await ctx.addInitScript(() => { window.__inTap = false; ["touchend", "click", "pointerup", "keydown"].forEach((ev) => document.addEventListener(ev, () => { window.__inTap = true; setTimeout(() => { window.__inTap = false; }, 0); }, true)); const r = AudioContext.prototype.resume; AudioContext.prototype.resume = function () { if (!window.__inTap && this.state !== "running") return Promise.resolve(); return r.call(this); }; });
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" }); if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) }); return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines: ["walking down the empty street", "every road leads back to you", "holding on to what we knew"] }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Merlins", ["The Merlins fly high", "Oh they fly by"], { bpm: 90 })], cur: "a1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (await pg.locator('[data-song="a1"], .sw-lib [data-open]').first().isVisible().catch(() => false)) await pg.evaluate(() => { SW.lib = false; swDraw(); });
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const lay = await pg.evaluate(() => { const y = (s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top : null; }; const vis = (s) => { const e = document.querySelector(s); return !!(e && e.getClientRects().length && !e.closest(".czSheet")); }; return { bk: y("#bkBar"), play: y("#swPlay"), hd: y(".sw-sec .sw-hd"), line: y(".sw-line"), loopOut: vis(".sw-loop"), guideOut: vis(".sw-guide"), mixOut: vis(".sw-mix"), bncOut: vis("#swBounce") }; });
+    assert(lay.play > lay.bk && lay.play < lay.hd && lay.hd < lay.line, "Play isn't between the Backing bar and the lyrics " + JSON.stringify(lay));
+    assert(!lay.loopOut && !lay.guideOut && !lay.mixOut && !lay.bncOut, "loop/guide/mix/bounce still on the page " + JSON.stringify(lay));
+    await pg.locator("#czABtn").click(); await pg.waitForTimeout(500);
+    for (const s of ["#czA .sw-loop", "#czA #swGAdd", "#czA .sw-mix", "#czA #swBounce", "#czA [data-hear]"]) assert(await pg.locator(s).first().isVisible(), s + " not in Settings");
+    await pg.locator("#czA .sw-loop button").first().click(); await pg.waitForTimeout(400);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")))) await pg.locator("#czABtn").click();
+    assert(await pg.locator('#czA [data-lp]:not([data-lp="off"])').first().isVisible(), "loop choices didn't open inside Settings");
+    await pg.locator('#czA [data-lp]:not([data-lp="off"])').first().click(); await pg.waitForTimeout(300);
+    const dn = pg.locator("#czA .sw-ssdone"); if (await dn.isVisible()) { await dn.click(); await pg.waitForTimeout(300); }
+    if (await pg.locator("#czA").evaluate((e) => e.classList.contains("on"))) { await pg.locator("#czA").getByRole("button", { name: "Done" }).last().click(); await pg.waitForTimeout(300); }
+    assert(/Loop|🔁/.test(await pg.locator("#swPlay").innerText()), "loop pick didn't reach ▶ Play: " + await pg.locator("#swPlay").innerText());
+    // + Intro goes to the top
+    await pg.locator('[data-add="Intro"]').click(); await pg.waitForTimeout(300);
+    assert((await pg.evaluate(() => swSong().sections.map((s) => s.tag).join(","))) === "Intro,Verse", "Intro not first: " + await pg.evaluate(() => swSong().sections.map((s) => s.tag).join(",")));
+    // 💡 idea ▶ with no melody picked, on a rapped line, after the engine went to sleep
+    await pg.evaluate(() => { const sg = swSong(), v = sg.sections.find((s) => s.tag === "Verse"); v.lines[1].how = "rap"; v.lines[1].flow = "sync"; delete sg.mel.Verse; swSave(); swDraw(); });
+    const L = pg.locator('.sw-sec:has(select.sw-tag) .sw-line[data-l="1"]').last();
+    await L.locator(".sw-t").click(); await pg.waitForTimeout(200); await L.locator('[data-a="ideas"]').click(); await pg.waitForTimeout(400);
+    await L.locator("[data-ai]").click(); for (let k = 0; k < 20 && !(await pg.locator("[data-av]").count()); k++) await pg.waitForTimeout(250);
+    for (let k = 0; k < 40 && (await pg.evaluate(() => AC.state)) === "running"; k++) await pg.waitForTimeout(1000);
+    await pg.evaluate(() => { window.__mel = []; const o = window.melNote; window.melNote = function (m, w) { window.__mel.push(m); return o.apply(this, arguments); }; });
+    const av = pg.locator("[data-av]").first(); await av.click(); await pg.waitForTimeout(1200);
+    const r = await pg.evaluate(() => ({ st: AC.state, n: window.__mel.length, btn: document.querySelector("[data-av]").textContent }));
+    assert(r.st === "running" && r.n >= 5 && r.btn === "■", "idea ▶ didn't play / show ■ " + JSON.stringify(r));
+    await av.click(); await pg.waitForTimeout(300); const n2 = await pg.evaluate(() => window.__mel.length); await pg.waitForTimeout(800);
+    assert((await av.innerText()) === "▶" && (await pg.evaluate(() => window.__mel.length)) === n2 && !(await pg.evaluate(() => SW.stopT)), "■ didn't stop it");
+    await pg.screenshot({ path: "/tmp/aud/tidy-390.png" });
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab rap flow — on a rapped line, 🥁 Flow cycles Even → Syncopated → Triplets (syllables move off the beat / three to a beat), and 👆 Tap rhythm counts in, takes your taps in time and saves that rhythm (snapped to 16ths), with Undo", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("r1", "Flow Test", ["one two three four five six", "seven eight"], { bpm: 90, genre: "Hip-hop" })], cur: "r1", bars: 1 } });
@@ -2986,7 +3025,7 @@ export async function run() {
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
     await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
     await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.sections = ["Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge", "Chorus"].map((t) => swSec(t)); swSave(); swDraw(); });
-    const add = pg.locator("#swGAdd"); await add.scrollIntoViewIfNeeded();
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } const add = pg.locator("#swGAdd"); await add.scrollIntoViewIfNeeded();
     const [fc] = await Promise.all([pg.waitForEvent("filechooser"), add.click()]); await fc.setFiles("/tmp/mmu-guide-test.wav");
     for (let k = 0; k < 40 && !(await pg.locator("[data-gsec]").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(800);
     const chips = await pg.locator("[data-gsec]").allInnerTexts();
@@ -2994,7 +3033,9 @@ export async function run() {
     await pg.locator("#swGMap").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/aud/gmap-390.png" });
     // ▶ Play: the beat under Verse 1 starts at bar 13 of the track
     await pg.evaluate(() => { window.__g = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (w, off) { if (this.buffer && this.buffer.duration > 150) window.__g.push(+(off || 0).toFixed(2)); return o.apply(this, arguments); }; });
+    await pg.locator("#czA").getByRole("button", { name: "Done" }).last().click(); await pg.waitForTimeout(400);
     await pg.locator("#swPlay").click(); await pg.waitForTimeout(1500); await pg.locator("#swPlay").click();
+    await pg.locator("#czABtn").click(); await pg.waitForTimeout(400);
     const offs = await pg.evaluate(() => ({ g: window.__g, off: swSong().guide.off })); assert(offs.g.length && Math.abs(offs.g[0] - (offs.off + 24)) < 0.05, "Play didn't start the track at Verse 1's bar: " + JSON.stringify(offs));
     // move the second Chorus: tap it, then tap the map near bar 41
     await pg.locator("[data-gsec]").nth(3).click(); await pg.waitForTimeout(200);
@@ -3017,7 +3058,7 @@ export async function run() {
       for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, i < sr / 2 ? 0 : Math.sin(i * 2 * Math.PI * 330 / sr) * 14000, true);
       sg.takeMeta = { [swTakeKey(sg, "Verse", 1)]: { bpm: 120, at: { 0: 0.2, 1: 1.2 } } }; await idbPut("swtake:" + swTakeKey(sg, "Verse", 1), new Blob([buf], { type: "audio/wav" })); SW.takeBlob = {}; SW.voxBuf = {}; swSave(); swDraw();
       window.__starts = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when, off) { if (this.buffer && Math.abs(this.buffer.duration - 3) < 0.01) window.__starts.push({ when: when || 0, off: off || 0, t0: SW.t0 }); return o.apply(this, arguments); }; });
-    await pg.locator("#swToSt").scrollIntoViewIfNeeded(); await pg.locator("#swToSt").click(); await pg.waitForTimeout(1500);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swToSt").scrollIntoViewIfNeeded(); await pg.locator("#swToSt").click(); await pg.waitForTimeout(1500);
     assert(/■ Stop/.test(await pg.locator("#swToSt").innerText()), "➜ Studio didn't start");
     for (let k = 0; k < 120 && !(await pg.locator("#lv").count()); k++) await pg.waitForTimeout(250); await pg.waitForTimeout(1500);
     if (!(await pg.locator("#lv").count())) throw new Error("Studio didn't open: " + await pg.evaluate(() => ((document.getElementById("swBncTop") || {}).textContent || "") + " | btn=" + ((document.getElementById("swToSt") || {}).textContent || "") + " | tst=" + !!SW._tst + " | starts=" + JSON.stringify(window.__starts) + " runEnd=" + SW.runEnd));
