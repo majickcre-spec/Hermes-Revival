@@ -27,7 +27,7 @@ const FEATURES = [
   ["Guitar & ukulele", /^(fb|FB|prg|PRG|st[A-Z]|ST$|renderStrings|renderFretboard|renderStrumTrainer|pm[A-Z]|hwy|HWY|mel[A-Z]|MEL$)/, ["Guitar section: 4 cards", "keeps ▶/■", "Play Along held sideways", "Laptop strumming", "Sideways guitar neck looks like"]],
   ["Heart sensor", /^(hr|HR$|bio|sens|jHeart)/, ["heart sensor after leaving", "heart strap in the app", "Realm Heart sync"]],
   ["Sign-in & players", /^(renderGate|acct|cloud|Cloud|showCode|showCloudForm|selectProfile|activate|playerReload|renderCloudBar|clearAcct|setAcct|getProfiles|GATE_SW)/, ["never disappears", "sign-in on an iPhone", "admin Reset a code", "Change code", "One person = one account", "filled in is replaced", "One passcode per player"]],
-  ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open", "Lyric Lab track map", "Lyric Lab rap flow", "Lyric Lab tidy", "Word painting", "Does it sing the way you say it", "Listen → 🎤 Repeat"]],
+  ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Two players on one phone", "two windows open", "Lyric Lab track map", "Lyric Lab rap flow", "Lyric Lab tidy", "Word painting", "Does it sing the way you say it", "Ideas stays tidy", "Listen → 🎤 Repeat"]],
   ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
   ["Power Breath", /^(pb[A-Z]|PB$|PB_|renderPowerBreath)/, ["Power Breath (Dec 11)", "past 4 breaths"]],
   ["Inner Clock", /^(renderRhythmMind|RM_PATS)/, ["Inner Clock (Dec 11)", "Inner Clock counts every tap"]],

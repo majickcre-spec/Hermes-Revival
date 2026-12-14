@@ -172,7 +172,7 @@ export async function run() {
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("a1", "Only One", ["one around", "nobody around", "money only one", "I feel"], { rhyme: { Verse: "AABB" } })], cur: "a1" } });
     await open(pg); const r = await pg.evaluate(async () => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw();
       const l = document.querySelectorAll(".sw-line")[2]; l.querySelector('[data-a="ideas"]').click(); await new Promise((z) => setTimeout(z, 900));
-      const pros = document.querySelectorAll(".sw-ideas .pf").length; const nx = document.querySelector("[data-nx]"); if (nx) nx.click();
+      const pros = document.querySelectorAll(".sw-ideas .sw-bgc b, .sw-ideas .pf").length; const nx = document.querySelector("[data-nx]"); if (nx) nx.click();
       return { pros, nx: !!nx, lines: swSong().sections[0].lines.map((x) => x.t) }; });
     assert(r.pros >= 4, "prosody check missing"); assert(r.nx, "no next-line rhymes offered");
     assert(JSON.stringify(r.lines) === JSON.stringify(["one around", "nobody around", "money only one", "I run"]), "wrong line changed: " + JSON.stringify(r.lines)); await ctx.close();
@@ -506,10 +506,10 @@ export async function run() {
     await open(pg); await pg.setViewportSize({ width: 390, height: 844 });
     await pg.evaluate(() => { SW.lib = false; const sg = swSong(); sg.mel.Verse = swCand(sg, "Verse", 0); swSave(); swDraw(); });
     const open0 = await pg.locator(".sw-line .sw-rollbox").count(), lbl0 = await pg.locator("#swMelB").innerText();
-    await pg.locator("#swMelB").click(); await pg.waitForTimeout(250);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swMelB").click(); await pg.waitForTimeout(250);
     const r1 = await pg.evaluate(() => ({ rolls: document.querySelectorAll(".sw-line .sw-rollbox").length, lines: document.querySelectorAll(".sw-line").length, playing: !!SW.stopT || !!SW.vrec, lbl: document.getElementById("swMelB").textContent }));
     if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/mel-on.png" });
-    await pg.locator("#swMelB").click(); await pg.waitForTimeout(250); const r2 = await pg.evaluate(() => ({ rolls: document.querySelectorAll(".sw-line .sw-rollbox").length, lbl: document.getElementById("swMelB").textContent }));
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swMelB").click(); await pg.waitForTimeout(250); const r2 = await pg.evaluate(() => ({ rolls: document.querySelectorAll(".sw-line .sw-rollbox").length, lbl: document.getElementById("swMelB").textContent }));
     assert(open0 === 0 && /Show melodies/.test(lbl0), "melodies already open " + JSON.stringify({ open0, lbl0 }));
     assert(r1.rolls >= 4 && !r1.playing && /Hide melodies/.test(r1.lbl), "Show melodies didn't open the section's melodies " + JSON.stringify(r1));
     assert(r2.rolls === 0 && /Show melodies/.test(r2.lbl), "Hide melodies didn't close them " + JSON.stringify(r2));
@@ -587,7 +587,7 @@ export async function run() {
       for (let i = 0; i < ch.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, ch[i])) * 32767, true);
       const key = swTakeKey(sg, swTT(sg, sec), 1); await idbPut0("swtake:" + key, new Blob([ab], { type: "audio/wav" }));
       sg.takes = { [swTT(sg, sec)]: 1 }; sg.takeSel = { [swTT(sg, sec)]: 1 }; sg.takeMeta = { [key]: { bpm: sg.bpm, at } }; swSave(); swDraw(); });
-    await pg.locator("#swRevB").click(); await pg.waitForTimeout(400);
+    if (!(await pg.locator("#czA").evaluate((e) => e.classList.contains("on")).catch(() => false))) { await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); } await pg.locator("#swRevB").click(); await pg.waitForTimeout(400);
     await pg.waitForFunction(() => document.querySelectorAll("#rvOv [data-rvl]").length >= 3, null, { timeout: 20000 });
     const rows = await pg.evaluate(() => [...document.querySelectorAll("#rvOv .rv-row")].map((r) => r.innerText.replace(/\s+/g, " ")));
     if (process.env.SHOT) await pg.screenshot({ path: "/tmp/shots/rv-sec.png" });
@@ -1478,6 +1478,7 @@ export async function run() {
     await open(pg);
     await pg.evaluate(async () => { window.__dm = []; window.swDM = (q) => { window.__dm.push(q); return Promise.resolve([]); }; SW.lib = false; const sg = swSong(); SW.active = { s: sg.sections[0].id, l: 1 }; swDraw(); document.querySelector('.sw-line[data-l="1"] [data-a="ideas"]').click(); });
     await pg.waitForTimeout(400);
+    await pg.locator('details.sw-fold[data-fold="set"] > summary').first().click(); await pg.waitForTimeout(200);
     await pg.locator('[data-about="song"]').click(); await pg.keyboard.type("missing someone in a crowded city"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
     await pg.locator('[data-about="sec"]').click(); await pg.keyboard.type("looking for her at the party"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(500);
     const defSel = await pg.locator(".sw-style [data-sty].sel").innerText();
@@ -2962,6 +2963,30 @@ export async function run() {
     const r = await pg.evaluate(() => ({ res: CO.res[0], fb: document.getElementById("coFb").textContent, runs: CO.runs }));
     assert(r.res.timing >= 70 && r.res.score >= 70 && r.runs === 1, "your turn wasn't scored on timing " + JSON.stringify(r));
     await pg.locator("#coX").click(); await pg.waitForTimeout(200); await pg.evaluate(() => { try { window.__osc.stop(); } catch (e) {} });
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
+  await S.test("REAL TAPS: Lyric Lab 💡 Ideas stays tidy (Dec 13) — line buttons are short (🎤 Record · ✨ Holds · 💡 Ideas); the panel opens with the idea buttons and the rhythm check up top, while About/delivery/style and Rhymes sit folded (tap to open, stays open)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await ctx.route(/api\.datamuse\.com/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify([{ word: "sky", numSyllables: 1 }, { word: "goodbye", numSyllables: 2 }]) }));
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("t1", "Tidy", ["the birds are flying high", ""], { bpm: 90 })], cur: "t1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const L = pg.locator('.sw-line[data-l="0"]').first(); await L.locator(".sw-t").click(); await pg.waitForTimeout(200);
+    const tools = await L.locator(".sw-tools").innerText(); assert(/🎤 Record/.test(tools) && /✨ Holds/.test(tools) && /💡 Ideas/.test(tools) && !/Next-line|Suggest holds|Record line/.test(tools), "line buttons not shortened: " + tools);
+    const tb = await L.locator(".sw-tools").boundingBox(); assert(tb.height <= 100, "line buttons take more than two rows: " + tb.height);
+    await L.locator('[data-a="ideas"]').click(); await pg.waitForTimeout(500);
+    const set = L.locator('details.sw-fold[data-fold="set"]'), rhy = L.locator('details.sw-fold[data-fold="rhy"]');
+    assert(!(await set.evaluate((d) => d.open)) && !(await rhy.evaluate((d) => d.open)), "folds should start closed " + JSON.stringify(await pg.evaluate(() => ({ f: SW.fold, n: document.querySelectorAll(".sw-line[data-l=\"0\"] details.sw-fold").length }))) + " " + (await set.evaluate((d) => d.open)) + (await rhy.evaluate((d) => d.open)));
+    assert(await L.locator(".sw-ai [data-ai]").isVisible() && !(await L.locator('[data-about="song"]').isVisible()) && !(await L.locator("[data-r]").isVisible()), "top of the panel isn't tidy");
+    assert(/Sung · Conversational/.test(await set.locator("summary").innerText()), "settings summary missing");
+    await pg.screenshot({ path: "/tmp/aud/ideas-tidy-390.png" });
+    await rhy.locator("summary").click(); await pg.waitForTimeout(600);
+    assert(await L.locator("[data-r]").isVisible(), "rhymes didn't open");
+    await L.locator('[data-x]').click(); await pg.waitForTimeout(200); await L.locator(".sw-t").click(); await L.locator('[data-a="ideas"]').click(); await pg.waitForTimeout(400);
+    assert(await L.locator('details.sw-fold[data-fold="rhy"]').evaluate((d) => d.open), "rhymes fold didn't stay open");
+    await pg.screenshot({ path: "/tmp/aud/ideas-tidy-open-390.png" });
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
