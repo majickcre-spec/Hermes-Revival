@@ -815,6 +815,32 @@ export async function run() {
     }
   });
 
+  await S.test("🚪 REAL TAPS: Karaoke — no score for a run you mostly didn't sing (Dec 14: Start, leave the screen, come back → it gave a 51): Stop after singing a bit says 'Not scored', and a run that ends while you're away scores nothing; neither touches the leaderboard", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.addInitScript(() => { if (window !== window.top) return;
+      navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), d = c.createMediaStreamDestination(); const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__voice = { o, g, c }; return d.stream; };
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+    await pg.evaluate(() => { const D = kkData(); D.singers = [{ name: "Ana" }, { name: "Ben" }]; D.turn = 0; D.results = Array.from({ length: 12 }, (_, i) => ({ name: "Zed", song: "Old song " + i, score: 97, t: Date.now() - 600000 + i })); kkSave(); renderKaraoke(); }); await pg.waitForTimeout(400);
+    await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
+    assert(/Key: C major/.test(await pg.locator("#kkKey").innerText()), "the song's key should show: " + await pg.locator("#kkKey").innerText());
+    const n0 = await pg.evaluate(() => kkData().results.length);
+    await pg.locator("#kkStart").click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
+    await pg.evaluate(() => { const v = window.__voice; v.o.frequency.value = 262; v.g.gain.value = .5; setTimeout(() => { v.g.gain.value = 0; }, 1200); });
+    await pg.waitForTimeout(11000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(800);
+    const r1 = await pg.evaluate(() => ({ res: document.getElementById("kkRes").textContent, n: kkData().results.length }));
+    assert(/Not scored/.test(r1.res) && r1.n === n0, "a mostly-silent run got a score: " + JSON.stringify(r1));
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(9500);
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); document.getElementById("kkStart").click(); });
+    await pg.waitForTimeout(500);
+    const r2 = await pg.evaluate(() => ({ hint: document.getElementById("kkHint").textContent, res: document.getElementById("kkRes").textContent, n: kkData().results.length }));
+    assert(/away/.test(r2.hint) && !/Overall/.test(r2.res) && r2.n === n0, "a run that ended while away got a score: " + JSON.stringify(r2));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("🏆 REAL TAPS: Karaoke leaderboard keeps singers straight — ▶ Sing again scores the SAME singer; only “Name's turn” moves to the next person", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());
