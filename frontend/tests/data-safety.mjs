@@ -830,9 +830,13 @@ export async function run() {
     const n0 = await pg.evaluate(() => kkData().results.length);
     await pg.locator("#kkStart").click(); await pg.waitForFunction(() => window.__voice, null, { timeout: 5000 });
     await pg.evaluate(() => { const v = window.__voice; v.o.frequency.value = 262; v.g.gain.value = .5; setTimeout(() => { v.g.gain.value = 0; }, 1200); });
-    await pg.waitForTimeout(11000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(800);
+    await pg.waitForTimeout(3000); const hb = await pg.locator("#kkHint").innerText();
+    /* leave the screen for a moment and come back (the song pauses), then Stop */
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await pg.waitForTimeout(400); await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+    await pg.waitForTimeout(8000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(800);
     const r1 = await pg.evaluate(() => ({ res: document.getElementById("kkRes").textContent, n: kkData().results.length }));
-    assert(/Not scored/.test(r1.res) && r1.n === n0, "a mostly-silent run got a score: " + JSON.stringify(r1));
+    assert(/Not scored/.test(r1.res) && r1.n === n0, "a mostly-silent run got a score: " + JSON.stringify(r1) + " hint before leaving: " + hb);
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(9500);
     await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); document.getElementById("kkStart").click(); });
     await pg.waitForTimeout(500);
@@ -4103,6 +4107,32 @@ await S.test("REAL TAPS: Karaoke has a Singer-Songwriter genre — the chip is t
     const pop = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "p", "any")).length), ss = await pg.evaluate(() => KK_LIB.filter((x) => kkFit(x, "w", "any")).length);
     assert(ss >= 30 && pop > 60, "song pools wrong " + JSON.stringify({ ss, pop }));
     assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: Karaoke on a phone (Dec 14) — the name/score/lyric-line bar is folded away so the lane gets the room (the words are on the bars); ▾ Words brings it back and is remembered; computers still show it", async () => {
+    const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
+    /* laptops, Travis's ultrawide monitor (3440×1440, full screen and as a window), a 2560×1080 ultrawide, half an ultrawide, and the oversized-frame case */
+    for (const [w, h, phone] of [[393, 660, 1], [1440, 900, 0]]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!phone, isMobile: !!phone }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/youtube\.com/, (r) => r.abort());
+      await pg.addInitScript(() => { if (window !== window.top) return; if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+      await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(900);
+      await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1200);
+      const vis = () => pg.evaluate(() => { const m = document.querySelector("#kkSide .kk-meter"); return { meter: !!(m && m.getClientRects().length), lane: Math.round(document.getElementById("kkLane").getBoundingClientRect().height), btn: (() => { const b = document.getElementById("kkMet"); return b && b.getClientRects().length ? b.textContent : null; })() }; });
+      const v0 = await vis();
+      if (phone) {
+        assert(!v0.meter && v0.btn === "▾ Words", "phone: the bar should start folded with a ▾ Words button " + JSON.stringify(v0));
+        await pg.screenshot({ path: "/tmp/aud/kk-fold-393.png" });
+        await pg.locator("#kkMet").click(); await pg.waitForTimeout(300); const v1 = await vis();
+        assert(v1.meter && v1.btn === "▴ Words" && v1.lane < v0.lane, "▾ Words didn't bring the bar back " + JSON.stringify(v1));
+        await pg.locator(".play-top .back:visible").first().click(); await pg.waitForTimeout(500); await pg.locator('[data-kcar="wish"]').click(); await pg.waitForTimeout(1000);
+        assert((await vis()).meter, "the open choice wasn't remembered");
+        await pg.locator("#kkMet").click(); await pg.waitForTimeout(200);
+      } else assert(v0.meter && v0.btn === null, "computer: the bar should show and no Words button " + JSON.stringify(v0));
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
   });
 
 await S.test("REAL TAPS: Karaoke on iPhone inside /music-theory (Dec 13 report) — portrait 393×660, normal and oversized frame: video on top, the melody lane fills the space under it (not crushed into a strip under the lyrics), Start on screen", async () => {
