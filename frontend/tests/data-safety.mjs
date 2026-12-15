@@ -2968,6 +2968,28 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab cadence under each line (Dec 14) — once you pick a Genre (and there's no melody yet) every line shows its syllables grouped by beat 1·2·3·4; it updates as you type and follows a rapped line's 🥁 flow; no genre = no cadence row", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("k1", "Cadence", ["go on and on", "the mountain stands so tall"], { bpm: 90 })], cur: "k1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    assert(!(await pg.locator(".sw-cad .sw-cb").count()), "cadence shows before a genre is picked");
+    await pg.locator("#bkSet > summary").click(); await pg.waitForTimeout(200); await pg.locator('[data-bkgen="Hip-hop"]').click(); await pg.waitForTimeout(400);
+    const c0 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts();
+    assert(JSON.stringify(c0) === JSON.stringify(["go", "on", "and", "on"]), "4 syllables, one a beat: " + JSON.stringify(c0));
+    const c1 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts();
+    assert(c1.length === 4 && /^the mou-?$/.test(c1[0]) && /tall/.test(c1[2]) && c1[3] === "—", "6 syllables on the 8ths, last held: " + JSON.stringify(c1));
+    await pg.locator('.sw-line[data-l="0"] .sw-t').click(); await pg.keyboard.press("End"); await pg.keyboard.type(" and on"); await pg.waitForTimeout(300);
+    const c2 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts(); assert(c2.join(" ").split(" ").filter((x) => x !== "—").length === 6 && c2[0] === "go on", "didn't update as you type: " + JSON.stringify(c2));
+    await pg.evaluate(() => { const v = swSong().sections[0]; v.how = "rap"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    await pg.locator('.sw-line[data-l="1"] .sw-t').click(); await pg.waitForTimeout(200); await pg.locator('.sw-line[data-l="1"] [data-a="flow"]').click(); await pg.waitForTimeout(400);
+    const c3 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts(); assert(JSON.stringify(c3) !== JSON.stringify(c1), "cadence didn't follow the 🥁 flow: " + JSON.stringify(c3));
+    await pg.screenshot({ path: "/tmp/aud/cad-390.png" });
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-cad *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "cadence row runs off the edge");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("Lyric Lab: a line with no melody fills the whole bar (Dec 14 report — lines only filled 2 beats): 4 syllables = a beat each, 6 = 8ths with the last held to the bar's end, 9 = spread across the bar; 2 bars per line fills both", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today"], { bpm: 90 })], cur: "w1", bars: 1 } });
