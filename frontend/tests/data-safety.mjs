@@ -2968,6 +2968,18 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("Lyric Lab: a line with no melody fills the whole bar (Dec 14 report — lines only filled 2 beats): 4 syllables = a beat each, 6 = 8ths with the last held to the bar's end, 9 = spread across the bar; 2 bars per line fills both", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today"], { bpm: 90 })], cur: "w1", bars: 1 } });
+    const r = await pg.evaluate(() => { const sg = swData().songs[0]; swData().cur = "w1"; const sec = sg.sections[0], f = (i) => swPracNotes(sg, sec, i, sec.lines[i].t).map((n) => [n.step, n.len]); const a = [f(0), f(1), f(2)]; swData().bars = 2; const b2 = f(1); return { a, b2 }; });
+    const end = (ns) => ns[ns.length - 1][0] + ns[ns.length - 1][1];
+    assert(JSON.stringify(r.a[0].map((x) => x[0])) === "[0,4,8,12]" && end(r.a[0]) === 16, "4 syllables " + JSON.stringify(r.a[0]));
+    assert(r.a[1].length === 6 && r.a[1][1][0] === 2 && end(r.a[1]) === 16, "6 syllables " + JSON.stringify(r.a[1]));
+    assert(r.a[2].length === 9 && end(r.a[2]) === 16 && r.a[2][8][0] >= 12, "9 syllables " + JSON.stringify(r.a[2]));
+    assert(end(r.b2) === 32 && r.b2[1][0] === 4, "2 bars per line " + JSON.stringify(r.b2));
+    await ctx.close();
+  });
+
   await S.test("REAL TAPS: Coach — 🎧 Listen → 🎤 Repeat: on a rapped section with no melody yet, 🎯 Coach opens with the line broken into syllables, each under its beat (1 & 2 & …); Start plays the line first while the syllables light up in time (not scored), then it's your turn and the take is scored on timing", async () => {
     const ctx = await fresh();
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("c1", "Pocket", ["I keep on moving through the night", "the city never sleeps"], { bpm: 120, genre: "Hip-hop" })], cur: "c1" } });
