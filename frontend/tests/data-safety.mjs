@@ -2968,6 +2968,27 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab — 🎹 Chords switched off stays off (Dec 15: chords still played over the backing track on ▶ 4 bars and while recording); with it on, ▶ 4 bars still brings the chords in", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("h1", "Off", ["one two three four", "five six seven eight"], { bpm: 120 })], cur: "h1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { window.__ch = 0; const o = window.swNote; window.swNote = function (m, t, d, layer) { if (layer === "ch" && (+swMixHeard().ch || 0) > 0.001) window.__ch++; return o.apply(this, arguments); }; });
+    const L = pg.locator('.sw-line[data-l="0"]').first(); await L.locator(".sw-t").click(); await pg.waitForTimeout(200);
+    await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(2500); await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(200);
+    assert(await pg.evaluate(() => window.__ch) > 0, "with chords on, ▶ 4 bars should play chords");
+    await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); await pg.locator('#czA [data-hear="ch"]').click(); await pg.waitForTimeout(300);
+    await pg.locator("#czA").getByRole("button", { name: "Done" }).last().click(); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { window.__ch = 0; });
+    await L.locator(".sw-t").click(); await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(2500);
+    const r = await pg.evaluate(() => ({ n: window.__ch, ch: swMixHeard().ch, full4: !!SW.full4 }));
+    await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(200);
+    assert(r.full4 && r.n === 0 && r.ch === 0, "chords played on ▶ 4 bars after switching them off " + JSON.stringify(r));
+    const rec = await pg.evaluate(() => { SW.vrec = true; const v = swMixHeard().ch; SW.vrec = false; return v; }); assert(rec === 0, "chords forced back on while recording");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab cadence under each line (Dec 14) — once you pick a Genre (and there's no melody yet) every line shows its syllables grouped by beat 1·2·3·4; it updates as you type and follows a rapped line's 🥁 flow; no genre = no cadence row", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("k1", "Cadence", ["go on and on", "the mountain stands so tall"], { bpm: 90 })], cur: "k1", bars: 1 } });
