@@ -2968,7 +2968,7 @@ export async function run() {
       assert(!errs.length, errs.join(" | ")); await ctx.close(); }
   });
 
-  await S.test("REAL TAPS: Lyric Lab — 🎹 Chords switched off stays off (Dec 15: chords still played over the backing track on ▶ 4 bars and while recording); with it on, ▶ 4 bars still brings the chords in", async () => {
+  await S.test("REAL TAPS: Lyric Lab — 🎹 Chords switched off stays off, by the Hear button or the Chords slider (Dec 15/16: chords still played over the backing track on ▶ 4 bars and while recording); with it on, ▶ 4 bars still brings the chords in", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("h1", "Off", ["one two three four", "five six seven eight"], { bpm: 120 })], cur: "h1", bars: 1 } });
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
@@ -2986,6 +2986,15 @@ export async function run() {
     await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(200);
     assert(r.full4 && r.n === 0 && r.ch === 0, "chords played on ▶ 4 bars after switching them off " + JSON.stringify(r));
     const rec = await pg.evaluate(() => { SW.vrec = true; const v = swMixHeard().ch; SW.vrec = false; return v; }); assert(rec === 0, "chords forced back on while recording");
+    /* Dec 16: chords "off" on the Chords volume slider (Hear still on) — ▶ 4 bars stays without chords */
+    await pg.locator("#czABtn").click(); await pg.waitForTimeout(400); await pg.locator('#czA [data-hear="ch"]').click(); await pg.waitForTimeout(300);
+    await pg.locator('#czA [data-mix="ch"]').fill("0"); await pg.locator('#czA [data-mix="ch"]').dispatchEvent("change"); await pg.waitForTimeout(300);
+    await pg.locator("#czA").getByRole("button", { name: "Done" }).last().click(); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { window.__ch = 0; });
+    await L.locator(".sw-t").click(); await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(2500);
+    const r2 = await pg.evaluate(() => ({ n: window.__ch, heard: swHeard().ch, slider: swMix().ch, ch: swMixHeard().ch }));
+    await L.locator('[data-a="play4"]').click(); await pg.waitForTimeout(200);
+    assert(r2.heard && r2.slider === 0 && r2.n === 0 && r2.ch === 0, "Chords slider at off, ▶ 4 bars still played chords " + JSON.stringify(r2));
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
