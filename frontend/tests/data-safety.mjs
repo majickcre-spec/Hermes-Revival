@@ -2986,6 +2986,14 @@ export async function run() {
     await pg.locator('.sw-line[data-l="1"] .sw-t').click(); await pg.waitForTimeout(200); await pg.locator('.sw-line[data-l="1"] [data-a="flow"]').click(); await pg.waitForTimeout(400);
     const c3 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts(); assert(JSON.stringify(c3) !== JSON.stringify(c1), "cadence didn't follow the 🥁 flow: " + JSON.stringify(c3));
     await pg.screenshot({ path: "/tmp/aud/cad-390.png" });
+    /* the 🥁 Lyrics in cadence toggle (Dec 15) */
+    assert(/On/.test(await pg.locator("#swCadT").innerText()), "toggle should read On with a genre");
+    await pg.locator("#swCadT").click(); await pg.waitForTimeout(300);
+    assert(!(await pg.locator(".sw-cad .sw-cb").count()) && /Off/.test(await pg.locator("#swCadT").innerText()), "Off didn't hide the cadence rows");
+    await pg.locator("#swCadT").click(); await pg.waitForTimeout(300);
+    assert((await pg.locator(".sw-cad .sw-cb").count()) >= 8, "On didn't bring them back");
+    await pg.evaluate(() => { delete swSong().genre; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    assert((await pg.locator(".sw-cad .sw-cb").count()) >= 8, "On should show cadence even without a genre");
     const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-cad *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "cadence row runs off the edge");
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });

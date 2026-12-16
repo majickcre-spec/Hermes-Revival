@@ -5042,6 +5042,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
     <div class="rchips tight" style="justify-content:center;margin:6px 0">${["Intro","Verse","Pre-Chorus","Chorus","Bridge","Outro"].map(t=>'<button class="rchip sm" data-add="'+t+'">+ '+t+'</button>').join("")}</div>
     <div id="swCtl"${SW.vrec?' class="sw-recing"':''}><div class="sw-tempo"><button id="swTm" aria-label="Slower">−</button><span id="swTv">${song.bpm||90} BPM</span><button id="swTp" aria-label="Faster">+</button><button id="swClk" class="${D.click?"sel":""}">Click ${D.click?"on":"off"}</button></div>
     <div class="actions"><button class="btn" id="swPlay">${SW.stopT?"■ Stop":swPlayLbl()}</button><button class="btn ghost" id="swRecB">${SW.vrec?"■ Stop recording":swRecBtnLbl()}</button>${JAM&&JAM.on?'<button class="btn ghost" id="swJam">■ Stop jam</button>':''}<button class="btn ghost" id="swVoice" style="display:none">${SW.voiceQ?"■ Stop voice":"🎤 My voice"}</button></div>
+    <div data-nocz style="text-align:center;margin:2px 0 6px">${(()=>{const on=swCadOn(song,song.sections.find(x=>!song.mel[x.tag])||song.sections[0]);return '<button class="rchip sm'+(on?' sel':'')+'" id="swCadT" aria-pressed="'+on+'" title="Show every line split into syllables, grouped by beat">🥁 Lyrics in cadence: '+(on?'On':'Off')+'</button>';})()}</div>
     <div id="swBncTop"></div>
     ${SW.selL&&SW.selL.size?'<div style="text-align:center"><button class="sw-selx" id="swSelX">✕ '+SW.selL.size+' selected</button></div>':''}
     <div class="rrow2"><span class="rlab">Recording</span><span class="rchips tight"><button class="rchip sm${D.recClick!==false?" sel":""}" id="swRecClk">🥁 Click while I sing</button></span></div>
@@ -5131,6 +5132,7 @@ function swWire(D,song){
   if(!SW._il){SW._il=1;swInstLoad();}
   view.querySelectorAll("[data-vfx]").forEach(b=>b.onclick=()=>{D.vfx=b.dataset.vfx;swSave();swDraw();});
   $("#swSyl").onclick=()=>{D.syl=!D.syl;swSave();swDraw();};
+  if($("#swCadT"))$("#swCadT").onclick=()=>{const b=$("#swCadT");D.cad=b.getAttribute("aria-pressed")!=="true";swSave();swDraw();};
   view.querySelectorAll("[data-kr]").forEach(b=>b.onclick=()=>{swSetKey(song,+b.dataset.kr,swKey(song).minor);swDraw();});
   view.querySelectorAll("[data-kq]").forEach(b=>b.onclick=()=>{swSetKey(song,swKey(song).root,b.dataset.kq==="1");swDraw();});
   view.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{D.acc=b.dataset.acc;swSave();swDraw();});
@@ -5436,7 +5438,9 @@ function rvClose(){RV.on=false;try{if(SW.rvSrc)SW.rvSrc.stop();}catch(e){}const 
 /* the notes Coach practises: the picked melody, or — no melody yet — the words' own rhythm on one note (a rapped line uses its 🥁 flow) */
 /* 🥁 cadence under each line (Dec 14): once the song has a genre and no melody yet, every line is shown broken into syllables,
    grouped by the beat each lands on (the line's 🥁 flow or tapped rhythm when it's rapped) — readable, and you can see the cadence */
-function swCadHTML(song,sec,li){const ln=swLinesOf(song,sec)[li],t=(ln&&ln.t||"").trim();if(!song.genre||song.mel[sec.tag]||!t)return '<div class="sw-cad"></div>';
+/* the 🥁 Lyrics in cadence toggle: On / Off by your choice; untouched = on for a song with a genre and no melody yet */
+function swCadOn(song,sec){const c=swData().cad;return c===true||(c==null&&!!song.genre&&!(sec&&song.mel[sec.tag]));}
+function swCadHTML(song,sec,li){const ln=swLinesOf(song,sec)[li],t=(ln&&ln.t||"").trim();if(!swCadOn(song,sec)||!t)return '<div class="sw-cad"></div>';
   const ns=swPracNotes(song,sec,li,t),sy=[],st=swSteps(),nb=Math.ceil(st/4),B=[];for(let i=0;i<nb;i++)B.push({s:[],held:false});
   t.replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach(w=>{const ps=sylSplit(w);ps.forEach((x,k)=>sy.push(k<ps.length-1?x+"-":x));});
   ns.forEach((n,k)=>{const b=Math.min(nb-1,Math.floor(n.step/4)),txt=String(sy[k]||"").replace(/^~/,"");B[b].s.push({x:txt,on:Math.abs(n.step-b*4)<0.05});for(let q=b+1;q<nb&&q*4<n.step+n.len-0.05;q++)if(!B[q].s.length)B[q].held=true;});
