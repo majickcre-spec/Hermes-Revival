@@ -3865,6 +3865,50 @@ await S.test("🫀 REAL TAPS: heart rhythm waves speak plainly (Dec 16) — LF i
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: nervous-system estimate (Dec 17) — gauge is labeled an estimate vs. your usual resting level (median of your last 10 sessions of 3+ min, per player; session start until 3 exist); the tone sweep counts 'settled' from heart rate + HRV, never HF over LF", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }, { id: "t2", name: "Rain", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    /* baseline math, per player */
+    const bl = await pg.evaluate(() => { const r = {}; save("mjk-ans-base", [{ id: 1, hr: 60, hrv: 50, d: 300 }, { id: 2, hr: 64, hrv: 40, d: 300 }]); r.two = ansBaseline(999);
+      save("mjk-ans-base", [{ id: 1, hr: 60, hrv: 50, d: 300 }, { id: 2, hr: 64, hrv: 40, d: 300 }, { id: 3, hr: 70, hrv: 30, d: 300 }, { id: 4, hr: 99, hrv: 9, d: 90 }]); r.three = ansBaseline(999); r.self = ansBaseline(3);
+      const a = []; for (let i = 1; i <= 14; i++) a.push({ id: i, hr: 50 + i, hrv: 80 - i, d: 400 }); save("mjk-ans-base", a); r.ten = ansBaseline(999);
+      const id0 = activeId(); save("majick-active", "t2"); r.other = ansBaseline(999); save("majick-active", id0); r.back = ansBaseline(999); save("mjk-ans-base", []); return r; });
+    assert(bl.two === null, "2 sessions is not enough: " + JSON.stringify(bl.two));
+    assert(bl.three && bl.three.hr === 64 && bl.three.hrv === 40 && bl.three.n === 3, "median of 3 (short session ignored): " + JSON.stringify(bl.three));
+    assert(bl.self === null, "the current session never counts toward its own baseline");
+    assert(bl.ten && bl.ten.n === 10 && bl.ten.hr === 59.5, "last 10 only: " + JSON.stringify(bl.ten));
+    assert(bl.other === null && bl.back && bl.back.n === 10, "each player keeps their own baseline");
+    /* sweep: HF ahead of LF but heart rate up + HRV down is NOT settled; the reverse is */
+    const sw = await pg.evaluate(() => { const now = Date.now(), mk = (hr2, hv2) => { BIO.t0 = now - 400000; BIO.log = []; for (let t = now - 300000; t <= now; t += 1000) { const late = t > now - 60000; BIO.log.push({ t, hr: late ? hr2 : 65, hrv: late ? hv2 : 50, lf: 0.2, hf: 0.8 }); } const run = { lhStart: now - 300000 }; lhTrack(run, 0, () => 220); return run.lh[run.lh.length - 1]; };
+      const up = mk(82, 24), down = mk(58, 78); const L = [{ t: 0, rest: false, ns: 0, f: 200 }, { t: 3000, rest: true, ns: 20, f: 210 }, { t: 40000, rest: true, ns: 30, f: 211 }, { t: 43000, rest: false, ns: 5, f: 212 }];
+      const X = lhCrossings(L); const cv = document.createElement("canvas"); cv.id = "tstX"; cv.style.width = "300px"; document.body.appendChild(cv); lhDraw("tstX", { lh: L }); cv.remove(); BIO.log = []; save("mjk-ans-base", []);
+      return { up, down, X, legend: lhLegend() }; });
+    assert(sw.up && sw.up.rest === false && sw.up.ns < 0, "HR up / HRV down must not count as settled: " + JSON.stringify(sw.up));
+    assert(sw.down && sw.down.rest === true && sw.down.ns >= 15, "HR down / HRV up counts as settled: " + JSON.stringify(sw.down));
+    assert(sw.X.length === 1 && sw.X[0].f === 210 && sw.X[0].good, "settled period found from the estimate: " + JSON.stringify(sw.X));
+    assert(!/rest branch|LF|HF/.test(sw.legend), "sweep legend no longer talks LF/HF: " + sw.legend);
+    /* live gauge by real taps: estimate label, 'your start' until 3 sessions */
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click();
+    await pg.waitForFunction(() => /Nervous system/.test(document.body.innerText) && /estimate/.test(document.body.innerText) && /since you started/.test(document.body.innerText), null, { timeout: 150000 });
+    const txt = await pg.evaluate(() => document.body.innerText);
+    assert(/Nervous system · estimate/.test(txt) && /your start/.test(txt), "gauge should say estimate, vs your start");
+    const g = pg.getByText("Nervous system · estimate").first(); await g.scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/aud/ns-start-390.png" });
+    /* 3 earlier sessions → vs. your usual */
+    await pg.evaluate(() => save("mjk-ans-base", [{ id: 1, hr: 80, hrv: 30, d: 300 }, { id: 2, hr: 82, hrv: 28, d: 300 }, { id: 3, hr: 81, hrv: 29, d: 300 }]));
+    await pg.waitForFunction(() => /vs\. your usual resting level \(last 3 sessions\)/.test(document.body.innerText), null, { timeout: 20000 });
+    for (const vp of [[390, 844], [844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(2500); await pg.getByText("Nervous system · estimate").first().scrollIntoViewIfNeeded(); await pg.screenshot({ path: `/tmp/aud/ns-usual-${vp[0]}.png` }); }
+    const t2 = await pg.evaluate(() => document.body.innerText); assert(/your usual/.test(t2), "gauge should now be vs. your usual");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
