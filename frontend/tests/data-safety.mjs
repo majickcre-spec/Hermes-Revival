@@ -3028,6 +3028,44 @@ export async function run() {
     assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Lyric Lab long lines (Dec 16) — a sung line over 8 syllables (rapped over 12; doubled at 2 bars a line) shows its count in amber; tapping it offers a tighter take and ✂ Split into 2 lines; split puts the second half on a new line below", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1366, height: 768 }, { width: 3440, height: 1270 }]) {
+    const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 1000 });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("g1", "Long", ["I am really walking down the river road tonight", "the hill is green", "we run and run and run and run and run"], { bpm: 120 })], cur: "g1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const cls = async (i) => (await pg.locator(`.sw-line[data-l="${i}"] .sw-syl`).getAttribute("class")) || "";
+    assert(/\bhi\b/.test(await cls(0)), "long sung line not amber: " + (await cls(0)));
+    assert(/\bok\b|\blo\b/.test(await cls(1)) && !/\bhi\b/.test(await cls(1)), "short line flagged");
+    assert(/\bhi\b/.test(await cls(2)), "10-syllable sung line should be amber");
+    await pg.evaluate(() => { const v = swSong().sections[0]; v.lines[2].how = "rap"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    assert(!/\bhi\b/.test(await cls(2)), "10 syllables rapped is fine");
+    await pg.locator('.sw-line[data-l="0"] .sw-syl').click(); await pg.waitForTimeout(300);
+    const tip = pg.locator('.sw-line[data-l="0"] .sw-long'); assert(await tip.isVisible(), "tip didn't open");
+    assert(await tip.locator('[data-lg="trim"]').count() && await tip.locator('[data-lg="split"]').count(), "missing trim/split");
+    if (vp.width === 390) await pg.screenshot({ path: "/tmp/aud/long-390.png" }); else await pg.screenshot({ path: `/tmp/aud/long-${vp.width}.png` });
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-long, .sw-long *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "tip runs off the edge");
+    await tip.locator('[data-lg="split"]').click(); await pg.waitForTimeout(400);
+    const ls = await pg.evaluate(() => swSong().sections[0].lines.map((l) => l.t));
+    assert(ls.length === 4 && ls[0] + " " + ls[1] === "I am really walking down the river road tonight" && ls[2] === "the hill is green", "split wrong: " + JSON.stringify(ls));
+    assert(!/\bhi\b/.test(await cls(0)) && !/\bhi\b/.test(await cls(1)), "halves still amber");
+    /* trim */
+    await pg.evaluate(() => { swSong().sections[0].lines[0].t = "I am really just walking down that river road tonight"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    await pg.locator('.sw-line[data-l="0"] .sw-syl').click(); await pg.waitForTimeout(300);
+    await pg.locator('.sw-line[data-l="0"] [data-lg="trim"]').click(); await pg.waitForTimeout(300);
+    const t0 = await pg.evaluate(() => swSong().sections[0].lines[0].t); assert(t0 === "I'm walking down river road tonight", "trim gave " + t0);
+    /* 2 bars a line doubles the room */
+    await pg.evaluate(() => { swSong().sections[0].lines[0].t = "I am really walking down the river road tonight"; swData().bars = 2; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    assert(!/\bhi\b/.test(await cls(0)), "2 bars a line should fit 10");
+    /* typing updates it live */
+    await pg.evaluate(() => { swData().bars = 1; swSave(); swDraw(); }); await pg.waitForTimeout(300);
+    await pg.locator('.sw-line[data-l="2"] .sw-t').click(); await pg.keyboard.press("End"); await pg.keyboard.type(" and on and on and on"); await pg.waitForTimeout(300);
+    assert(/\bhi\b/.test(await cls(2)), "didn't turn amber while typing");
+    assert(!pg.__errors.length, pg.__errors.join(" | ")); await ctx.close();
+    }
+  });
+
   await S.test("Lyric Lab: a line with no melody fills the whole bar (Dec 14 report — lines only filled 2 beats): 4 syllables = a beat each, 6 = 8ths with the last held to the bar's end, 9 = spread across the bar; 2 bars per line fills both", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today"], { bpm: 90 })], cur: "w1", bars: 1 } });
