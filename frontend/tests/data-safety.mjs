@@ -3936,6 +3936,47 @@ await S.test("🫀 REAL TAPS: resonance copy states the measured rhythm (Dec 17)
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: first minute skipped (Dec 17) — HRV shows 'Settling' for the first 60 s after the sensor starts; a messy start (missed/doubled beats) doesn't inflate the first number; an 8 s gap restarts settling; replays skip their first 60 s", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0, k = 0, t0 = 0; const L = {};
+      window.__pause = false;
+      const pkt = () => { if (window.__pause) return; if (!t0) t0 = performance.now(); let x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; k++;
+        if (performance.now() - t0 < 40000) { if (k % 5 === 0) x = x * 1.9; else if (k % 7 === 0) x = x * 0.55; }
+        const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    /* replay skips its first minute */
+    const rp = await pg.evaluate(() => { const rr = [], rt = []; let t = 0; while (t < 200) { const x = t < 60 ? (rr.length % 3 ? 0.5 : 1.6) : 0.85; rr.push(Math.round(x * 1000)); t += x; rt.push(t); }
+      const tl = { t: [], hr: [], hrv: [], co: [] }; for (let i = 0; i <= 200; i += 5) { tl.t.push(i); tl.hr.push(70); tl.hrv.push(i < 60 ? 95 : 30); tl.co.push(50); }
+      const R = rpxMake({ startMs: Date.now() - 300000, tl, rr, rrT: rt }); R.set(30); const a = { hrv: R.hrv, co: R.co, n: R.rrNow().length }; R.set(120); return { a, b: { hrv: R.hrv, early: R.rrNow().filter((v, i) => rt[i] < 60).length, n: R.rrNow().length } }; });
+    assert(rp.a.hrv === null && rp.a.co === null && rp.a.n === 0, "replay should show no variability in its first minute: " + JSON.stringify(rp.a));
+    assert(rp.b.hrv === 30 && rp.b.n > 50, "replay shows variability after the first minute: " + JSON.stringify(rp.b));
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click(); await pg.waitForTimeout(400);
+    await pg.locator("#sensX").click().catch(() => {}); await pg.waitForTimeout(400);
+    const tc = Date.now(); const seen = [];
+    while (Date.now() - tc < 100000) { const f = await pg.locator("#sensFab").innerText(); seen.push([Math.round((Date.now() - tc) / 1000), f]); if (/ms/.test(f) && Date.now() - tc > 30000) break; await pg.waitForTimeout(2000); }
+    const firstMs = seen.find((s) => /\d+ms/.test(s[1]));
+    assert(seen.filter((s) => s[0] < 55).every((s) => !/\d+ms/.test(s[1])), "no HRV number in the first minute: " + JSON.stringify(seen.slice(0, 30)));
+    assert(seen.some((s) => s[0] > 3 && s[0] < 55 && /Settling 0:\d\d/.test(s[1])), "should show Settling countdown: " + JSON.stringify(seen.slice(0, 10)));
+    await pg.locator("#sensFab").screenshot({ path: "/tmp/aud/settle-fab.png" }).catch(() => {});
+    assert(firstMs, "HRV should appear after a minute: " + JSON.stringify(seen.slice(-3)));
+    const first = +firstMs[1].match(/(\d+)ms/)[1]; await pg.waitForTimeout(25000); const later = await pg.evaluate(() => hrv());
+    assert(Math.abs(first - later) / later <= 0.15, "first HRV " + first + " should be within 15% of the settled value " + later);
+    /* 8 s gap restarts settling */
+    await pg.evaluate(() => { window.__pause = true; }); await pg.waitForTimeout(8500); await pg.evaluate(() => { window.__pause = false; }); await pg.waitForTimeout(3000);
+    const f2 = await pg.locator("#sensFab").innerText(); assert(/Settling/.test(f2) && !/\d+ms/.test(f2), "gap should restart settling: " + f2);
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(600);
+    await pg.waitForFunction(() => /Settling 0:\d\d/.test(document.getElementById("sensPanel").querySelector(".stile,div").innerText+document.getElementById("sensPanel").innerText), null, { timeout: 15000 }).catch(() => {});
+    const pt = await pg.evaluate(() => document.getElementById("sensPanel").innerText); assert(/HRV\s*\n?\s*Settling 0:\d\d/.test(pt), "panel HRV tile should say settling: " + pt.slice(0, 700).replace(/\n/g, " / "));
+    for (const vp of [[390, 844], [844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(800); await pg.screenshot({ path: `/tmp/aud/settle-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
