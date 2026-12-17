@@ -3909,6 +3909,33 @@ await S.test("🫀 REAL TAPS: nervous-system estimate (Dec 17) — gauge is labe
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: resonance copy states the measured rhythm (Dec 17) — 0.1 Hz → '6.0/min', 0.08 Hz → '4.8/min' (no 0.1 Hz claim), 0.05 Hz → 'isn't your breathing' and no Coherent flow; HF peak shows — when HF is tiny; the live card names the measured rate", async () => {
+    const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
+    for (const w of ["near 0.1 Hz", "~0.1 Hz rhythm", "about 6 breaths a minute). That"]) assert(!app.includes(w), "the app still says: " + w);
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const md = await pg.evaluate(() => { const mk = (f) => { const o = []; let t = 0; while (t < 300) { const x = 60 / (68 + 6 * Math.sin(2 * Math.PI * f * t)); o.push(Math.round(x * 1000)); t += x; } return o; };
+      const hs = hrvSpec, bc = bioCoherence, out = {}; try { [0.1, 0.08, 0.05].forEach((f) => { const S = hs(mk(f)); hrvSpec = () => S; bioCoherence = () => ({ score: 3 }); out[f] = ansMode(); }); } finally { hrvSpec = hs; bioCoherence = bc; } return out; });
+    assert(/6\.0\/min/.test(md["0.1"].d) && !/0\.1 Hz/.test(md["0.1"].d), "0.1 Hz: " + JSON.stringify(md["0.1"]));
+    assert(/4\.8\/min/.test(md["0.08"].d) && !/0\.1 Hz/.test(md["0.08"].d), "0.08 Hz: " + JSON.stringify(md["0.08"]));
+    assert(md["0.05"].n !== "Coherent flow" && /isn.t your breathing/.test(md["0.05"].d), "0.05 Hz: " + JSON.stringify(md["0.05"]));
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click();
+    await pg.waitForFunction(() => /locked onto one slow wave at/.test((document.getElementById("sensWaves") || {}).textContent || ""), null, { timeout: 150000 });
+    const txt = await pg.locator("#sensWaves").innerText();
+    assert(/locked onto one slow wave at (5\.\d|6\.\d)\/min \(0\.\d{3} Hz\)/.test(txt), "live card should name the measured rate: " + txt);
+    assert(/HF · peak —/.test(txt), "tiny HF shows no peak: " + txt);
+    for (const vp of [[390, 844], [844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(2500); await pg.locator("#sensWaves").scrollIntoViewIfNeeded(); await pg.screenshot({ path: `/tmp/aud/res-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
