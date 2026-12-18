@@ -3084,6 +3084,22 @@ export async function run() {
     }
   });
 
+  await S.test("REAL TAPS: Lyric Lab Pick (Dec 17) — each melody shape has a short note of what it suits (Wave · hooks, R&B, Afrobeat …) and ★ marks the shapes that fit the song's genre (Hip-hop → Wave)", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+    const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 900 });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("p1", "Pick", ["everything I knew", "nothing stays the same"], { bpm: 120, genre: "Hip-hop" })], cur: "p1" } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    await pg.locator('[data-m="open"]').first().click(); await pg.waitForTimeout(500);
+    const items = await pg.locator(".sw-mlist button").evaluateAll((bs) => bs.map((b) => ({ t: b.innerText.replace(/\s+/g, " "), star: !!b.querySelector(".sw-mnote") && /★/.test(b.querySelector(".sw-mnote").textContent) })));
+    assert(items.length >= 4 && items.every((x) => /pop, choruses|singer-songwriter, story verses|pre-chorus, building up|hooks, R&B, Afrobeat/.test(x.t)), "every shape should carry a note: " + JSON.stringify(items));
+    assert(items.filter((x) => x.star).length >= 1 && items.filter((x) => x.star).every((x) => /Wave/.test(x.t)), "Hip-hop should star the Wave shapes: " + JSON.stringify(items));
+    await pg.locator(".sw-mlist").scrollIntoViewIfNeeded(); await pg.screenshot({ path: `/tmp/aud/pick-${vp.width}.png` });
+    const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-mlist *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "Pick list runs off the edge");
+    await ctx.close(); }
+  });
+
   await S.test("Lyric Lab: a line with no melody uses the whole bar and ends on a breath (Dec 14 + Dec 17): 4 syllables = a beat each, 6 = 8ths, 8 = 8ths, 10 = spread leaving the last half beat open — the last syllable is kept short, never held to the bar line; 2 bars per line the same", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today", "everything I ever knew is changing"], { bpm: 90 })], cur: "w1", bars: 1 } });
