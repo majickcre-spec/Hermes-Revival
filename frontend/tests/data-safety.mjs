@@ -759,7 +759,7 @@ export async function run() {
     for (const cut of ["", "stop", "mute", "app"]) {
       const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.addInitScript(() => { if (window !== window.top) return; window.__gum = 0; window.__tracks = []; window.__vv = 0.05;
-        navigator.mediaDevices.getUserMedia = async () => { window.__gum++; await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); o.type = "sawtooth"; o.frequency.value = 220; g.gain.value = window.__sing ? window.__vv : 0; o.connect(g); g.connect(d); o.start();
+        navigator.mediaDevices.getUserMedia = async (cn) => { window.__gum++; window.__cons = cn; await new Promise((r) => setTimeout(r, 40)); const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); o.type = "sawtooth"; o.frequency.value = 220; g.gain.value = window.__sing ? window.__vv : 0; o.connect(g); g.connect(d); o.start();
           const n = c.createOscillator(), ng = c.createGain(); n.frequency.value = 4100; ng.gain.value = 0.015; n.connect(ng); ng.connect(d); n.start(); const t = d.stream.getAudioTracks()[0]; t.__g = g; window.__tracks.push(t); return d.stream; };
         if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "kr", name: "Sky", mode: "adult" }])); } });
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
@@ -3878,6 +3878,52 @@ await S.test("🎙️ REAL TAPS: Rap & Flow — every groove (Trap halftime, D&B
     let six = false; for (let k = 0; k < 60; k++) { const tx = await pg.locator("#vfGo").innerText(); if (/of 6/.test(tx)) six = true; if (/bar 3/.test(tx)) break; await pg.waitForTimeout(300); }
     await pg.waitForTimeout(2500); await pg.locator("#vfGo").click(); await pg.waitForTimeout(800); await pg.evaluate(() => clearInterval(window.__tk));
     const vf = await pg.locator("#vfFb").innerText(); assert(six && /%|barely heard/.test(vf) && !/Stopped/.test(await pg.locator("#vfInfo").innerText()), "Rap 2× should run 6 bars and Stop should score the finished bars: " + six + " " + vf);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🎙️ REAL TAPS: Rap & Flow (Dec 18) — lives in the Sing in a style folder (← goes back there); hears a voice through loud speaker bleed of the groove; slots light green as you land them; Start turns the mic back on after iPhone cut it", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      window.__gum = 0;
+      navigator.mediaDevices.getUserMedia = async () => { window.__gum++; await new Promise((r) => setTimeout(r, 250)); /* iPhone: the mic takes a moment */
+        const c = ac(), d = c.createMediaStreamDestination();
+        /* the phone's speaker leaking everything the app plays (the groove, the ticks) back into the mic, loud */
+        const bl = c.createGain(); bl.gain.value = window.__bleed == null ? 0.2 : window.__bleed; try { outTap(c).connect(bl); } catch (e) {} bl.connect(d);
+        const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), ch = nb.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        const burst = (t, g, len) => { const ns = c.createBufferSource(); ns.buffer = nb; const ng = c.createGain(); ng.gain.setValueAtTime(0, 0); ng.gain.setValueAtTime(g, t); ng.gain.setTargetAtTime(0, t + len, 0.012); ns.connect(ng); ng.connect(d); ns.start(t); ns.stop(t + len + 0.2); };
+        window.__rap = (times) => times.forEach((at) => burst(at + 0.01, window.__vol || 0.3, 0.07));
+        return d.stream; };
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("button", { hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(500); await pg.locator("#searchResults .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).click(); await pg.waitForTimeout(1200);
+    const hub = await pg.locator("#view").innerText(); assert(!/Rap & Flow\n/.test(hub.replace(/Rap & Flow:|plus Rap & Flow/g, "")), "Rap & Flow should no longer sit on its own in the hub");
+    await pg.locator("#tGrid .card").filter({ hasText: "Sing in a style" }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#tStyles .card").filter({ hasText: "Rap & Flow" }).first().click(); await pg.waitForTimeout(1200);
+    assert(await pg.locator("#vfGo").isVisible(), "Rap & Flow should open from the style folder");
+    await pg.screenshot({ path: "/tmp/aud/vf-390.png" });
+    /* iPhone cuts the mic while you're on the screen */
+    await pg.evaluate(() => stopMic()); const g0 = await pg.evaluate(() => window.__gum);
+    await pg.locator('[data-vfr="1"]').click(); await pg.waitForTimeout(400); await pg.locator("#vfGo").click();
+    for (let k = 0; k < 40 && !(await pg.evaluate(() => /Rap!/.test(document.getElementById("vfGo").textContent))); k++) await pg.waitForTimeout(150);
+    assert((await pg.evaluate(() => window.__gum)) > g0, "Start should turn the mic back on");
+    assert(await pg.evaluate(() => window.MIC_AEC_ON === true), "Rap & Flow should ask for echo cancel: " + JSON.stringify(await pg.evaluate(() => [window.__cons, window.__aecForce, window.MIC_AEC_ON])));
+    /* rap only the off-beat syllables (odd slots), which the speaker never hits */
+    await pg.evaluate(() => { const lat = rLat(); window.__rap(window.__vfExp.filter((e) => e.bar > 0 && e.i % 2 === 1).map((e) => e.t + lat)); });
+    let green = 0; for (let k = 0; k < 20; k++) { green = Math.max(green, await pg.locator("#vfRow span.ok").count()); if (green) break; await pg.waitForTimeout(150); }
+    await pg.screenshot({ path: "/tmp/aud/vf-live-390.png" });
+    for (let k = 0; k < 80 && !/%|barely/.test(await pg.locator("#vfFb").innerText()); k++) await pg.waitForTimeout(250);
+    const fb = await pg.locator("#vfFb").innerText(), n = await pg.evaluate(() => window.__vfOns.length);
+    const want = await pg.evaluate(() => window.__vfExp.filter((e) => e.bar > 0 && e.i % 2 === 1).length);
+    const errMs = await pg.evaluate(() => { const lat = rLat(), E = window.__vfExp.filter((e) => e.bar > 0 && e.i % 2 === 1), d = []; window.__vfOns.forEach((o) => { let bd = 1; E.forEach((e) => { const x = o - lat - e.t; if (Math.abs(x) < Math.abs(bd)) bd = x; }); d.push(Math.round(bd * 1000)); }); return d; });
+    const near = errMs.filter((x) => Math.abs(x) <= 70).length, stray = errMs.filter((x) => Math.abs(x) > 140).length;
+    assert(near >= want * 0.8 && stray <= 2, "voice onsets should land on the rapped syllables and the beat's bleed shouldn't count: " + errMs.join(","));
+    assert(green > 0, "landed syllables should light green");
+    assert(!/barely heard/.test(fb) && /in the pocket/.test(fb), "should score: " + fb);
+    await pg.screenshot({ path: "/tmp/aud/vf-score-390.png" });
+    await pg.locator("#eBack").first().click(); await pg.waitForTimeout(600);
+    assert(await pg.locator("#tStyles").isVisible(), "← from Rap & Flow should go back to the style folder");
+    assert(await pg.evaluate(() => window.__aecForce == null), "leaving Rap & Flow should hand back the normal mic setting");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
