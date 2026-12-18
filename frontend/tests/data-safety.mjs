@@ -3100,6 +3100,23 @@ export async function run() {
     await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab bars per line belongs to each song (Dec 17) — ⚙ Settings → Each line is 2 bars changes only the song you're on (its lines get twice the time, so delivery is half as fast); the other song keeps 1 bar; songs without their own keep the old shared setting; kept after reload", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("u1", "Ups", ["everything I knew keeps on changing"], { bpm: 120, genre: "Hip-hop" }), song("o1", "Other", ["one two three four"], { bpm: 90 })], cur: "u1", bars: 1 } });
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    await pg.evaluate(() => { if (SW.lib) { SW.lib = false; swDraw(); } }); await pg.waitForTimeout(300);
+    const s0 = await pg.evaluate(() => swSteps()); assert(s0 === 16, "starts at 1 bar");
+    await pg.locator("button", { hasText: /Settings ·/ }).first().click(); await pg.waitForTimeout(300);
+    await pg.locator('[data-bars="2"]').first().click(); await pg.waitForTimeout(300);
+    const r = await pg.evaluate(() => { const a = swSteps(), sg = swSong(), d = swPracNotes(sg, sg.sections[0], 0, sg.sections[0].lines[0].t); const end = d[d.length - 1].step + d[d.length - 1].len; swData().cur = "o1"; const b = swSteps(); swData().cur = "u1"; return { a, b, end, ub: sg.bars, gb: swData().bars }; });
+    assert(r.a === 32 && r.b === 16 && r.ub === 2 && r.gb === 1, "only this song should get 2 bars: " + JSON.stringify(r));
+    assert(r.end > 16, "the line's syllables should spread past the first bar (half as fast): " + r.end);
+    await pg.reload(); await pg.waitForTimeout(900); await pg.locator("#profiles .pcard").first().click().catch(() => {}); await pg.waitForTimeout(500);
+    const kept = await pg.evaluate(() => { const D = swData(); return D.songs.find((x) => x.id === "u1").bars; }); assert(kept === 2, "kept after reload: " + kept);
+    await ctx.close();
+  });
+
   await S.test("Lyric Lab: a line with no melody uses the whole bar and ends on a breath (Dec 14 + Dec 17): 4 syllables = a beat each, 6 = 8ths, 8 = 8ths, 10 = spread leaving the last half beat open — the last syllable is kept short, never held to the bar line; 2 bars per line the same", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today", "everything I ever knew is changing"], { bpm: 90 })], cur: "w1", bars: 1 } });
