@@ -3977,6 +3977,40 @@ await S.test("🫀 REAL TAPS: first minute skipped (Dec 17) — HRV shows 'Settl
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: bad beats corrected, not deleted (Dec 17) — across 15 made-up 5-min recordings with 2% missed, 2% extra and 1% early beats, corrected HRV is within 5% of the truth in most and always closer than deleting; clean beats pass through untouched; total time kept; a noisy live sensor shows 'Noisy signal · N% of beats corrected'", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0, k = 0; const L = {};
+      const pkt = () => { let x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; k++; const out = []; if (k % 9 === 0) out.push(x * 0.45, x * 0.55); else out.push(x);
+        out.forEach((y) => { const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / y)); dv.setUint16(2, Math.round(y * 1024), true); chL && chL({ target: { value: dv } }); }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const r = await pg.evaluate(() => { const rm = (r) => { let q = 0; for (let i = 1; i < r.length; i++) q += (r[i] - r[i - 1]) ** 2; return Math.sqrt(q / (r.length - 1)); }, sum = (r) => r.reduce((x, y) => x + y, 0);
+      const old = (rr) => { const out = []; for (let i = 0; i < rr.length; i++) { const w = rr.slice(Math.max(0, i - 7), i + 8).sort((a, b) => a - b), med = w[w.length >> 1]; if (Math.abs(rr[i] - med) <= med * 0.2) out.push(rr[i]); } return out; };
+      const res = []; for (let sd = 1; sd <= 15; sd++) { let seed = sd; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const clean = []; let t = 0; while (t < 300) { const x = 60 / (66 + 7 * Math.sin(2 * Math.PI * 0.1 * t) + 3 * Math.sin(2 * Math.PI * 0.25 * t)) + (rnd() - 0.5) * 0.02; clean.push(Math.round(x * 1000)); t += x; }
+        const bad = []; for (let i = 0; i < clean.length; i++) { const u = rnd(); if (u < 0.02 && i + 1 < clean.length) { bad.push(clean[i] + clean[i + 1]); i++; } else if (u < 0.04) { const f = 0.3 + rnd() * 0.4; bad.push(Math.round(clean[i] * f), Math.round(clean[i] * (1 - f))); } else if (u < 0.05 && i + 1 < clean.length) { const d = Math.round(clean[i] * 0.3); bad.push(clean[i] - d, clean[i + 1] + d); i++; } else bad.push(clean[i]); }
+        const c = rrClean(bad), cc = rrClean(clean), ccFix = rrClean.last.fix; rrClean(bad);
+        res.push({ e: (rm(c) - rm(clean)) / rm(clean) * 100, eo: (rm(old(bad)) - rm(clean)) / rm(clean) * 100, te: (sum(c) - sum(clean)) / sum(clean) * 100, ccFix, ccSame: cc.every((v, i) => v === clean[i]) }); }
+      return res; });
+    const within5 = r.filter((x) => Math.abs(x.e) <= 5).length, med = r.map((x) => Math.abs(x.e)).sort((a, b) => a - b)[7], medOld = r.map((x) => Math.abs(x.eo)).sort((a, b) => a - b)[7];
+    console.log("    corrected HRV error: median " + med.toFixed(1) + "% (deleting: " + medOld.toFixed(1) + "%), within 5% in " + within5 + "/15, worst " + Math.max(...r.map((x) => Math.abs(x.e))).toFixed(1) + "%");
+    assert(med <= 5 && within5 >= 10 && r.every((x) => Math.abs(x.e) <= 10), "corrected HRV should be close to the truth: " + JSON.stringify(r.map((x) => x.e.toFixed(1))));
+    assert(med < medOld, "correcting should beat deleting");
+    assert(r.every((x) => Math.abs(x.te) <= 1), "total time kept within 1%: " + JSON.stringify(r.map((x) => x.te.toFixed(2))));
+    assert(r.every((x) => x.ccFix === 0 && x.ccSame), "clean beats must pass through untouched");
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click();
+    await pg.waitForFunction(() => /noisy · reseat clip/.test((document.getElementById("sensPanel") || {}).innerText || ""), null, { timeout: 120000 });
+    const q = await pg.evaluate(() => HRQ.pct); assert(q > 5 && q <= 20, "about 1 in 9 beats doubled → corrected share should read over 5%: " + q);
+    const hv = await pg.evaluate(() => hrv()); assert(hv != null && hv < 80, "HRV should stay sensible with doubled beats corrected: " + hv);
+    for (const vp of [[390, 844], [1366, 768]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(1500); await pg.screenshot({ path: `/tmp/aud/noisy-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
