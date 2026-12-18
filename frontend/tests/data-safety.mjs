@@ -3027,9 +3027,9 @@ export async function run() {
     const c0 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts();
     assert(JSON.stringify(c0) === JSON.stringify(["go", "on", "and", "on"]), "4 syllables, one a beat: " + JSON.stringify(c0));
     const c1 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts();
-    assert(c1.length === 4 && /^the mou-?$/.test(c1[0]) && /tall/.test(c1[2]) && c1[3] === "—", "6 syllables on the 8ths, last held: " + JSON.stringify(c1));
+    assert(c1.length === 4 && /^the mou-?$/.test(c1[0]) && /tall/.test(c1[2]) && c1[3] === "·", "6 syllables on the 8ths, then a breath on beat 4: " + JSON.stringify(c1));
     await pg.locator('.sw-line[data-l="0"] .sw-t').click(); await pg.keyboard.press("End"); await pg.keyboard.type(" and on"); await pg.waitForTimeout(300);
-    const c2 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts(); assert(c2.join(" ").split(" ").filter((x) => x !== "—").length === 6 && c2[0] === "go on", "didn't update as you type: " + JSON.stringify(c2));
+    const c2 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts(); assert(c2.join(" ").split(" ").filter((x) => x !== "—" && x !== "·").length === 6 && c2[0] === "go on", "didn't update as you type: " + JSON.stringify(c2));
     await pg.evaluate(() => { const v = swSong().sections[0]; v.how = "rap"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
     await pg.locator('.sw-line[data-l="1"] .sw-t').click(); await pg.waitForTimeout(200); await pg.locator('.sw-line[data-l="1"] [data-a="flow"]').click(); await pg.waitForTimeout(400);
     const c3 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts(); assert(JSON.stringify(c3) !== JSON.stringify(c1), "cadence didn't follow the 🥁 flow: " + JSON.stringify(c3));
@@ -3084,15 +3084,16 @@ export async function run() {
     }
   });
 
-  await S.test("Lyric Lab: a line with no melody fills the whole bar (Dec 14 report — lines only filled 2 beats): 4 syllables = a beat each, 6 = 8ths with the last held to the bar's end, 9 = spread across the bar; 2 bars per line fills both", async () => {
+  await S.test("Lyric Lab: a line with no melody uses the whole bar and ends on a breath (Dec 14 + Dec 17): 4 syllables = a beat each, 6 = 8ths, 8 = 8ths, 10 = spread leaving the last half beat open — the last syllable is kept short, never held to the bar line; 2 bars per line the same", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today"], { bpm: 90 })], cur: "w1", bars: 1 } });
-    const r = await pg.evaluate(() => { const sg = swData().songs[0]; swData().cur = "w1"; const sec = sg.sections[0], f = (i) => swPracNotes(sg, sec, i, sec.lines[i].t).map((n) => [n.step, n.len]); const a = [f(0), f(1), f(2)]; swData().bars = 2; const b2 = f(1); return { a, b2 }; });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [song("w1", "Whole", ["go on and on", "the mountain stands so tall", "the mountain is full of snow today", "everything I ever knew is changing"], { bpm: 90 })], cur: "w1", bars: 1 } });
+    const r = await pg.evaluate(() => { const sg = swData().songs[0]; swData().cur = "w1"; const sec = sg.sections[0], f = (i) => swPracNotes(sg, sec, i, sec.lines[i].t).map((n) => [n.step, n.len]); const a = [f(0), f(1), f(2), f(3)]; swData().bars = 2; const b2 = f(1); return { a, b2 }; });
     const end = (ns) => ns[ns.length - 1][0] + ns[ns.length - 1][1];
-    assert(JSON.stringify(r.a[0].map((x) => x[0])) === "[0,4,8,12]" && end(r.a[0]) === 16, "4 syllables " + JSON.stringify(r.a[0]));
-    assert(r.a[1].length === 6 && r.a[1][1][0] === 2 && end(r.a[1]) === 16, "6 syllables " + JSON.stringify(r.a[1]));
-    assert(r.a[2].length === 9 && end(r.a[2]) === 16 && r.a[2][8][0] >= 12, "9 syllables " + JSON.stringify(r.a[2]));
-    assert(end(r.b2) === 32 && r.b2[1][0] === 4, "2 bars per line " + JSON.stringify(r.b2));
+    assert(JSON.stringify(r.a[0].map((x) => x[0])) === "[0,4,8,12]" && end(r.a[0]) === 14, "4 syllables " + JSON.stringify(r.a[0]));
+    assert(r.a[1].length === 6 && r.a[1][1][0] === 2 && end(r.a[1]) === 11, "6 syllables end with a rest " + JSON.stringify(r.a[1]));
+    assert(r.a[2].length === 9 && end(r.a[2]) === 14, "9 syllables leave the last half beat open " + JSON.stringify(r.a[2]));
+    assert(r.a[3].length >= 10 && end(r.a[3]) === 14, "10+ syllables leave the last half beat open " + JSON.stringify(r.a[3]));
+    assert(r.b2[1][0] === 4 && end(r.b2) === 22, "2 bars per line: a beat each, then a rest " + JSON.stringify(r.b2));
     await ctx.close();
   });
 
