@@ -5254,7 +5254,7 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
-  await S.test("REAL TAPS: Daily Warm-Up start to finish — every Start turns the mic on itself (even after it was cut), Breath shows it's running, a hiss started right after Start is caught and ends when it stops, Siren, Scale runs and Steady hold grade, summary lists all four", async () => {
+  await S.test("REAL TAPS: Daily Warm-Up start to finish — every Start turns the mic on itself (even after it was cut), Breath shows it's running, a hiss started right after Start is caught and ends when it stops, Siren, Scale runs, Steady hold and the 🪜 Slow scale (C major up and down in your octave) grade, summary lists all five", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
       if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav", mode: "adult" }])); }
@@ -5291,7 +5291,19 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
     await pg.evaluate((f) => window.__voice.sing(f), f); await pg.waitForTimeout(8000); await pg.evaluate(() => window.__voice.sing(0));
     assert(/in tune/.test(await pg.locator("#vdH").innerText()), "hold didn't grade: " + (await pg.locator("#vdH").innerText()));
     await pg.locator("#vdGo").click(); await pg.waitForTimeout(900);
-    const fin = await pg.locator("#view").innerText(); assert(/Hiss:/.test(fin) && /Siren covered/.test(fin) && /Scale runs:/.test(fin) && /Hold:/.test(fin), "summary missing steps: " + fin.slice(0, 200));
+    /* Dec 17: 🪜 Slow scale — C major up and down in your octave, hear each note then hold it */
+    const sc = await pg.locator("#view").innerText(); assert(/C major scale, slowly, up and down — C3 to C4/.test(sc) && (await pg.locator("#vdSc [data-i]").count()) === 15, "slow scale step should show C3–C4, 15 notes: " + sc.slice(0, 300));
+    await pg.screenshot({ path: "/tmp/aud/vd-scale-390.png" });
+    await pg.locator("#vdGo").click();
+    const hz = (n) => { const N = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"], m = n.match(/^([A-G]#?)(\d)/); return 440 * Math.pow(2, ((+m[2] + 1) * 12 + N.indexOf(m[1]) - 69) / 12); };
+    const seen = new Set(); for (let k = 0; k < 160; k++) { const st = await pg.evaluate(() => [document.getElementById("vdN").textContent, document.getElementById("vdH").textContent]); if (/notes in tune/.test(st[1])) break; seen.add(st[0]); await pg.evaluate((f) => window.__voice.sing(/Hold/.test(document.getElementById("vdH").textContent) ? f : 0), hz(st[0])); await pg.waitForTimeout(400); }
+    await pg.evaluate(() => window.__voice.sing(0));
+    const sh = await pg.locator("#vdH").innerText(); const nOk = +((sh.match(/(\d+) of 15/) || [])[1] || 0);
+    assert(nOk >= 12, "singing each note should score most of the scale in tune: " + sh);
+    assert(["C3","D3","E3","F3","G3","A3","B3","C4"].every((n) => seen.has(n)), "scale should go C3 up to C4: " + [...seen].join(" "));
+    await pg.screenshot({ path: "/tmp/aud/vd-scale-done-390.png" });
+    await pg.locator("#vdGo").click(); await pg.waitForTimeout(900);
+    const fin = await pg.locator("#view").innerText(); assert(/Hiss:/.test(fin) && /Siren covered/.test(fin) && /Scale runs:/.test(fin) && /Hold:/.test(fin) && /Slow scale: \d+ of 15/.test(fin), "summary missing steps: " + fin.slice(0, 300));
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
