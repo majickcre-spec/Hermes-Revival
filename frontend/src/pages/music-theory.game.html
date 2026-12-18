@@ -13633,23 +13633,35 @@ function ansSummary(){const A=ansCalc();if(!A)return "";return '<div class="site
 function hrvSpec(list){let rr=rrClean(list||(RPX?RPX.rrNow():(HR.connected&&HR.rr&&HR.rr.length?rrSettled():(M.connected&&M.ibis?M.ibis.map(x=>x.ibi):[]))));let s=0,st=rr.length;while(st>0&&s<300000){st--;s+=rr[st];}rr=rr.slice(st);
   let t=0;const pts=rr.map(v=>{t+=v/1000;return [t,v];});if(pts.length<40)return null;const T=pts[pts.length-1][0]-pts[0][0];if(T<60)return null;
   const fs=4,n=Math.floor(T*fs),y=new Array(n);let k=0;for(let j=0;j<n;j++){const tt=pts[0][0]+j/fs;while(k<pts.length-2&&pts[k+1][0]<tt)k++;const a=pts[k],b=pts[k+1]||a,u=b[0]>a[0]?Math.min(1,Math.max(0,(tt-a[0])/(b[0]-a[0]))):0;y[j]=a[1]+(b[1]-a[1])*u;}
+  /* Dec 17 (HRV items 6+7): two spectra. (a) straight-line detrend over everything → VLF share, used only as a data-quality check: a 5-minute window can't resolve VLF,
+     so it's never interpreted (Task Force 1996). (b) smoothness-priors detrend (Tarvainen 2002, λ=500 at 4 Hz ≈ 0.035 Hz cutoff) → LF, HF, peaks, breathing; LF+HF = 100% */
   let sx=0,sy=0,sxx=0,sxy=0;for(let j=0;j<n;j++){sx+=j;sy+=y[j];sxx+=j*j;sxy+=j*y[j];}const sl=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),ic=(sy-sl*sx)/n;
-  const P=[];for(let fi=1;fi/T<=0.4;fi++){const f=fi/T;let re=0,im=0;for(let j=0;j<n;j+=1){const w=0.5-0.5*Math.cos(2*Math.PI*j/(n-1)),v=(y[j]-(ic+sl*j))*w;re+=v*Math.cos(2*Math.PI*f*j/fs);im-=v*Math.sin(2*Math.PI*f*j/fs);}P.push([f,re*re+im*im]);}
-  const band=(a,b)=>P.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),vlf=T>=280?band(0.0033,0.04):null,lf=band(0.04,0.15),hf=band(0.15,0.4),tot=(vlf||0)+lf+hf||1;
+  const spec=(z,fmin)=>{const o=[];for(let fi=1;fi/T<=0.4;fi++){const f=fi/T;if(f<fmin)continue;let re=0,im=0;for(let j=0;j<n;j+=1){const w=0.5-0.5*Math.cos(2*Math.PI*j/(n-1)),v=z[j]*w;re+=v*Math.cos(2*Math.PI*f*j/fs);im-=v*Math.sin(2*Math.PI*f*j/fs);}o.push([f,re*re+im*im]);}return o;};
+  const P0=spec(y.map((v,j)=>v-(ic+sl*j)),0),P=spec(hrvSPD(y,500),0.035);
+  const b0=(a,b)=>P0.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),vq=b0(0.0033,0.04),vlf=vq/((vq+b0(0.04,0.4))||1);
+  const band=(a,b)=>P.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),lf=band(0.04,0.15),hf=band(0.15,0.4),tot=lf+hf||1;
   let pk=null;P.forEach(p=>{if(p[0]>=0.04&&p[0]<0.15&&(!pk||p[1]>pk[1]))pk=p;});let hp=null;P.forEach(p=>{if(p[0]>=0.15&&p[0]<0.4&&(!hp||p[1]>hp[1]))hp=p;});
   /* breathing estimate (Dec 16): the strongest rhythm 0.04–0.4 Hz, only when it clearly stands out. Slow breathing (~6/min) lands in LF, so HF alone can't be used.
      4–24/min = a breath; below 4/min it's a slow wave, not breathing */
   const BB=P.filter(p=>p[0]>=0.04&&p[0]<=0.4),bm=BB.reduce((x,p)=>x+p[1],0)/(BB.length||1);let gp=null;BB.forEach(p=>{if(!gp||p[1]>gp[1])gp=p;});
   const br=gp&&gp[1]>=3*bm?(gp[0]>=0.067?{bpm:gp[0]*60}:{slow:true,f:gp[0]}):null;
-  return {T:T,vlf:vlf==null?null:vlf/tot,lf:lf/tot,hf:hf/tot,lfPk:pk?pk[0]:null,hfPk:hp?hp[0]:null,ratio:hf?lf/hf:null,br:br};}
+  return {T:T,vlf:vlf,lf:lf/tot,hf:hf/tot,lfPk:pk?pk[0]:null,hfPk:hp?hp[0]:null,ratio:hf?lf/hf:null,br:br};}
+/* smoothness-priors detrend (Tarvainen, Ranta-aho & Karjalainen 2002): trend = (I + λ²D₂ᵀD₂)⁻¹ z, solved as a banded (pentadiagonal) Cholesky; returns z − trend */
+function hrvSPD(z,lam){const n=z.length;if(n<5)return z.slice();const L2=lam*lam,a0=new Float64Array(n),a1=new Float64Array(n),a2=new Float64Array(n);
+  for(let i=0;i<n;i++){const d=(i===0||i===n-1)?1:(i===1||i===n-2)?5:6;a0[i]=1+L2*d;if(i>=1)a1[i]=L2*((i===1||i===n-1)?-2:-4);if(i>=2)a2[i]=L2;}
+  const l0=new Float64Array(n),l1=new Float64Array(n),l2=new Float64Array(n);
+  for(let i=0;i<n;i++){if(i>=2)l2[i]=a2[i]/l0[i-2];if(i>=1)l1[i]=(a1[i]-(i>=2?l2[i]*l1[i-1]:0))/l0[i-1];l0[i]=Math.sqrt(a0[i]-l1[i]*l1[i]-l2[i]*l2[i]);}
+  const w=new Float64Array(n);for(let i=0;i<n;i++)w[i]=(z[i]-(i>=1?l1[i]*w[i-1]:0)-(i>=2?l2[i]*w[i-2]:0))/l0[i];
+  const x=new Float64Array(n);for(let i=n-1;i>=0;i--)x[i]=(w[i]-(i+1<n?l1[i+1]*x[i+1]:0)-(i+2<n?l2[i+2]*x[i+2]:0))/l0[i];
+  return z.map((v,i)=>v-x[i]);}
 function hrvBrText(S){const b=S&&S.br;return !b?"breathing rhythm unclear":b.slow?"slow wave ("+(b.f*60).toFixed(1)+"/min) — below breathing range, not breath":"breathing \u2248 "+b.bpm.toFixed(1)+"/min (estimate)";}
 /* sources for the heart copy, folded: one tap opens them, stays open across repaints */
-var HRV_SRC=[["Bad beats are found and corrected (missed, extra and early beats), not deleted","Lipponen JA, Tarvainen MP. J Med Eng Technol 2019;43:173\u2013181","https://doi.org/10.1080/03091902.2019.1640306"],["Heart-rate swings with breathing are largest at about 0.1 Hz (6 breaths a minute)","Lehrer PM, Gevirtz R. Front Psychol 2014;5:756","https://pmc.ncbi.nlm.nih.gov/articles/PMC4104929"],["Each person\u2019s best rate is found by testing 6.5 down to 4.5 breaths a minute","Shaffer F, Meehan ZM. Front Neurosci 2020;14:570400","https://pmc.ncbi.nlm.nih.gov/articles/PMC7578229"],["LF is the baroreflex wave, not stress or sympathetic tone","Goldstein DS et al. Exp Physiol 2011;96:1255\u20131261","https://pmc.ncbi.nlm.nih.gov/articles/PMC3224799"],["LF follows baroreflex function, not the heart\u2019s sympathetic nerves","Moak JP et al. Heart Rhythm 2007;4:1523\u20131529","https://pmc.ncbi.nlm.nih.gov/articles/PMC2204059"]];
+var HRV_SRC=[["Slow trends are removed before the wave analysis (smoothness priors)","Tarvainen MP et al. IEEE Trans Biomed Eng 2002;49:172\u2013175","https://doi.org/10.1109/10.979357"],["Very-slow (VLF) power can\u2019t be judged from a few minutes of data","Task Force of ESC/NASPE. Circulation 1996;93:1043\u20131065","https://doi.org/10.1161/01.CIR.93.5.1043"],["Bad beats are found and corrected (missed, extra and early beats), not deleted","Lipponen JA, Tarvainen MP. J Med Eng Technol 2019;43:173\u2013181","https://doi.org/10.1080/03091902.2019.1640306"],["Heart-rate swings with breathing are largest at about 0.1 Hz (6 breaths a minute)","Lehrer PM, Gevirtz R. Front Psychol 2014;5:756","https://pmc.ncbi.nlm.nih.gov/articles/PMC4104929"],["Each person\u2019s best rate is found by testing 6.5 down to 4.5 breaths a minute","Shaffer F, Meehan ZM. Front Neurosci 2020;14:570400","https://pmc.ncbi.nlm.nih.gov/articles/PMC7578229"],["LF is the baroreflex wave, not stress or sympathetic tone","Goldstein DS et al. Exp Physiol 2011;96:1255\u20131261","https://pmc.ncbi.nlm.nih.gov/articles/PMC3224799"],["LF follows baroreflex function, not the heart\u2019s sympathetic nerves","Moak JP et al. Heart Rhythm 2007;4:1523\u20131529","https://pmc.ncbi.nlm.nih.gov/articles/PMC2204059"]];
 function hrvSrcHTML(){return '<details class="hrvSrc" data-nocz ontoggle="window.__hrvSrcOpen=this.open"'+(window.__hrvSrcOpen?' open':'')+' style="margin-top:4px;font-size:.7rem;color:var(--muted)"><summary style="cursor:pointer;list-style:none">\u24d8 Sources</summary>'+HRV_SRC.map(function(r){return '<div style="margin:3px 0">'+r[0]+' \u2014 <a href="'+r[2]+'" target="_blank" rel="noopener">'+r[1]+'</a></div>';}).join('')+'</details>';}
 function hrvWavesHTML(id){return '<div id="'+id+'" style="margin:10px 0"></div>';}
 /* name the state from what is measured: heart rate + HRV vs your start, coherence, EEG. LF is the baroreflex wave, not stress (Goldstein 2011), so LF vs HF never picks a state */
 function ansMode(){try{var S=hrvSpec(),A=ansCalc();if(!S&&!A)return null;
-  var lf=S?S.lf:null,hf=S?S.hf:null,mayer=S&&S.lfPk!=null&&S.lf>0.45&&Math.abs(S.lfPk-0.1)<0.03;
+  var lf=S?S.lf:null,hf=S?S.hf:null,mayer=S&&S.lfPk!=null&&S.lf>0.6&&Math.abs(S.lfPk-0.1)<0.03;
   var co=null;try{var c=bioCoherence();co=c?c.score:null;}catch(e){}
   var eeg=M.connected&&!RPX&&(M.alpha||M.beta||M.theta)?{a:M.alpha||0,t:M.theta||0,b:M.beta||0}:null;
   /* Dec 17 (item 3): copy states the measured rhythm, never an assumed 0.1 Hz; a lead wave slower than 4/min is not breathing */
@@ -13679,11 +13691,11 @@ function hrvXoPaint(id){var cv=document.getElementById(id+"Xo");if(!cv)return;va
 function hrvWavesPaint(id){const el=document.getElementById(id);if(!el)return;if(!(HR.connected||M.connected||RPX)){el.innerHTML="";return;}const S=hrvSpec();
   if(!S){el.innerHTML='<div class="site-note" style="font-size:.78rem">'+(RPX&&(!RPX.rr||!RPX.rr.length)?"〰 Heart rhythm waves: this recording has no beat-by-beat data (older or sensor-log session). New sessions record it automatically.":RPX?"〰 Heart rhythm waves: appear once the replay is a minute in — press play or scrub forward.":"〰 Heart rhythm waves: gathering at least a minute of beats\u2026")+'</div>';return;}
   const row=(lab,sub,v,col)=>'<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.8rem"><span><b>'+lab+'</b> <span style="opacity:.6;font-size:.72rem">'+sub+'</span></span><b>'+(v==null?'<span style="opacity:.5;font-weight:400">needs 5 min</span>':Math.round(v*100)+'%')+'</b></div><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:3px"><div style="height:100%;width:'+Math.round((v||0)*100)+'%;background:'+col+'"></div></div></div>';
-  const mayer=S.lfPk!=null&&S.lf>0.45&&Math.abs(S.lfPk-0.1)<0.03;
+  const mayer=S.lfPk!=null&&S.lf>0.6&&Math.abs(S.lfPk-0.1)<0.03;
   el.innerHTML='<div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:2px"><b>Heart rhythm waves</b><span style="opacity:.7;font-size:.72rem">last '+Math.round(S.T/60*10)/10+' min</span></div>'+
    row("Baroreflex wave","LF"+(S.lfPk?" \u00b7 peak "+S.lfPk.toFixed(2)+" Hz ("+(S.lfPk*60).toFixed(1)+"/min)":""),S.lf,"#e9c46a")+
    row("Breathing wave","HF \u00b7 peak "+(S.hfPk&&S.hf>=0.1?(S.hfPk*60).toFixed(1)+"/min":"\u2014"),S.hf,"#5fc8e0")+
-   row("Slow wave","VLF \u00b7 temperature, hormones",S.vlf,"#9d8cff")+
+   (S.vlf>0.4?'<div class="site-note hrvVq" style="font-size:.74rem;margin-top:4px;color:#f4b740">\u26a0 Large slow drift in this window ('+Math.round(S.vlf*100)+'%). It\u2019s too slow to measure in a few minutes, so it isn\u2019t interpreted. Holding still helps.</div>':'')+
    '<div class="site-note" style="font-size:.74rem;margin-top:4px">'+(mayer?'\u2713 Heart rhythm locked onto one slow wave at '+(S.lfPk*60).toFixed(1)+'/min ('+S.lfPk.toFixed(3)+' Hz).':(S.lf>S.hf?'Baroreflex wave leading.':'Breathing wave leading.'))+'<br><b class="hrvBr">\ud83c\udf2c '+hrvBrText(S)+'</b></div>'+
    '<canvas id="'+id+'Xo" style="width:100%;height:64px;display:block;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2)"></canvas>'+
    '<div style="display:flex;justify-content:space-between;gap:6px;font-size:.68rem;opacity:.85;margin-top:2px"><span style="color:#e9c46a">\u2014 LF baroreflex wave</span><span id="'+id+'XoN" style="color:var(--muted)"></span><span style="color:#5fc8e0">\u2014 HF breathing wave</span></div>'+
@@ -13926,7 +13938,9 @@ function rrClean(rr){const n0=rr.length;if(n0<5){rrClean.last={n:n0,fix:0,pct:0}
     out.push(nx!=null&&Math.abs(nx-m)<=0.2*m?(pv+nx)/2:m);fix++;}
   rrClean.last={n:n0,fix:fix,pct:Math.round(fix/n0*100)};return out;}
 rrClean.last={n:0,fix:0,pct:0};
-var HRQ={pct:0};function hrv(){const rr=rrClean(rrSettled().slice(-60));HRQ={pct:rrClean.last.pct};if(rr.length<6||HRQ.pct>20)return null;let s=0,n=0;for(let i=1;i<rr.length;i++){const d=rr[i]-rr[i-1];s+=d*d;n++;}return Math.round(Math.sqrt(s/n));}
+/* Dec 17 (HRV item 8): HRV = RMSSD over the last 60 seconds of corrected beats (not the last 60 beats), held for 5 s so every screen shows the same number */
+var HRQ={pct:0};function hrv(){const now=performance.now();if(hrv.c&&now-hrv.c.t<5000&&hrv.c.k===HR.settleAt)return hrv.c.v;const v=hrv0();hrv.c={t:now,k:HR.settleAt,v:v};return v;}
+function hrv0(){const all=rrSettled();let s0=0,st=all.length;while(st>0&&s0<60000){st--;s0+=all[st];}const rr=rrClean(all.slice(st));HRQ={pct:rrClean.last.pct};if(rr.length<6||HRQ.pct>20)return null;let s=0,n=0;for(let i=1;i<rr.length;i++){const d=rr[i]-rr[i-1];s+=d*d;n++;}return Math.round(Math.sqrt(s/n));}
 var HR_ERR="",HR_ALL=false;
 /* if the sensor drops mid-session, quietly reconnect to the same device (no picker needed), with growing waits */
 function hrAutoReconnect(dev,onState,n){if(HR.connected||HR.userOff)return;if(n===0&&HR._rcBusy)return;HR._rcBusy=true;

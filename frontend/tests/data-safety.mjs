@@ -4011,6 +4011,39 @@ await S.test("🫀 REAL TAPS: bad beats corrected, not deleted (Dec 17) — acro
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 heart waves: slow trends removed before the wave analysis, VLF never interpreted (Dec 17) — a 0.1 Hz rhythm reads the same with or without a big slow drift; the detrend keeps the 0.1 and 0.25 Hz waves; a large drift shows the slow-drift note instead of 'temperature, hormones'", async () => {
+    const fs = await import("fs"); const app = fs.readFileSync(new URL("../public/app.html", import.meta.url), "utf8");
+    assert(!app.includes("temperature, hormones"), "the app still interprets VLF");
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800);
+    const r = await pg.evaluate(() => { const mk = (drift) => { const o = []; let t = 0; while (t < 300) { const x = 60 / (66 + 6 * Math.sin(2 * Math.PI * 0.1 * t) + 2 * Math.sin(2 * Math.PI * 0.25 * t) + drift * (8 * t / 300 + 6 * Math.sin(2 * Math.PI * 0.008 * t))); o.push(Math.round(x * 1000)); t += x; } return o; };
+      const a = hrvSpec(mk(0)), b = hrvSpec(mk(1));
+      /* the detrend itself: a ramp + 0.01 Hz wave is removed, a 0.1 Hz wave is kept */
+      const n = 1200, z = [], z1 = []; for (let j = 0; j < n; j++) { const t = j / 4; z.push(5 * t + 40 * Math.sin(2 * Math.PI * 0.01 * t) + 20 * Math.sin(2 * Math.PI * 0.1 * t)); z1.push(20 * Math.sin(2 * Math.PI * 0.1 * t)); }
+      const d = hrvSPD(z, 500), mid = d.slice(200, 1000), mid1 = z1.slice(200, 1000), err = Math.sqrt(mid.reduce((s, v, i) => s + (v - mid1[i]) ** 2, 0) / mid.length);
+      const div = document.createElement("div"); div.id = "tstW"; document.body.appendChild(div); const hs = hrvSpec, hc = HR.connected; hrvSpec = () => b; HR.connected = true; try { hrvWavesPaint("tstW"); } catch (e) { div.textContent = "ERR " + e.message; } hrvSpec = hs; HR.connected = hc; const html = div.innerText; div.remove();
+      return { a, b, err, html }; });
+    assert(Math.abs(r.a.lfPk - 0.1) < 0.01 && Math.abs(r.b.lfPk - 0.1) < 0.01, "0.1 Hz peak found with and without drift: " + r.a.lfPk + " / " + r.b.lfPk);
+    assert(Math.abs(r.a.lf - r.b.lf) < 0.05, "LF share should barely move with a slow drift added: " + r.a.lf.toFixed(3) + " vs " + r.b.lf.toFixed(3));
+    assert(r.err < 3, "detrend keeps the 0.1 Hz wave (rms error " + r.err.toFixed(2) + " on a 20 ms wave)");
+    assert(r.a.vlf < 0.4 && r.b.vlf > 0.4, "slow-drift check: clean " + r.a.vlf.toFixed(2) + ", drifting " + r.b.vlf.toFixed(2));
+    assert(/Large slow drift in this window/.test(r.html) && !/temperature/.test(r.html), "drift note should show: " + r.html);
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🫀 HRV readout is a rolling 60-second window (Dec 17) — RMSSD over the last 60 s of beats, held 5 s so every screen agrees; the panel, floating button and dashboard show the same number", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800);
+    const r = await pg.evaluate(async () => { const now = performance.now(); HR.connected = true; HR.updated = now; HR._lastData = now; HR.rr = []; HR.skipN = 0; HR.settleAt = now - 400000; hrv.c = null;
+      let t = 0; const beats = []; while (t < 240) { const fast = t > 150; const x = 0.85 + (fast ? 0.06 : 0.02) * Math.sin(2 * Math.PI * 0.25 * t); beats.push(Math.round(x * 1000)); t += x; } HR.rr = beats.slice();
+      let s0 = 0, st = beats.length; while (st > 0 && s0 < 60000) { st--; s0 += beats[st]; } const w = beats.slice(st); let q = 0; for (let i = 1; i < w.length; i++) q += (w[i] - w[i - 1]) ** 2; const truth = Math.round(Math.sqrt(q / (w.length - 1)));
+      const a = hrv(); HR.rr.push(1500, 500, 1500); const held = hrv(); hrv.c.t -= 6000; HR.rr.splice(-3); const after = hrv(); return { a, held, after, truth, n: w.length }; });
+    assert(r.a === r.truth, "HRV should be RMSSD over the last 60 s (" + r.n + " beats): " + r.a + " vs " + r.truth);
+    assert(r.held === r.a, "value is held for 5 s so screens agree");
+    assert(r.after === r.truth, "updates after 5 s");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
