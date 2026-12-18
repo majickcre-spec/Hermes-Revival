@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { canSeeHeads } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import logo from "/generated_images/golden_hermetic_caduceus_symbol.png";
 import { Menu, X } from "lucide-react";
@@ -13,7 +14,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { label: "Home", path: "/hermes" },
     { label: "Teachings", path: "/modules" },
     { label: "Prayers", path: "/reader/prayers" },
-    { label: "Learning", path: "/learning" },
+    ...(canSeeHeads() ? [{ label: "Learning", path: "/learning" }] : []),
     { label: "Atlas", path: "/atlas" },
     { label: "Dashboard", path: "/dashboard" },
     { label: "Journey", path: "/journey" },

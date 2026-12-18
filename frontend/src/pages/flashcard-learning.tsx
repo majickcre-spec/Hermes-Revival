@@ -1,4 +1,6 @@
 import Layout from "@/components/layout";
+import { canSeeHeads } from "@/lib/sync";
+import { HeadsLocked } from "@/components/private-page";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -752,6 +754,11 @@ function ModeMenu({ onSelect }: { onSelect: (mode: LearningMode) => void }) {
 // ─── MAIN PAGE ────────────────────────────────────────────────────────────────
 
 export default function FlashcardLearning() {
+  // The Learning tool is built on the Heads of Things aphorisms — private to the Travis and Star accounts (Dec 17)
+  return canSeeHeads() ? <FlashcardLearningPage /> : <HeadsLocked />;
+}
+
+function FlashcardLearningPage() {
   const [mode, setMode] = useState<LearningMode>("menu");
 
   return (

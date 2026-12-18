@@ -62,7 +62,7 @@ export default function Achievements() {
   const grouped = CATEGORIES.map(cat => ({
     category: cat,
     achievements: achievements.filter(a => a.category === cat),
-  }));
+  })).filter(g => g.achievements.length);
 
   return (
     <Layout>

@@ -37,6 +37,7 @@ export default function Modules() {
         <div className="container mx-auto px-4 pt-16 pb-8">
           <h2 className="text-2xl font-serif text-primary/80 mb-6">Study Modules</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {canSeeHeads() && (
             <Card className="bg-gradient-to-br from-primary/10 to-card border-primary/30 transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-[0_0_20px_rgba(212,175,55,0.08)]">
               <CardHeader className="pb-2">
                 <div className="flex justify-between items-start">
@@ -59,6 +60,7 @@ export default function Modules() {
                 </Link>
               </CardFooter>
             </Card>
+            )}
 
             <Card className="bg-card border-white/10 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40">
               <CardHeader className="pb-2">
@@ -106,6 +108,7 @@ export default function Modules() {
               </CardFooter>
             </Card>
 
+            {canSeeHeads() && (
             <Card className="bg-card border-white/10 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40">
               <CardHeader className="pb-2">
                 <div className="flex justify-between items-start">
@@ -128,6 +131,7 @@ export default function Modules() {
                 </Link>
               </CardFooter>
             </Card>
+            )}
 
             {canSeeHeads() && (<>
             <Card className="bg-gradient-to-br from-primary/10 to-card border-primary/30 transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-[0_0_20px_rgba(212,175,55,0.08)]">

@@ -1,3 +1,4 @@
+import { canSeeHeads } from "@/lib/sync";
 // Hermetic Gamification System
 // Reads from existing localStorage keys to calculate XP, ranks, achievements, and streaks
 
@@ -235,7 +236,8 @@ function checkAchievement(id: string): boolean {
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export function getUnlockedAchievements(): Achievement[] {
-  return ACHIEVEMENT_DEFS.map(def => ({
+  // Memory Master is the Heads of Things — private to the Travis and Star accounts (Dec 17)
+  return ACHIEVEMENT_DEFS.filter(def => !def.id.startsWith("heads-") || canSeeHeads()).map(def => ({
     ...def,
     unlocked: checkAchievement(def.id),
   }));
@@ -269,6 +271,10 @@ export function getXPProgress(xp: number): { current: number; needed: number; pe
 }
 
 export function getModuleProgress(): ModuleProgress[] {
+  // Heads of Things is private to the Travis and Star accounts (Dec 17)
+  return getModuleProgressAll().filter((m) => m.id !== "heads-of-things" || canSeeHeads());
+}
+function getModuleProgressAll(): ModuleProgress[] {
   const heads = getHeadsMemorized();
   const torments = getRegenSet("regeneration-torments-working");
   const powers = getRegenSet("regeneration-powers-working");

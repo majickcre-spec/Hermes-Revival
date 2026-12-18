@@ -1,4 +1,5 @@
 import Layout from "@/components/layout";
+import { canSeeHeads } from "@/lib/sync";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -446,7 +447,7 @@ export default function Regeneration() {
               {/* Footer */}
               <div className="mt-12 pt-12 flex items-center justify-between" style={{ borderTop: `1px solid ${celestial.border}` }}>
                 <Link href="/modules"><Button variant="outline" style={{ borderColor: `${celestial.gold}30`, color: celestial.textMuted }}><ChevronLeft className="w-4 h-4 mr-2" /> Back to Modules</Button></Link>
-                <Link href="/reader/heads-of-things"><Button style={{ backgroundColor: celestial.gold, color: celestial.bg }}>Heads of Things →</Button></Link>
+                {canSeeHeads() && <Link href="/reader/heads-of-things"><Button style={{ backgroundColor: celestial.gold, color: celestial.bg }}>Heads of Things →</Button></Link>}
               </div>
             </div>
           </ScrollArea>

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 import { canSeeHeads } from "@/lib/sync";
+import { HeadsLocked } from "@/components/private-page";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
 // ──────────────────────────────────────────────────────
@@ -432,6 +433,11 @@ function ReflectionArea({
 // ──────────────────────────────────────────────────────
 
 export default function HeadsOfThings() {
+  // Private: only the Travis and Star accounts see Heads of Things (Dec 17)
+  return canSeeHeads() ? <HeadsOfThingsPage /> : <HeadsLocked />;
+}
+
+function HeadsOfThingsPage() {
   const [fontSize, setFontSize] = useState(16);
   const [memorized, setMemorized] = useState<Set<number>>(loadMemorized);
   const [mnemonics, setMnemonics] = useState<Record<number, string>>(() => {

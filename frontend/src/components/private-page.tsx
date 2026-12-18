@@ -4,6 +4,17 @@ import { getToken } from "@/lib/sync";
 
 // A private study page (Heads of Things). The page lives on the server and is handed out only to the
 // Travis and Star accounts — it is never part of the public site files.
+// Shown in place of any Heads of Things page for everyone but the Travis and Star accounts.
+export function HeadsLocked() {
+  return (
+    <Layout>
+      <div className="w-full bg-[#0a1628]" style={{ minHeight: "calc(100vh - 4rem)" }}>
+        <p className="text-center pt-16 px-6 text-[#e8e4d9]/80">This page is private. Sign in as Travis or Star to open it.</p>
+      </div>
+    </Layout>
+  );
+}
+
 export default function PrivatePage({ which, title }: { which: "halves" | "star"; title: string }) {
   const [html, setHtml] = useState<string | null>(null);
   const [msg, setMsg] = useState("Opening…");

@@ -2120,6 +2120,24 @@ export async function run() {
     assert(!bad.length, "Muse pulse misread " + JSON.stringify(bad) + " all " + JSON.stringify(out)); await ctx.close();
   });
 
+  await S.test("Heads of Things meditation is private (Dec 17) — the Heads journey is only added for the Travis/Star accounts playing as Trav/Star; a lookalike name (Starla, Travers) or a signed-out Star gets nothing, and anyone who had it from before has it taken off their list", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "h1", name: "Starla", mode: "adult" }, { id: "h2", name: "Star", mode: "adult" }, { id: "h3", name: "Travers", mode: "adult" }, { id: "h4", name: "Trav", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800);
+    const r = await pg.evaluate(() => { const has = () => gmList().some((x) => x.id === "gmheads1"), o = {};
+      const as = (id, acct) => { save("majick-active", id); if (acct) { localStorage.setItem("majick-acct", acct); localStorage.setItem("mjk-auth-token", "tok"); localStorage.setItem("majick-token", "tok"); } else { localStorage.removeItem("majick-acct"); localStorage.removeItem("mjk-auth-user"); } };
+      as("h1", null); gmSave([{ id: "gmheads1", title: "x" }, { id: "mine", title: "My journey" }]); gmSeedHeads(); o.starlaOld = has(); o.starlaKept = gmList().some((x) => x.id === "mine");
+      as("h2", null); gmSeedHeads(); o.starNoAcct = has();
+      as("h3", "travis"); gmSeedHeads(); o.travers = has();
+      as("h4", "travis"); o.ours = hhOurs(); save(mk("gmed", "heads1"), false); gmSeedHeads(); o.trav = has();
+      as("h2", "star"); save(mk("gmed", "heads1"), false); gmSeedHeads(); o.star = has();
+      return o; });
+    assert(r.starlaOld === false && r.starlaKept, "a lookalike name loses Heads but keeps their own journeys: " + JSON.stringify(r));
+    assert(r.starNoAcct === false && r.travers === false, "no Heads without the right account and name: " + JSON.stringify(r));
+    assert(r.ours && r.trav && r.star, "Trav/Star on their accounts keep it: " + JSON.stringify(r));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("Heads of Things in the music app: only Star and Trav/Travis see it; it opens inside the app; each player keeps their own progress on a shared device; others can't open it", async () => {
     const ctx = await fresh(); await fakeApi(ctx, "travis"); const pg = await profilePage(ctx, url, {}, "Trav");
     const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); const o = {};
