@@ -4044,6 +4044,66 @@ await S.test("🫀 HRV readout is a rolling 60-second window (Dec 17) — RMSSD 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: one live target (Dec 17) — coherence is the live target, set at the 60th percentile of your own last sessions at this time of day (5+ needed); HRV shows as a trend vs your usual, not a goal; the zone counts coherence only", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const g = await pg.evaluate(() => { const b = tgtBand(), now = Date.now(), d0 = tgtGoal(); const L = []; const cps = [20, 25, 30, 35, 40, 45]; cps.forEach((c, i) => L.push({ id: "s" + i, start: now - (i + 1) * 864e5, dur: 600, n: 100, hr: 66, hrv: 30 + i, co: c / (100 - c) }));
+      L.push({ id: "short", start: now - 2 * 864e5, dur: 60, co: 9 }); save(pkey("mjk-sens-list"), L); const d1 = tgtGoal(); return { b, d0: d0.coh, d1: d1.coh, src: d1.src, usual: tgtHrvUsual() }; });
+    assert(g.d0 === { m: 60, d: 70, e: 70, n: 65 }[g.b], "default target until 5 sessions: " + JSON.stringify(g));
+    assert(g.d1 === 35, "60th percentile (nearest rank) of 20,25,30,35,40,45 is 35 (short session ignored): " + JSON.stringify(g));
+    assert(/last 6 sessions/.test(g.src) && g.usual === 33, "source + HRV usual: " + JSON.stringify(g));
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click();
+    await pg.waitForFunction(() => /usual 33 ms/.test((document.getElementById("sensPanel") || {}).innerText || ""), null, { timeout: 120000 });
+    const txt = await pg.locator("#sensPanel").innerText();
+    assert(/Coherence[\s\S]*\/ 35%/.test(txt) && !/\/ \d+ ms/.test(txt) && !/\/ \+\d+/.test(txt), "only coherence has a target: " + txt.slice(0, 900));
+    assert(!/ideal zone/.test(txt), "zone now counts coherence only");
+    const nz = await pg.evaluate(() => { const R = tgtNow(); return { all: R.all, n: R.items.filter((x) => !x.info).length }; }); assert(nz.n === 1, "one live target: " + JSON.stringify(nz));
+    for (const vp of [[390, 844], [844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(1200); await pg.screenshot({ path: `/tmp/aud/tgt-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("🫀 REAL TAPS: find my breathing rate (Dec 17) — 🎯 in the heart panel paces 6.5 → 4.5 a minute, measures the heart-rhythm swing at each, keeps the biggest (5.5 here) per player; Stop part-way saves nothing; Breathwork's even pattern and the body wave then use it", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      window.__resStepSec = 30;
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }, { id: "t2", name: "Rain", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const on = window.RES && RES.on && RES.i >= 0 && RES.i < 5, rate = on ? RES.rates[RES.i] : 9, A = on ? Math.max(1, 8 - 10 * Math.abs(rate - 5.5)) : 2;
+        const x = 60 / (70 + A * Math.sin(2 * Math.PI * (rate / 60) * T)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click(); await pg.waitForTimeout(1500);
+    await pg.locator("#sensRes").scrollIntoViewIfNeeded(); await pg.locator("#sensRes").click(); await pg.waitForTimeout(300);
+    assert(await pg.locator("#resF").isVisible(), "finder should open full screen");
+    /* Stop part-way: nothing saved */
+    await pg.locator("#resGo").click(); await pg.waitForTimeout(2500); assert(/Rate 1 of 5/.test(await pg.locator("#resF").innerText()), "rate 1 should be running");
+    await pg.screenshot({ path: "/tmp/aud/res-run-390.png" });
+    await pg.locator("#resX").click(); await pg.waitForTimeout(300); assert(!(await pg.locator("#resF").count()) && (await pg.evaluate(() => resRate())) === null, "Stop saves nothing");
+    /* full run */
+    await pg.locator("#sensRes").click(); await pg.waitForTimeout(300); await pg.locator("#resGo").click();
+    for (const vp of [[844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(700); await pg.screenshot({ path: `/tmp/aud/res-run-${vp[0]}.png` }); const r = await pg.evaluate(() => { const c = document.getElementById("resC").getBoundingClientRect(), x = document.getElementById("resX").getBoundingClientRect(); return { c: c.width > 120 && c.bottom <= innerHeight + 1, x: x.top >= 0 && x.bottom <= innerHeight }; }); assert(r.c && r.x, "pacer and Stop on screen at " + vp[0] + ": " + JSON.stringify(r)); }
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForFunction(() => /Your breathing rate/.test((document.getElementById("resF") || {}).innerText || ""), null, { timeout: 200000 });
+    const res = await pg.evaluate(() => load("mjk-resonance", null)); await pg.screenshot({ path: "/tmp/aud/res-done-390.png" });
+    assert(res && res.bpm === 5.5 && res.res.length === 5, "best rate should be 5.5: " + JSON.stringify(res));
+    await pg.locator("#resDone").click(); await pg.waitForTimeout(300);
+    const after = await pg.evaluate(() => { resApply(); const c = BREATH.find((x) => x.id === "coherent"); return { ph: c.phases, lab: document.getElementById("sensRes") && document.getElementById("sensRes").textContent, other: (() => { const id0 = activeId(); save("majick-active", "t2"); const r = resRate(); save("majick-active", id0); return r; })() }; });
+    assert(after.ph[0][1] === 5.5 && after.ph[1][1] === 5.5, "even-breathing pattern uses your rate: " + JSON.stringify(after.ph));
+    assert(after.other === null, "another player keeps their own (none)");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
