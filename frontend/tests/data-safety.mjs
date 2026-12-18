@@ -1855,13 +1855,37 @@ export async function run() {
     }
   });
 
+  await S.test("REAL TAPS: Note ID sound + key (Dec 18) — ⚙ Settings holds Sound (🎹 Grand piano / 🎸 Guitar) and Key (C G D A E F Bb Eb); the note plays on the real piano or guitar samples; in G, Level 1 is G · A · B, Level 3 is the G scale (F#), in Bb names use flats; a round in G passes; choices are kept", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#home button").filter({ hasText: /^Ear training$/ }).first().click(); await pg.waitForTimeout(400); await pg.locator("#home .card").filter({ hasText: "Note ID" }).first().click(); await pg.waitForTimeout(900);
+    await pg.evaluate(() => { window.__np = []; window.__sf = []; const o = nidPlay; nidPlay = function (m) { window.__np.push(m); return o.apply(this, arguments); }; const s = sfPlayKey; sfPlayKey = function (k, m) { window.__sf.push(k); return s.apply(this, arguments); }; });
+    const openSet = async () => { await pg.locator("button", { hasText: /Settings/ }).first().click(); await pg.waitForTimeout(300); };
+    await pg.screenshot({ path: "/tmp/aud/nid-settings-390.png" }); await pg.locator("#neOpt").click(); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/nid-open-390.png" });
+    await pg.locator('[data-nidi="guitar"]').first().click(); await pg.waitForTimeout(300);
+    assert((await pg.evaluate(() => window.__sf)).includes("guitar"), "Guitar should play the guitar samples");
+    await pg.locator('[data-nidk="G"]').first().click(); await pg.waitForTimeout(800); assert(!(await pg.locator("#neOptBox").isVisible()), "picking a key should fold the options away");
+    let t = await pg.locator("#view").innerText(); assert(/Level 1: G · A · B · key of G/.test(t), "Level 1 in G: " + t.slice(0, 300));
+    for (let q = 0; q < 10; q++) { await pg.waitForTimeout(450); await pg.locator("#neHear").click(); await pg.waitForTimeout(100); const m = await pg.evaluate(() => window.__np[window.__np.length - 1]); assert([67, 69, 71].includes(m), "G Level 1 asked for " + m); await pg.locator('[data-m="' + m + '"]').first().click(); await pg.waitForTimeout(1300); }
+    t = await pg.locator("#view").innerText(); assert(/10\/10/.test(t) && /Level 1 passed/.test(t), "a round in G should pass: " + t.slice(0, 200));
+    const lv = await pg.evaluate(() => { const g3 = nidLevel(3); save(mk("ear", "nidkey"), "Bb"); const b1 = nidLevel(1); save(mk("ear", "nidkey"), "G"); return { g3: g3.notes, g3n: g3.n, b1: b1.n, oct: g3.oct, low: g3.low, inst: nidInst() }; });
+    assert(JSON.stringify(lv.g3) === "[67,69,71,72,74,76,78,79]" && lv.g3n === "The G scale" && lv.low === 60 && lv.oct === 2, "G scale level: " + JSON.stringify(lv));
+    assert(lv.b1 === "Bb · C · D" && lv.inst === "guitar", "Bb uses flats, guitar kept: " + JSON.stringify(lv));
+    await pg.locator("#neUp").click().catch(() => {}); await pg.waitForTimeout(500); await pg.locator("#eBack").first().click(); await pg.waitForTimeout(500);
+    await pg.locator("#home .card").filter({ hasText: "Note ID" }).first().click().catch(async () => { await pg.locator("#home button").filter({ hasText: /^Ear training$/ }).first().click(); await pg.waitForTimeout(400); await pg.locator("#home .card").filter({ hasText: "Note ID" }).first().click(); }); await pg.waitForTimeout(800);
+    t = await pg.locator("#view").innerText(); assert(/key of G/.test(t), "key kept when you come back: " + t.slice(0, 200));
+    for (const vp of [[844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(500); await pg.screenshot({ path: `/tmp/aud/nid-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: ear training graduates — Note ID Level 1 (C D E) passes at 7/10 and offers Level 2 (C to G); Interval Trainer passes Level 1 and offers Level 2", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); } });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(600);
     const card = async (t) => { await pg.locator("#home button").filter({ hasText: /^Ear training$/ }).first().click(); await pg.waitForTimeout(400); await pg.locator("#home .card").filter({ hasText: t }).first().click(); await pg.waitForTimeout(900); };
     await card("Note ID");
-    await pg.evaluate(() => { window.__tone = []; const o = window.playTone; window.playTone = function (f) { window.__tone.push(Math.round(69 + 12 * Math.log2(f / 440))); return o.apply(this, arguments); }; });
+    await pg.evaluate(() => { window.__tone = []; const o = nidPlay; nidPlay = function (m) { window.__tone.push(m); return o.apply(this, arguments); }; });
     assert(/Level 1: C · D · E/.test(await pg.locator("#view").innerText()) && (await pg.locator("[data-m]").count()) < 25, "Note ID should open on Level 1 with one octave");
     for (let q = 0; q < 10; q++) { await pg.waitForTimeout(450); await pg.locator("#neHear").click(); await pg.waitForTimeout(100); const m = await pg.evaluate(() => window.__tone[window.__tone.length - 1]); assert([60, 62, 64].includes(m), "Level 1 asked for a note outside C D E: " + m); await pg.locator('[data-m="' + m + '"]').first().click(); await pg.waitForTimeout(1300); }
     const doneTxt = await pg.locator("#view").innerText(); assert(/10\/10/.test(doneTxt) && /Level 1 passed/.test(doneTxt), "Note ID didn't pass: " + doneTxt);

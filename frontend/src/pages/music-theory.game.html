@@ -9726,26 +9726,48 @@ function renderScaleEar(){earGame({key:"scale",title:"🎶 Scale Ear Trainer",in
 const NID_LEVELS=[{n:"C · D · E",notes:[60,62,64],low:60,oct:1},{n:"C to G",notes:[60,62,64,65,67],low:60,oct:1},{n:"The C scale",notes:[60,62,64,65,67,69,71,72],low:60,oct:1},
   {n:"White keys · 2 octaves",notes:[48,50,52,53,55,57,59,60,62,64,65,67,69,71,72],low:48,oct:2},{n:"All 12 notes",notes:[60,61,62,63,64,65,66,67,68,69,70,71,72],low:60,oct:1},
   {n:"All notes · 2 octaves",notes:Array.from({length:25},function(_,k){return 48+k;}),low:48,oct:2}];
+/* Dec 18: Note ID plays a real instrument (concert grand or acoustic guitar) and can be set to a key — the levels use that key's notes */
+var nidOpt=false,NID_KEYS=["C","G","D","A","E","F","Bb","Eb"],NID_PC={C:0,G:7,D:2,A:9,E:4,F:5,Bb:10,Eb:3},NID_FL={F:1,Bb:1,Eb:1};
+function nidKey(){var k=load(mk("ear","nidkey"),"C");return NID_PC[k]!=null?k:"C";}
+function nidInst(){return load(mk("ear","nidinst"),"piano")==="guitar"?"guitar":"piano";}
+function nidName(m){var pc=((m%12)+12)%12;return NID_FL[nidKey()]?["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"][pc]:NOTE_NAMES[pc];}
+function nidLevel(lvl){var L=NID_LEVELS[lvl-1],k=nidKey(),r=NID_PC[k];if(!r)return L;var MAJ=[0,2,4,5,7,9,11,12],root=60+r;
+  var deg=[[0,1,2],[0,1,2,3,4],[0,1,2,3,4,5,6,7]][lvl-1],notes;
+  if(deg)notes=deg.map(function(d){return root+MAJ[d];});
+  else if(lvl===4){root=48+r;notes=[];for(var o=0;o<2;o++)for(var d=0;d<7;d++)notes.push(root+o*12+MAJ[d]);notes.push(root+24);}
+  else if(lvl===5)notes=Array.from({length:13},function(_,j){return root+j;});
+  else {root=48+r;notes=Array.from({length:25},function(_,j){return root+j;});}
+  if(notes[notes.length-1]>84){notes=notes.map(function(m){return m-12;});}
+  var lo=12*Math.floor(notes[0]/12),oct=Math.max(1,Math.ceil((notes[notes.length-1]-lo)/12));if(notes[notes.length-1]>lo+oct*12)oct++;
+  var nm=lvl<=2?notes.map(nidName).join(" \u00b7 "):lvl===3?"The "+k+" scale":lvl===4?"The "+k+" scale \u00b7 2 octaves":lvl===5?"All 12 notes from "+k:"All notes from "+k+" \u00b7 2 octaves";
+  return {n:nm,notes:notes,low:lo,oct:oct};}
+function nidPlay(m){var a=ac(),k=nidInst();try{if(k==="piano"){grLoad();if(sfPlayKey("piano",m,0,1.4,0.9))return;}else{sfLoadInst("guitar");if(sfPlayKey("guitar",m,0,1.4,1.1))return;}}catch(e){}playTone(midiToFreq(m),0,1.4);}
 function nidNext(){for(var k=1;k<=NID_LEVELS.length;k++)if(!load(mk("ear","nid"+k),false))return k;return NID_LEVELS.length;}
 function renderNoteEar(lvlIn){
-  var lvl=Math.max(1,Math.min(NID_LEVELS.length,+lvlIn||load(mk("ear","nidsel"),0)||nidNext()));save(mk("ear","nidsel"),lvl);var LV=NID_LEVELS[lvl-1];
+  var lvl=Math.max(1,Math.min(NID_LEVELS.length,+lvlIn||load(mk("ear","nidsel"),0)||nidNext()));save(mk("ear","nidsel"),lvl);var LV=nidLevel(lvl);try{if(nidInst()==="piano")grLoad();else sfLoadInst("guitar");}catch(e){}
   home.hidden=true;view.hidden=false;window.scrollTo(0,0);let low=LV.low,oct=LV.oct,i=0,correct=0,target=null,answered=false;const rounds=10,my=++EARGEN,mine=()=>my===EARGEN&&!view.hidden&&!!document.getElementById("neBox");/* leaving cancels the pending next note */
   teardown=()=>{};
   /* sideways phone: the keyboard is the answer pad, so keep all of it on screen */
   function nidFit(){if(innerWidth>innerHeight&&innerHeight<560)setTimeout(function(){var k=document.getElementById("neBox");if(!k||!mine())return;var r=k.getBoundingClientRect();if(r.bottom>innerHeight-4)window.scrollTo({top:window.scrollY+r.bottom-innerHeight+8});},60);}
-  function newQ(){answered=false;var prev=target;do{target=LV.notes[Math.floor(Math.random()*LV.notes.length)];}while(LV.notes.length>2&&target===prev);draw();MIN.cb=function(m){if(answered)return;var mm=m;if(m<low||m>low+oct*12){var pcs=((((m%12)-(low%12))%12)+12)%12,cand=[low+pcs,low+pcs+12,low+pcs+24].filter(function(x){return x<=low+oct*12;});mm=cand.indexOf(target)>=0?target:cand[0];}guess(mm,view.querySelector('[data-m="'+mm+'"]'));};setTimeout(()=>{if(mine())playTone(midiToFreq(target),0,1.4);},200);}
+  function newQ(){answered=false;var prev=target;do{target=LV.notes[Math.floor(Math.random()*LV.notes.length)];}while(LV.notes.length>2&&target===prev);draw();MIN.cb=function(m){if(answered)return;var mm=m;if(m<low||m>low+oct*12){var pcs=((((m%12)-(low%12))%12)+12)%12,cand=[low+pcs,low+pcs+12,low+pcs+24].filter(function(x){return x<=low+oct*12;});mm=cand.indexOf(target)>=0?target:cand[0];}guess(mm,view.querySelector('[data-m="'+mm+'"]'));};setTimeout(()=>{if(mine())nidPlay(target);},200);}
   function guess(m,el){if(answered)return;answered=true;const ok=(m===target);if(ok){correct++;if(activeId()&&beansOn()){addBeans(1);beanChip();}}
     const ce=view.querySelector('[data-m="'+target+'"]');if(ce)ce.classList.add("on");if(!ok&&el)el.style.opacity=".5";
-    const fb=$("#neFb");if(fb){fb.className="feedback "+(ok?"good":"try");fb.innerHTML=ok?"✓ Yes — "+noteNameOct(target):"✗ That was "+noteNameOct(target)+" (you tapped "+noteNameOct(m)+")";}
+    const fb=$("#neFb");if(fb){fb.className="feedback "+(ok?"good":"try");fb.innerHTML=ok?"✓ Yes — "+nidName(target)+(Math.floor(target/12)-1):"✗ That was "+nidName(target)+(Math.floor(target/12)-1)+" (you tapped "+nidName(m)+(Math.floor(m/12)-1)+")";}
     i++;setTimeout(()=>{if(!mine())return;if(i>=rounds)done();else newQ();},1150);}
   function draw(){
     view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎹 Note ID</span></div><div class="panel">'+
       '<div class="rrow2" style="justify-content:center;margin-bottom:6px"><span class="rlab">Level</span><span class="rchips tight">'+NID_LEVELS.map(function(L,k){return '<button class="rchip sm'+(k+1===lvl?" sel":"")+'" data-nid="'+(k+1)+'" title="'+L.n+'">'+(k+1)+(load(mk("ear","nid"+(k+1)),false)?" \u2713":"")+'</button>';}).join("")+'</span></div>'+
-      '<div class="site-note" style="text-align:center;margin:0 0 6px">Level '+lvl+': '+LV.n+'</div>'+
+      '<div style="text-align:center;margin-bottom:6px"><button class="rchip sm" id="neOpt">'+(nidInst()==="piano"?"🎹 Grand piano":"🎸 Guitar")+' · Key '+nidKey()+' ▾</button></div><div id="neOptBox" style="display:'+(nidOpt?'block':'none')+'">'+
+      '<div class="rrow2" style="justify-content:center;margin-bottom:6px"><span class="rlab">Sound</span><span class="rchips tight"><button class="rchip sm'+(nidInst()==="piano"?" sel":"")+'" data-nidi="piano">🎹 Grand piano</button><button class="rchip sm'+(nidInst()==="guitar"?" sel":"")+'" data-nidi="guitar">🎸 Guitar</button></span></div>'+
+      '<div class="rrow2" style="justify-content:center;margin-bottom:6px"><span class="rlab">Key</span><span class="rchips tight">'+NID_KEYS.map(function(k){return '<button class="rchip sm'+(k===nidKey()?" sel":"")+'" data-nidk="'+k+'">'+k+'</button>';}).join("")+'</span></div></div>'+
+      '<div class="site-note" style="text-align:center;margin:0 0 6px">Level '+lvl+': '+LV.n+(nidKey()!=="C"&&lvl<=4?' · key of '+nidKey():'')+'</div>'+
       '<div class="q" style="text-align:center">Hear the note, then tap it <span style="color:var(--muted)">('+(i+1)+'/'+rounds+')</span></div>'+
       '<div class="actions" style="justify-content:center"><button class="btn ghost" id="neHear">🔊 Hear it again</button></div>'+
       '<div id="neBox"></div>'+minUI()+'<div class="feedback" id="neFb"></div></div>';
-    $("#eBack").onclick=goHome;$("#neHear").onclick=()=>playTone(midiToFreq(target),0,1.4);nidFit();view.querySelectorAll("[data-nid]").forEach(function(b){b.onclick=function(){renderNoteEar(+b.dataset.nid);};});
+    $("#eBack").onclick=goHome;$("#neHear").onclick=()=>nidPlay(target);nidFit();view.querySelectorAll("[data-nid]").forEach(function(b){b.onclick=function(){renderNoteEar(+b.dataset.nid);};});
+    view.querySelectorAll("[data-nidi]").forEach(function(b){b.onclick=function(){save(mk("ear","nidinst"),b.dataset.nidi);try{if(b.dataset.nidi==="piano")grLoad();else sfLoadInst("guitar");}catch(e){}view.querySelectorAll("[data-nidi]").forEach(function(x){x.classList.toggle("sel",x===b);});$("#neOpt").textContent=(nidInst()==="piano"?"🎹 Grand piano":"🎸 Guitar")+" · Key "+nidKey()+" ▾";nidPlay(target);};});
+    view.querySelectorAll("[data-nidk]").forEach(function(b){b.onclick=function(){save(mk("ear","nidkey"),b.dataset.nidk);nidOpt=false;renderNoteEar(lvl);};});
+    $("#neOpt").onclick=function(){nidOpt=!nidOpt;$("#neOptBox").style.display=nidOpt?"block":"none";nidFit();};
     var nw=document.createElement("div");nw.className="ivCard etPlay";var nwi=document.createElement("div");nwi.style.position="relative";nw.appendChild(nwi);$("#neBox").appendChild(nw);nwi.appendChild(buildKeyboard(low,oct,guess,true));}
   function done(){MIN.cb=null;var pass=correct>=7,up=pass&&lvl<NID_LEVELS.length;if(pass)save(mk("ear","nid"+lvl),true);
     view.innerHTML='<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">🎹 Note ID</span></div><div class="panel" style="text-align:center"><div class="q">You got <b>'+correct+'/'+rounds+'</b>!</div><div class="feedback '+(pass?"good":"try")+'">'+(pass?"Level "+lvl+" passed"+(up?" \u2014 on to Level "+(lvl+1)+"!":" \u2014 every level done!"):"7 of 10 passes this level \u2014 run it again.")+'</div><div class="actions" style="justify-content:center">'+(up?'<button class="btn" id="neUp">Level '+(lvl+1)+' \u25b6</button>':'')+'<button class="btn'+(up?" ghost":"")+'" id="neAgain">Again</button><button class="btn ghost" id="neHome">Done</button></div></div>';$("#eBack").onclick=goHome;$("#neAgain").onclick=function(){renderNoteEar(lvl);};$("#neHome").onclick=goHome;if($("#neUp"))$("#neUp").onclick=function(){renderNoteEar(lvl+1);};if(correct>=7)burst($(".panel"),12);beanChip();}
