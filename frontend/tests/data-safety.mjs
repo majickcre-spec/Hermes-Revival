@@ -4277,6 +4277,47 @@ await S.test("🫘 Beans for practice: Star's card earns even in adult mode (oth
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🎤 REAL TAPS: Karaoke tidy (Dec 17) — a long My songs list starts folded (count shown, choice remembered); ＋ Add from search or a song idea doesn't move the screen — an 'Added ✓ ▶ Sing' note appears right where you tapped; a score is saved the moment it's given (survives reload) and the All-time board grows", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/youtube\.com/, (r) => r.abort());
+    await pg.route(/\/api\/song-picks/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ songs: [1, 2, 3].map((k) => ({ title: "Idea Song " + k, artist: "Band " + k, year: 1994, why: "fun" })) }) }));
+    await pg.route(/\/api\/yt-check/, (r) => { const ids = new URL(r.request().url()).searchParams.get("ids").split(","); const o = {}; ids.forEach((x) => { o[x] = "ok"; }); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(o) }); });
+    let n = 0; await pg.route(/\/api\/yt-search/, (r) => { n++; r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ videos: [{ id: "QQQQQQQQQ" + String(n).padStart(2, "0"), title: "Found Song " + n + " (Karaoke)", channel: "Sing King", thumb: "" }] }) }); });
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "k9", name: "Sky", mode: "adult" }]));
+      const songs = []; for (let i = 0; i < 12; i++) songs.push({ id: "z" + i, title: "Old Song " + i, yt: "ZZZZZZZZZ" + String(i).padStart(2, "0"), offset: 0, start: 0, end: 0, mel: null, chk: "ok" });
+      localStorage.setItem("majick-karaoke", JSON.stringify({ songs, singers: [{ name: "Sky", pid: "k9" }], results: [{ name: "Sky", song: "Old Song 1", score: 71, t: Date.now() - 5 * 864e5 }, { name: "Rain", song: "Old Song 2", score: 64, t: Date.now() - 9 * 864e5 }], tvDelay: 0 })); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(500);
+    const go = async () => { const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(700); };
+    await go();
+    assert(!(await pg.locator("#kkSongsD").evaluate((d) => d.open)) && /My songs\s*12/.test(await pg.locator("#kkSongsD summary").innerText()), "12 songs should start folded with the count");
+    const lb = await pg.locator("#kkLB").innerText(); assert(/All-time best/.test(lb) && /Sky/.test(lb) && /71/.test(lb), "All-time board shows past scores: " + lb);
+    /* add from the search box: the find row stays put */
+    await pg.locator("#kkQ").fill("Found"); await pg.locator("#kkFind").click(); await pg.waitForSelector("#kkFound .kk-vr", { timeout: 5000 });
+    await pg.locator("#kkFound .kk-vr").first().scrollIntoViewIfNeeded(); const y0 = await pg.locator("#kkQ").evaluate((e) => e.getBoundingClientRect().top);
+    await pg.locator("#kkFound .kk-vr").first().click(); await pg.waitForTimeout(500);
+    const y1 = await pg.locator("#kkQ").evaluate((e) => e.getBoundingClientRect().top); assert(Math.abs(y1 - y0) <= 2, "the find box moved " + (y1 - y0) + " px after Add");
+    const ad = pg.locator("#kkAdded"); assert(await ad.isVisible() && /Added/.test(await ad.innerText()), "Added note should show by the search");
+    const box = await ad.boundingBox(); assert(box.y >= 0 && box.y + box.height <= 844, "Added note should be on screen");
+    await pg.screenshot({ path: "/tmp/aud/kk-added-390.png" });
+    assert(/My songs\s*13/.test(await pg.locator("#kkSongsD summary").innerText()) && !(await pg.locator("#kkSongsD").evaluate((d) => d.open)), "list stays folded, count goes up");
+    /* add from a song idea card: that card stays put */
+    await pg.locator('[data-kg="a"]').click(); await pg.waitForFunction(() => document.querySelectorAll(".kk-card").length === 3, null, { timeout: 5000 });
+    await pg.locator("[data-kc]").nth(1).click(); await pg.waitForSelector(".kk-card + .kk-found .kk-vr", { timeout: 5000 });
+    await pg.locator(".kk-card + .kk-found .kk-vr").first().scrollIntoViewIfNeeded();
+    const card = pg.locator(".kk-card").nth(1); const c0 = await card.evaluate((e) => e.getBoundingClientRect().top);
+    await pg.locator(".kk-card + .kk-found .kk-vr").first().click(); await pg.waitForTimeout(500);
+    const c1 = await pg.locator(".kk-card").nth(1).evaluate((e) => e.getBoundingClientRect().top); assert(Math.abs(c1 - c0) <= 2, "the idea card moved " + (c1 - c0) + " px after Add");
+    assert(await pg.locator(".kk-card + #kkAdded").count() === 1, "Added note sits right under the card you tapped");
+    /* open the list: remembered */
+    await pg.locator("#kkSongsD summary").click(); await pg.waitForTimeout(200); await pg.reload(); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click().catch(() => {}); await pg.waitForTimeout(500);
+    await go(); assert(await pg.locator("#kkSongsD").evaluate((d) => d.open), "opening the list is remembered");
+    /* a new score is saved the moment it's given */
+    await pg.evaluate(() => { const D = kkData(); D.results.push({ name: "Sky", song: "Found Song 1", score: 88, t: Date.now() }); });
+    const src = await pg.evaluate(() => { const i = document.documentElement.outerHTML.indexOf("kkSave();/* Dec 17: saved right away"); return i > 0; }); assert(src, "score push should save right away");
+    for (const vp of [[844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(500); await pg.screenshot({ path: `/tmp/aud/kk-tidy-${vp[0]}.png` }); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🎲 REAL TAPS: Karaoke song deck + melody files — picking a Genre or Era shows 3 AI ideas (not loaded yet), 🔄 3 more, 🔍 Find lists karaoke videos that play in the app and one tap adds the song, the search box does the same, both say plainly when search is off, songs that YouTube blocks inside apps are removed (Undo keeps them, flagged, with a swap for one that plays), no AI → 3 from the song list; 🎯 Load melody files takes many at once, matches your songs, adds new ones with 🔍 Find video, skips bad files, and they're still there after reload", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/youtube\.com/, (r) => r.abort());

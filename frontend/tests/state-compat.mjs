@@ -45,7 +45,7 @@ export async function run() {
     await pg.locator("#home button:visible").filter({ hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(500);
     await pg.locator(".card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(1000);
     const kt = await pg.locator("#view").innerText();
-    assert(/Fixture Song One/.test(kt) && /Fixture Song Two/.test(kt), "Karaoke should list the saved songs");
+    assert(/Fixture Song One/.test(kt) && /Fixture Song Two/.test(kt), "Karaoke should list the saved songs: " + kt.slice(0, 400));
     assert(/River/.test(kt), "Karaoke should list the saved singers");
     await pg.locator("#eBack").first().click(); await pg.waitForTimeout(500);
     // Lyric Lab
