@@ -4104,6 +4104,29 @@ await S.test("🫀 REAL TAPS: find my breathing rate (Dec 17) — 🎯 in the he
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("🫀 REAL TAPS: ⓘ How to read this (Dec 17) — a folded guide in the heart panel explains each reading in plain words, stays open while readings update, fits every screen", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => {
+      if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); }
+      let chL = null, iv = null, T = 0; const L = {};
+      const pkt = () => { const x = 60 / (70 + 6 * Math.sin(2 * Math.PI * T / 10)); T += x; const dv = new DataView(new ArrayBuffer(4)); dv.setUint8(0, 0x10); dv.setUint8(1, Math.round(60 / x)); dv.setUint16(2, Math.round(x * 1024), true); chL && chL({ target: { value: dv } }); };
+      const ch = { addEventListener: (e, f) => { chL = f; }, removeEventListener: () => {}, startNotifications: async () => { clearInterval(iv); iv = setInterval(pkt, 300); } };
+      const dev = { name: "Ear clip (test)", addEventListener: (e, f) => { (L[e] = L[e] || []).push(f); }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch }) }), disconnect: () => clearInterval(iv) } };
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev, getAvailability: async () => true } });
+    });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("#sensFab").click(); await pg.waitForTimeout(300); await pg.locator("#sensHRb").click(); await pg.waitForTimeout(1500);
+    const sm = pg.locator("#sensPanel .hrvInfo summary"); await sm.scrollIntoViewIfNeeded(); assert(!(await pg.locator("#sensPanel .hrvInfo").evaluate((d) => d.open)), "starts folded");
+    await sm.click(); await pg.waitForTimeout(6000);
+    const st = await pg.locator("#sensPanel .hrvInfo").evaluate((d) => ({ open: d.open, txt: d.innerText }));
+    assert(st.open, "stays open while the panel updates");
+    for (const w of ["HRV (ms)", "Coherence (%)", "Baroreflex wave", "Nervous system · estimate", "your own usual", "can’t diagnose"]) assert(st.txt.includes(w), "guide should cover: " + w);
+    assert(!/stress wave|fight|sympathetic/i.test(st.txt), "no stress framing");
+    for (const vp of [[390, 844], [844, 390], [1366, 768], [3440, 1270]]) { await pg.setViewportSize({ width: vp[0], height: vp[1] }); await pg.waitForTimeout(800); await pg.locator("#sensPanel .hrvInfo summary").scrollIntoViewIfNeeded(); await pg.screenshot({ path: `/tmp/aud/info-${vp[0]}.png` });
+      const over = await pg.evaluate(() => [...document.querySelectorAll("#sensPanel .hrvInfo *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "runs off the edge at " + vp[0]); }
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("🫀 REAL TAPS: heart sensor after leaving the app — coming back starts clean (says re-syncing), never shows old numbers as live, and once readings return they don't bounce or vanish again", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => {
