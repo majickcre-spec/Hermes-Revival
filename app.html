@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="2c89452f961b";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="7581f57c499f";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1541,6 +1541,7 @@ function renderAbout(){if(teardown){try{teardown();}catch(e){}teardown=null;}hom
    '<li><b>Power Breath</b> (fast breathing and breath holds): always sit or lie down — never in or near water, while driving, or standing. Tingling and light-headedness are normal; if you feel faint, stop and breathe normally. Skip it if you are pregnant or have epilepsy, heart problems or high blood pressure. Not for children without an adult.</li>'+
    '<li>If trouble sleeping lasts more than a few weeks, talk with a doctor — CBT-I (cognitive behavioral therapy for insomnia) is the standard first treatment, and these sessions can sit alongside it.</li>'+
    '<li>Heart-rate, HRV and brainwave readings from consumer sensors are for practice feedback, not diagnosis.</li></ul>'+
+   '<p class="rlab" id="aboutHeart" style="margin-top:14px">Heart measures &amp; sources</p><ul style="padding-left:18px;margin:6px 0">'+HRV_SRC.map(function(r){return '<li>'+r[0]+' \u2014 <a href="'+r[2]+'" target="_blank" rel="noopener">'+r[1]+'</a></li>';}).join('')+'</ul>'+
    '<p class="rlab" style="margin-top:14px">Your data</p><p style="margin:6px 0">Recordings, sessions and sensor logs are saved on your device. Signing in syncs your players and progress.</p>'+
    '<p class="rlab" style="margin-top:14px">Sounds &amp; credits</p><p style="margin:6px 0">Piano: Salamander Grand Piano by Alexander Holm (CC-BY 3.0). Other sampled instruments from the MusyngKite soundfonts. Nature recordings are CC0 / Pixabay-licensed field recordings collected by the open-source Moodist project. Niko Kotoulas MIDI packs are included for practice. Power Breath drums (placeholders): Sonic Pi samples (CC0).</p></div>';
   $("#eBack").onclick=goHome;}
@@ -13496,8 +13497,8 @@ function hrSteady(){var r=hrRaw(),now=performance.now();if(!r||r<30||r>220)retur
   else{var d=r-HR.disp;if(Math.abs(d)>15){if(!HR._jump)HR._jump=now;if(now-HR._jump>3000){HR.disp=r;HR._jump=0;}}else{HR._jump=0;var k=Math.min(1,(now-(HR._dispT||now))/1000*.6);HR.disp+=d*Math.max(.08,k);}}HR._dispT=now;return Math.round(HR.disp);}
 function bioHR(){if(RPX)return RPX.hr;if(hrFresh()){var v=hrSteady();if(v)return v;}if(M.connected&&M.hr)return M.hr;return null;}
 function bioHRSrc(){if(RPX)return "the recording";if(hrFresh())return HR.src==="camera"?"camera pulse":"heart sensor";if(M.connected&&M.hr)return "Muse pulse (optical — less reliable"+(M.ppgHzMeas?" · "+Math.round(M.ppgHzMeas)+" Hz":"")+(M.ppgDrop&&M.ppgSeqU?" · "+Math.round(100*M.ppgDrop/(M.ppgSeqU+1))+"% lost":"")+")";return null;}
-function bioHRV(){if(RPX)return RPX.hrv;if(hrFresh()&&HR.rr&&HR.rr.length>=6)return hrv();if(M.connected&&M.rmssd)return M.rmssd;return null;}
-function bioCoherence(){if(RPX)return RPX.co;let rr=rrClean(hrFresh()&&HR.rr&&HR.rr.length?HR.rr.slice():(M.connected&&M.ibis?M.ibis.map(x=>x.ibi):[]));if(rr.length<40)return null;
+function bioHRV(){if(RPX)return RPX.hrv;if(hrFresh()&&HR.rr&&HR.rr.length>=6)return hrv();if(hrFresh()&&hrSettleLeft())return null;if(M.connected&&M.rmssd)return M.rmssd;return null;}
+function bioCoherence(){if(RPX)return RPX.co;let rr=rrClean(hrFresh()&&HR.rr&&HR.rr.length?rrSettled():(M.connected&&M.ibis?M.ibis.map(x=>x.ibi):[]));if(rr.length<40)return null;
   let s=0,st=rr.length;while(st>0&&s<64000){st--;s+=rr[st];}rr=rr.slice(st);let t=0;const pts=rr.map(v=>{t+=v/1000;return [t,v];}),T=pts[pts.length-1][0];if(T<45)return null;
   const fs=2,n=Math.floor(T*fs),y=new Array(n);let k=0;for(let j=0;j<n;j++){const tt=j/fs;while(k<pts.length-2&&pts[k+1][0]<tt)k++;const a=pts[k],b=pts[k+1]||a,u=b[0]>a[0]?Math.min(1,Math.max(0,(tt-a[0])/(b[0]-a[0]))):0;y[j]=a[1]+(b[1]-a[1])*u;}
   const mean=y.reduce((p,q)=>p+q,0)/n,pw=[];for(let fi=1;fi/T<=0.4;fi++){const f=fi/T;let re=0,im=0;for(let j=0;j<n;j++){const w=0.5-0.5*Math.cos(2*Math.PI*j/(n-1)),v=(y[j]-mean)*w;re+=v*Math.cos(2*Math.PI*f*j/fs);im-=v*Math.sin(2*Math.PI*f*j/fs);}pw.push([f,re*re+im*im]);}
@@ -13511,7 +13512,7 @@ function bioSpark(key,col){const pts=(RPX?RPX.log.filter(p=>p.t<=RPX.nowMs).slic
 function bioPaint(){const el=document.getElementById("bioLive");if(!el)return;const sm=document.getElementById("bioSum");if(sm)sm.textContent=bioStatus();
   const tile=(lab,val,sub,sp)=>'<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center"><div style="font-size:.72rem;color:var(--muted);font-weight:800">'+lab+'</div><div style="font:900 1.25rem system-ui">'+val+'</div><div style="font-size:.68rem;color:var(--muted)">'+(sub||"")+'</div>'+(sp||"")+'</div>';
   let h="";const hr=bioHR(),hv=bioHRV(),co=bioCoherence();
-  if(HR.connected||M.connected||RPX){h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0">'+tile("Heart rate",hr?hr+'<span style="font-size:.7rem"> bpm</span>':"—",hr?("via "+(bioHRSrc()||"")):"",bioSpark("hr","#ff5d6c"))+tile("HRV (RMSSD)",hv!=null?hv+'<span style="font-size:.7rem"> ms</span>':"—",hv==null?(HR.resyncAt&&performance.now()-HR.resyncAt<30000?"re-syncing…":HR.connected&&(!HR.rr||!HR.rr.length)?"no beat timing from this sensor":"gathering beats…"):"higher = more relaxed",bioSpark("hrv","#4fe08a"))+tile("Coherence",co?(co.score<0.5?"Low":co.score<1.5?"Medium":"High"):"—",co&&co.freq?("rhythm "+(co.freq*60).toFixed(1)+"/min"):co?"":"needs ~1 min",bioSpark("co","#f4b740"))+'</div>';}
+  if(HR.connected||M.connected||RPX){h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0">'+tile("Heart rate",hr?hr+'<span style="font-size:.7rem"> bpm</span>':"—",hr?("via "+(bioHRSrc()||"")):"",bioSpark("hr","#ff5d6c"))+tile("HRV (RMSSD)",hv!=null?hv+'<span style="font-size:.7rem"> ms</span>':"—",hv!=null&&HRQ.pct>5?"Noisy signal · "+HRQ.pct+"% of beats corrected — reseat the ear clip":hv==null?(hrSettleLeft()?hrSettleTxt()+" — first minute skipped":HRQ.pct>20&&hrFresh()?"Noisy signal · "+HRQ.pct+"% of beats corrected — reseat the ear clip":HR.resyncAt&&performance.now()-HR.resyncAt<30000?"re-syncing…":HR.connected&&(!HR.rr||!HR.rr.length)?"no beat timing from this sensor":"gathering beats…"):"higher = more relaxed",bioSpark("hrv","#4fe08a"))+tile("Coherence",co?(co.score<0.5?"Low":co.score<1.5?"Medium":"High"):"—",co&&co.freq?("rhythm "+(co.freq*60).toFixed(1)+"/min"):co?"":"needs ~1 min",bioSpark("co","#f4b740"))+'</div>';}
   var BB=null;/* brain bars: live Muse, or the recording's alpha/theta during replay */
   if(M.connected&&!RPX)BB={theta:M.theta||0,alpha:M.alpha||0,beta:M.beta||0,bat:M.battery};
   else if(RPX){var ix3=0,t3=RPX.tl.t;while(ix3<t3.length-1&&t3[ix3+1]<=RPX.tc)ix3++;
@@ -13525,18 +13526,24 @@ var TGT={sec:0,inSec:0,last:0};
 function tgtProf(){return load(pkey("mjk-bioprof"),{});}
 function tgtAgeHRV(age){if(!age)return 35;var T=[[20,45],[30,38],[40,31],[50,26],[60,22],[70,19],[80,17]];for(var i=T.length-1;i>=0;i--)if(age>=T[i][0])return T[i][1];return 48;}
 function tgtBand(h){h=h==null?new Date().getHours():h;return h>=5&&h<11?"m":h>=11&&h<17?"d":h>=17&&h<21?"e":"n";}
-function tgtGoal(){var b=tgtBand(RPX?RPX.hour:null),P=tgtProf(),norm=tgtAgeHRV(P.age),L=sensList().filter(function(s){return s.hrv&&tgtBand(new Date(s.start).getHours())===b;}).map(function(s){return s.hrv;}).sort(function(a,c){return a-c;});
-  var mine=L.length>=3?L[Math.floor(L.length*0.75)]:null,hrv=Math.round(mine?Math.max(mine,norm*0.9):norm);
-  var G={m:{name:"Morning",what:"Calm and alert: steady heart, clear head.",coh:60,ns:15,hrv:hrv,hrDrop:0},d:{name:"Daytime",what:"Reset: drop the stress, keep your focus.",coh:70,ns:20,hrv:hrv,hrDrop:3},e:{name:"Evening",what:"Unwind: let the day go.",coh:70,ns:35,hrv:Math.round(hrv*1.1),hrDrop:5},n:{name:"Night",what:"Deep rest, ready for sleep.",coh:65,ns:45,hrv:Math.round(hrv*1.15),hrDrop:8}}[b];
-  if(window.MJK_FOCUS){G={name:"Focus",what:"Calm and focused: stress down, attention up \u2014 not drowsy.",coh:60,ns:15,hrv:hrv,hrDrop:0};}
-  G.src=mine?"your best sessions at this time of day":(P.age?"typical for age "+P.age:"typical adult levels");return G;}
+/* Dec 17 (HRV items 9+10): coherence is the one live target; HRV size is a trend across sessions, not a live goal.
+   The coherence target is the 60th percentile of your own recent sessions at this time of day (last 20 of 2+ min, needs 5), so a good day reaches it.
+   Until then, typical starting levels. */
+var TGT_DEF={m:60,d:70,e:70,n:65};
+function tgtCohPct(sc){return Math.round(sc/(1+sc)*100);}
+function tgtCoh(b){var L=sensList().filter(function(s){return s.co!=null&&s.co>0&&(s.dur||0)>=120&&tgtBand(new Date(s.start).getHours())===b;}).slice(0,20).map(function(s){return tgtCohPct(s.co);}).sort(function(a,c){return a-c;});
+  return L.length>=5?{v:Math.max(10,L[Math.min(L.length-1,Math.floor(L.length*0.6))]),n:L.length}:{v:TGT_DEF[b],n:0};}
+function tgtHrvUsual(){var L=sensList().filter(function(s){return s.hrv>0&&(s.dur||0)>=120;}).slice(0,10).map(function(s){return s.hrv;}).sort(function(a,c){return a-c;});return L.length>=3?L[L.length>>1]:null;}
+function tgtGoal(){var b=tgtBand(RPX?RPX.hour:null),P=tgtProf(),norm=tgtAgeHRV(P.age),hrv=norm,TC=tgtCoh(b),mine=TC.n;
+  var G={m:{name:"Morning",what:"Calm and alert: steady heart, clear head.",coh:TC.v,ns:15,hrv:hrv,hrDrop:0},d:{name:"Daytime",what:"Reset: drop the stress, keep your focus.",coh:TC.v,ns:20,hrv:hrv,hrDrop:3},e:{name:"Evening",what:"Unwind: let the day go.",coh:TC.v,ns:35,hrv:Math.round(hrv*1.1),hrDrop:5},n:{name:"Night",what:"Deep rest, ready for sleep.",coh:TC.v,ns:45,hrv:Math.round(hrv*1.15),hrDrop:8}}[b];
+  if(window.MJK_FOCUS){G={name:"Focus",what:"Calm and focused: stress down, attention up \u2014 not drowsy.",coh:TC.n?TC.v:60,ns:15,hrv:hrv,hrDrop:0};}
+  G.src=mine?"your last "+mine+" sessions at this time of day (a good day for you)":"typical starting levels \u2014 it adjusts to you after 5 sessions";return G;}
 function tgtNow(){var G=tgtGoal(),A=typeof ansCalc==="function"?ansCalc():null,co=bioCoherence(),hv=bioHRV(),r={G:G,items:[]};
   var cp=co?Math.round(co.score/(1+co.score)*100):null;r.items.push({k:"Coherence",cur:cp==null?null:cp+"%",tgt:G.coh+"%",ok:cp!=null&&cp>=G.coh,p:cp==null?0:Math.min(1,cp/G.coh)});
-  r.items.push({k:"Nervous system",cur:A?(A.v>0?"+":"")+A.v:null,tgt:"+"+G.ns,ok:!!A&&A.v>=G.ns,p:A?Math.max(0,Math.min(1,A.v/G.ns)):0});
-  r.items.push({k:"HRV",cur:hv!=null?hv+" ms":null,tgt:G.hrv+" ms",ok:hv!=null&&hv>=G.hrv,p:hv!=null?Math.min(1,hv/G.hrv):0});
-  if(G.hrDrop&&A)r.items.push({k:"Heart rate",cur:Math.round(A.hn)+" bpm",tgt:"≤ "+Math.round(A.hb-G.hrDrop),ok:A.hn<=A.hb-G.hrDrop,p:Math.max(0,Math.min(1,(A.hb-A.hn)/G.hrDrop))});
-  if(M.connected&&!RPX){var al=M.alpha||0,th=M.theta||0,be=M.beta||0,b=tgtBand(),ok=b==="n"?th>=al*0.9:b==="m"?al>=be*0.8:al>=be;r.items.push({k:"Brain",cur:b==="n"?"Dreamy "+Math.round(th)+"%":"Calm "+Math.round(al)+"%",tgt:b==="n"?"Dreamy rising":b==="m"?"Calm ≈ Focused":"Calm > Focused",ok:ok,p:ok?1:0.5});}
-  var known=r.items.filter(function(x){return x.cur!=null;});r.all=known.length>=2&&known.every(function(x){return x.ok;});r.score=known.length?known.reduce(function(a,x){return a+x.p;},0)/known.length:0;return r;}
+  var us=tgtHrvUsual();r.items.push({k:"HRV",info:1,cur:hv!=null?hv+" ms":null,tgt:us?"usual "+us+" ms":"trend builds over sessions"});
+  r.items.push({k:"Nervous system",info:1,cur:A?(A.v>0?"+":"")+A.v:null,tgt:"estimate"});
+  if(M.connected&&!RPX){var al=M.alpha||0,th=M.theta||0,be=M.beta||0,b=tgtBand(),ok=b==="n"?th>=al*0.9:b==="m"?al>=be*0.8:al>=be;r.items.push({k:"Brain",info:1,cur:b==="n"?"Dreamy "+Math.round(th)+"%":"Calm "+Math.round(al)+"%",tgt:b==="n"?"Dreamy rising":b==="m"?"Calm ≈ Focused":"Calm > Focused",ok:ok,p:ok?1:0.5});}
+  var c0=r.items[0];r.all=cp!=null&&c0.ok;r.score=c0.p;return r;}
 function tgtTick(){var now=Date.now();if(!(HR.connected||M.connected)){TGT.last=0;return;}if(TGT.last&&now-TGT.last<5000){var d=(now-TGT.last)/1000;TGT.sec+=d;if(tgtNow().all)TGT.inSec+=d;}TGT.last=now;}
 function tgtReset(){TGT.sec=0;TGT.inSec=0;TGT.last=0;}
 function tgtHTML(id){return '<div id="'+id+'" style="margin:10px 0 4px"></div><div id="'+id+'AgeRow" style="margin:0 0 10px"></div>';}
@@ -13549,9 +13556,10 @@ function tgtPaint(id){var el=document.getElementById(id);if(!el)return;tgtAgeRow
   el.innerHTML='<div style="border:1px solid '+(R.all?'#5fd38d':'rgba(233,196,106,.6)')+';border-radius:14px;padding:10px 12px;'+(R.all?'box-shadow:0 0 18px rgba(95,211,141,.35)':'')+'">'+
    '<div style="display:flex;justify-content:space-between;align-items:baseline"><b>Ideal right now · '+G.name+'</b><span style="font-size:.78rem;color:'+(R.all?'#5fd38d':'var(--gold)')+';font-weight:800">'+(R.all?"✓ You’re there":Math.round(R.score*100)+"% of the way")+'</span></div>'+
    '<div class="site-note" style="margin:2px 0 6px;font-size:.76rem">'+G.what+' Targets from '+G.src+'.</div>'+
-   '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:4px 0 8px;font-size:.7rem;text-align:center">'+[["m","Morning","5\u201311am",60],["d","Daytime","11am\u20135pm",70],["e","Evening","5\u20139pm",70],["n","Night","9pm\u20135am",65]].map(function(z){var on=z[0]===tgtBand(RPX?RPX.hour:null);return '<div style="border-radius:8px;padding:4px 2px;border:1px solid '+(on?'#e9c46a':'rgba(255,255,255,.12)')+';'+(on?'background:rgba(233,196,106,.15)':'opacity:.65')+'"><b>'+z[1]+'</b><br>'+z[2]+'<br>coherence '+z[3]+'%</div>';}).join("")+'</div>'+
-   R.items.map(function(x){return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.8rem"><span style="width:96px">'+x.k+'</span><span style="flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><span style="display:block;height:100%;width:'+Math.round(x.p*100)+'%;background:'+(x.ok?'#5fd38d':'#e9c46a')+'"></span></span><span style="width:104px;text-align:right">'+(x.cur==null?'<span style="opacity:.5">measuring</span>':'<b>'+x.cur+'</b>')+' <span style="opacity:.6">/ '+x.tgt+'</span>'+(x.ok?' ✓':'')+'</span></div>';}).join("")+
-   (TGT.sec>30?'<div class="site-note" style="font-size:.76rem;margin-top:4px">In your ideal zone '+f(TGT.inSec)+' of '+f(TGT.sec)+'.</div>':'')+
+   '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:4px 0 8px;font-size:.7rem;text-align:center">'+[["m","Morning","5\u201311am"],["d","Daytime","11am\u20135pm"],["e","Evening","5\u20139pm"],["n","Night","9pm\u20135am"]].map(function(z){z[3]=tgtCoh(z[0]).v;var on=z[0]===tgtBand(RPX?RPX.hour:null);return '<div style="border-radius:8px;padding:4px 2px;border:1px solid '+(on?'#e9c46a':'rgba(255,255,255,.12)')+';'+(on?'background:rgba(233,196,106,.15)':'opacity:.65')+'"><b>'+z[1]+'</b><br>'+z[2]+'<br>coherence '+z[3]+'%</div>';}).join("")+'</div>'+
+   R.items.map(function(x){if(x.info)return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.76rem;opacity:.85"><span style="width:96px">'+x.k+'</span><span style="flex:1">'+(x.cur==null?'<span style="opacity:.5">measuring</span>':'<b>'+x.cur+'</b>')+'</span><span style="text-align:right;opacity:.7">'+x.tgt+'</span></div>';
+     return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.8rem"><span style="width:96px">'+x.k+'</span><span style="flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><span style="display:block;height:100%;width:'+Math.round(x.p*100)+'%;background:'+(x.ok?'#5fd38d':'#e9c46a')+'"></span></span><span style="width:104px;text-align:right">'+(x.cur==null?'<span style="opacity:.5">measuring</span>':'<b>'+x.cur+'</b>')+' <span style="opacity:.6">/ '+x.tgt+'</span>'+(x.ok?' ✓':'')+'</span></div>';}).join("")+
+   (TGT.sec>30?'<div class="site-note" style="font-size:.76rem;margin-top:4px">Coherence on target '+f(TGT.inSec)+' of '+f(TGT.sec)+'.</div>':'')+
    ''+'</div>';
   ;}
 
@@ -13593,57 +13601,132 @@ function fsPaint(id){var el=document.getElementById(id);if(!el)return;var now=Da
    '<div class="rchips tight" style="margin-top:6px">'+chips.map(function(c){return '<span class="rchip sm" style="cursor:default">'+c+'</span>';}).join("")+'</div><div class="site-note" style="font-size:.74rem;margin:4px 0 0">'+pct+'% of work time in the zone · best stretch '+Math.round(FS.best/60)+' min · reading from '+r.sig.join(" + ")+'</div></div>';}
 function fsSummary(){if(!FS.total)return "";var pct=Math.round(100*FS.inZone/FS.total);try{var all=load("mjk-fshist",[]);all.push({m:FS.mode,at:Date.now(),pct:pct,best:Math.round(FS.best/60),mins:Math.round(FS.total/60)});save("mjk-fshist",all.slice(-60));}catch(e){}
   return '<div class="site-note" style="margin-top:6px">'+(FS.mode==="create"?"Creative zone":"Focus zone")+': <b>'+pct+'%</b> of '+Math.round(FS.total/60)+' min · best stretch <b>'+Math.round(FS.best/60)+' min</b></div>';}
-/* ---- Nervous-system journey: shift from fight-or-flight toward rest-and-restore, relative to the start of the session (HR + RMSSD) ---- */
+/* ---- Nervous-system journey: heart rate and HRV relative to the start of the session (HR + RMSSD) ---- */
+/* personal resting baseline (Dec 17, HRV review item 2): the settled middle (after the first minute) of each of your last 10 sessions of 3+ min, per player.
+   Until 3 exist, the start of this session is the baseline. The gauge is an estimate from heart rate + HRV only — never the LF/HF ratio */
+function ansBaseLog(){var a=load("mjk-ans-base",[]);return Array.isArray(a)?a.filter(function(e){return e&&e.id&&e.hr>0&&e.hrv>0;}):[];}
+function ansBaseRec(id,hr,hrv,d){var now=Date.now();if(ansBaseRec.id===id&&now-ansBaseRec.t<60000)return;ansBaseRec.id=id;ansBaseRec.t=now;var a=ansBaseLog().filter(function(e){return e.id!==id;});a.push({id:id,hr:Math.round(hr*10)/10,hrv:Math.round(hrv*10)/10,d:Math.round(d)});a.sort(function(x,y){return x.id-y.id;});save("mjk-ans-base",a.slice(-10));}
+function ansBaseline(curId){var a=ansBaseLog().filter(function(e){return e.id!==curId&&e.d>=180;}).slice(-10);if(a.length<3)return null;var md=function(v){v=v.slice().sort(function(x,y){return x-y;});var n=v.length;return n%2?v[n>>1]:(v[n/2-1]+v[n/2])/2;};return {hr:md(a.map(function(e){return e.hr;})),hrv:md(a.map(function(e){return e.hrv;})),n:a.length};}
+function ansWin(t0,t1){var A=ansCalc();if(!A)return null;var w=BIO.log.filter(function(p){return p.t>=t0&&p.t<=t1&&p.hr>=35&&p.hr<=150&&p.hrv>=5&&p.hrv<=250;});if(w.length<10)return null;var md=function(v){v=v.slice().sort(function(x,y){return x-y;});return v[v.length>>1];};return A.sc(md(w.map(function(p){return p.hr;})),md(w.map(function(p){return p.hrv;})));}
 function ansCalc(){const L0=(RPX?RPX.log.filter(p=>p.t<=RPX.nowMs):BIO.log.filter(p=>p.t>=BIO.t0)).filter(p=>p.hr>0&&p.hrv>0);
   /* resting physiology only: a 183 bpm or 400 ms reading is a sensor glitch, not a nervous-system state */
   const ok=L0.filter(p=>p.hr>=35&&p.hr<=150&&p.hrv>=5&&p.hrv<=250);ansCalc.bad=L0.length>=30&&ok.length<L0.length*0.6;
   /* skip the first 30 s while the sensor settles, so the baseline isn't a warm-up artifact */
   const t00=ok.length?ok[0].t:0,L=ok.filter(p=>p.t-t00>=30000);if(L.length<45)return null;const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b[b.length>>1];};
-  const base=L.slice(0,Math.min(60,Math.floor(L.length/2))),hb=med(base.map(p=>p.hr)),vb=med(base.map(p=>p.hrv));
+  const base=L.slice(0,Math.min(60,Math.floor(L.length/2)));let hb=med(base.map(p=>p.hr)),vb=med(base.map(p=>p.hrv)),bl="start",bn=0;
+  if(!RPX&&BIO.t0){const st=L.filter(p=>p.t-t00>=60000),d=(L[L.length-1].t-t00)/1000;if(d>=180&&st.length>=30)ansBaseRec(BIO.t0,med(st.map(p=>p.hr)),med(st.map(p=>p.hrv)),d);
+    const PB=ansBaseline(BIO.t0);if(PB){hb=PB.hr;vb=PB.hrv;bl="usual";bn=PB.n;}}
   /* each signal can move the needle at most 60 — reaching ±100 takes heart rate AND HRV agreeing */
   const cl=(x)=>Math.max(-60,Math.min(60,x)),sc=(hr,hv)=>Math.max(-100,Math.min(100,Math.round(cl(50*Math.log(hv/vb)/0.7)+cl(50*(hb-hr)/15))));
   const ser=[];for(let i=0;i<L.length;i+=10){const w=L.slice(Math.max(0,i-15),i+15);ser.push({t:(L[i].t-L[0].t)/1000,v:sc(med(w.map(p=>p.hr)),med(w.map(p=>p.hrv)))});}
-  const now=L.slice(-20),hn=med(now.map(p=>p.hr)),vn=med(now.map(p=>p.hrv));return {v:sc(hn,vn),hb:hb,vb:vb,hn:hn,vn:vn,ser:ser,dur:(L[L.length-1].t-L[0].t)/1000};}
+  const now=L.slice(-20),hn=med(now.map(p=>p.hr)),vn=med(now.map(p=>p.hrv));return {v:sc(hn,vn),hb:hb,vb:vb,hn:hn,vn:vn,ser:ser,dur:(L[L.length-1].t-L[0].t)/1000,bl:bl,bn:bn,sc:sc};}
 function ansHTML(id){return '<div id="'+id+'" style="margin:10px 0"></div>';}
 function ansPaint(id){const el=document.getElementById(id);if(!el)return;const A=ansCalc();
   if(!A){el.innerHTML=(HR.connected||M.connected)?'<div class="site-note" style="font-size:.78rem">'+(ansCalc.bad?'🫀 Nervous system: the heart signal doesn\u2019t look right (heart rate or HRV out of resting range) \u2014 '+(hrFresh()?'check the strap is snug and wet':'the Muse forehead pulse is unreliable; a chest strap fixes this'):'🫀 Nervous system: measuring your starting point (about a minute and a half)\u2026')+'</div>':'';return;}
   const FZ=!!window.MJK_FOCUS,pos=50+A.v/2,word=FZ?(A.v>40?"Drifting toward sleep \u2014 sit up, eyes open":A.v>=0?"In the focus zone":A.v>-20?"A little tense \u2014 breathe low and slow":"Stress rising"):(A.v>=40?"Deep rest":A.v>=15?"Shifting to rest":A.v>-15?"Steady":A.v>-40?"Slightly activated":"Activated");
-  el.innerHTML='<div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px"><b>Nervous system</b><span><b style="color:'+(FZ?(A.v>=0&&A.v<=40?'#7ff0d6':'#e9c46a'):(A.v>=0?'#5fd38d':'#ef6262'))+'">'+(A.v>0?"+":"")+A.v+'</b> · '+word+'</span></div>'+
-   '<div style="position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(239,98,98,.55),rgba(233,196,106,.45) 50%,rgba(95,211,141,.6))"><div style="position:absolute;left:calc(50% - 1px);top:-3px;width:2px;height:20px;background:rgba(255,255,255,.55)"></div>'+(FZ?'<div title="focus zone" style="position:absolute;left:50%;width:20%;top:-2px;height:18px;border-radius:5px;background:rgba(127,240,214,.28);box-shadow:inset 0 0 0 1px rgba(127,240,214,.7)"></div>':'')+(function(){try{if(FZ)return '';var G=tgtGoal();return '<div title="your target" style="position:absolute;left:calc('+(50+G.ns/2)+'% - 2px);top:-5px;width:4px;height:24px;border-radius:2px;background:#e9c46a"></div>';}catch(e){return '';}})()+'<div style="position:absolute;top:-3px;left:calc('+pos+'% - 10px);width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid '+(A.v>=0?'#5fd38d':'#ef6262')+';transition:left .8s"></div></div>'+
-   '<div style="display:flex;justify-content:space-between;font-size:.68rem;opacity:.75;margin-top:4px"><span>Mobilized \u00b7 stress \u2192 effort \u2192 focus</span>'+(FZ?'<span style="color:#7ff0d6">\u258c focus zone</span><span>Restorative \u00b7 rest \u2192 repair</span>':'<span>start</span><span><span style="color:#e9c46a">\u258c target</span> \u00b7 Restorative \u00b7 rest \u2192 repair</span>')+'</div>'+
+  el.innerHTML='<div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px"><b>Nervous system <span style="font-weight:600;opacity:.7">\u00b7 estimate</span></b><span><b style="color:'+(FZ?(A.v>=0&&A.v<=40?'#7ff0d6':'#e9c46a'):(A.v>=0?'#5fd38d':'#ef6262'))+'">'+(A.v>0?"+":"")+A.v+'</b> · '+word+'</span></div>'+
+   '<div style="position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(239,98,98,.55),rgba(233,196,106,.45) 50%,rgba(95,211,141,.6))"><div style="position:absolute;left:calc(50% - 1px);top:-3px;width:2px;height:20px;background:rgba(255,255,255,.55)"></div>'+(FZ?'<div title="focus zone" style="position:absolute;left:50%;width:20%;top:-2px;height:18px;border-radius:5px;background:rgba(127,240,214,.28);box-shadow:inset 0 0 0 1px rgba(127,240,214,.7)"></div>':'')+(function(){try{if(FZ)return '';var G=tgtGoal();if(true)return '';return '<div title="your target" style="position:absolute;left:calc('+(50+G.ns/2)+'% - 2px);top:-5px;width:4px;height:24px;border-radius:2px;background:#e9c46a"></div>';}catch(e){return '';}})()+'<div style="position:absolute;top:-3px;left:calc('+pos+'% - 10px);width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid '+(A.v>=0?'#5fd38d':'#ef6262')+';transition:left .8s"></div></div>'+
+   '<div style="display:flex;justify-content:space-between;font-size:.68rem;opacity:.75;margin-top:4px"><span>HR up \u00b7 HRV down</span>'+(FZ?'<span style="color:#7ff0d6">\u258c focus zone</span><span>HR down \u00b7 HRV up</span>':'<span>'+(A.bl==="usual"?"your usual":"your start")+'</span><span>HR down \u00b7 HRV up</span>')+'</div>'+
    '<canvas id="'+id+'Cv" style="width:100%;height:70px;display:block;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2)"></canvas>'+
-   '<div class="site-note" style="font-size:.74rem;margin-top:4px">Heart rate '+Math.round(A.hb)+' → '+Math.round(A.hn)+' bpm · HRV '+Math.round(A.vb)+' → '+Math.round(A.vn)+' ms, since you started.</div>';
+   '<div class="site-note" style="font-size:.74rem;margin-top:4px">Heart rate '+Math.round(A.hb)+' → '+Math.round(A.hn)+' bpm · HRV '+Math.round(A.vb)+' → '+Math.round(A.vn)+' ms, '+(A.bl==="usual"?'vs. your usual resting level (last '+A.bn+' sessions)':'since you started (your usual level builds after 3 sessions)')+'.</div>';
   const cv=document.getElementById(id+"Cv");if(!cv)return;const W=cv.clientWidth||300,H=70,dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);
   g.strokeStyle="rgba(255,255,255,.2)";g.setLineDash([3,4]);g.beginPath();g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();g.setLineDash([]);
   const S=A.ser,T=Math.max(60,A.dur),X=t=>t/T*W,Y=v=>H/2-v/100*(H/2-6);if(S.length<2)return;
   g.beginPath();g.moveTo(X(S[0].t),H/2);S.forEach(p=>g.lineTo(X(p.t),Y(p.v)));g.lineTo(X(S[S.length-1].t),H/2);g.closePath();g.fillStyle=A.v>=0?"rgba(95,211,141,.22)":"rgba(239,98,98,.22)";g.fill();
   g.beginPath();S.forEach((p,i)=>{if(!i)g.moveTo(X(p.t),Y(p.v));else g.lineTo(X(p.t),Y(p.v));});g.strokeStyle=A.v>=0?"#5fd38d":"#ef6262";g.lineWidth=2;g.stroke();
   g.fillStyle="rgba(255,255,255,.45)";g.font="10px system-ui";g.fillText("rest ↑",4,11);g.fillText("activation ↓",4,H-4);}
-function ansSummary(){const A=ansCalc();if(!A)return "";return '<div class="site-note" style="margin-top:6px">🫀 Nervous system: <b>'+(A.v>0?"+":"")+A.v+'</b> '+(A.v>=0?"toward rest and restore":"toward activation")+' (heart '+Math.round(A.hb)+'→'+Math.round(A.hn)+' bpm, HRV '+Math.round(A.vb)+'→'+Math.round(A.vn)+' ms).</div>';}
+function ansSummary(){const A=ansCalc();if(!A)return "";return '<div class="site-note" style="margin-top:6px">🫀 Nervous system estimate: <b>'+(A.v>0?"+":"")+A.v+'</b> '+(A.v>=0?"heart rate down / HRV up":"heart rate up / HRV down")+' vs. your '+(A.bl==="usual"?"usual":"start")+' (heart '+Math.round(A.hb)+'→'+Math.round(A.hn)+' bpm, HRV '+Math.round(A.vb)+'→'+Math.round(A.vn)+' ms).</div>';}
 /* ---- Heart rhythm waves: the slow rhythms inside heart rate (HRV spectrum). LF holds the ~0.1 Hz blood-pressure (Mayer / baroreflex) wave, HF the breathing wave ---- */
-function hrvSpec(list){let rr=rrClean(list||(RPX?RPX.rrNow():(HR.connected&&HR.rr&&HR.rr.length?HR.rr.slice():(M.connected&&M.ibis?M.ibis.map(x=>x.ibi):[]))));let s=0,st=rr.length;while(st>0&&s<300000){st--;s+=rr[st];}rr=rr.slice(st);
+function hrvSpec(list){let rr=rrClean(list||(RPX?RPX.rrNow():(HR.connected&&HR.rr&&HR.rr.length?rrSettled():(M.connected&&M.ibis?M.ibis.map(x=>x.ibi):[]))));let s=0,st=rr.length;while(st>0&&s<300000){st--;s+=rr[st];}rr=rr.slice(st);
   let t=0;const pts=rr.map(v=>{t+=v/1000;return [t,v];});if(pts.length<40)return null;const T=pts[pts.length-1][0]-pts[0][0];if(T<60)return null;
   const fs=4,n=Math.floor(T*fs),y=new Array(n);let k=0;for(let j=0;j<n;j++){const tt=pts[0][0]+j/fs;while(k<pts.length-2&&pts[k+1][0]<tt)k++;const a=pts[k],b=pts[k+1]||a,u=b[0]>a[0]?Math.min(1,Math.max(0,(tt-a[0])/(b[0]-a[0]))):0;y[j]=a[1]+(b[1]-a[1])*u;}
+  /* Dec 17 (HRV items 6+7): two spectra. (a) straight-line detrend over everything → VLF share, used only as a data-quality check: a 5-minute window can't resolve VLF,
+     so it's never interpreted (Task Force 1996). (b) smoothness-priors detrend (Tarvainen 2002, λ=500 at 4 Hz ≈ 0.035 Hz cutoff) → LF, HF, peaks, breathing; LF+HF = 100% */
   let sx=0,sy=0,sxx=0,sxy=0;for(let j=0;j<n;j++){sx+=j;sy+=y[j];sxx+=j*j;sxy+=j*y[j];}const sl=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),ic=(sy-sl*sx)/n;
-  const P=[];for(let fi=1;fi/T<=0.4;fi++){const f=fi/T;let re=0,im=0;for(let j=0;j<n;j+=1){const w=0.5-0.5*Math.cos(2*Math.PI*j/(n-1)),v=(y[j]-(ic+sl*j))*w;re+=v*Math.cos(2*Math.PI*f*j/fs);im-=v*Math.sin(2*Math.PI*f*j/fs);}P.push([f,re*re+im*im]);}
-  const band=(a,b)=>P.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),vlf=T>=280?band(0.0033,0.04):null,lf=band(0.04,0.15),hf=band(0.15,0.4),tot=(vlf||0)+lf+hf||1;
+  const spec=(z,fmin)=>{const o=[];for(let fi=1;fi/T<=0.4;fi++){const f=fi/T;if(f<fmin)continue;let re=0,im=0;for(let j=0;j<n;j+=1){const w=0.5-0.5*Math.cos(2*Math.PI*j/(n-1)),v=z[j]*w;re+=v*Math.cos(2*Math.PI*f*j/fs);im-=v*Math.sin(2*Math.PI*f*j/fs);}o.push([f,re*re+im*im]);}return o;};
+  const P0=spec(y.map((v,j)=>v-(ic+sl*j)),0),P=spec(hrvSPD(y,500),0.035);
+  const b0=(a,b)=>P0.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),vq=b0(0.0033,0.04),vlf=vq/((vq+b0(0.04,0.4))||1);
+  const band=(a,b)=>P.filter(p=>p[0]>=a&&p[0]<b).reduce((x,p)=>x+p[1],0),lf=band(0.04,0.15),hf=band(0.15,0.4),tot=lf+hf||1;
   let pk=null;P.forEach(p=>{if(p[0]>=0.04&&p[0]<0.15&&(!pk||p[1]>pk[1]))pk=p;});let hp=null;P.forEach(p=>{if(p[0]>=0.15&&p[0]<0.4&&(!hp||p[1]>hp[1]))hp=p;});
-  return {T:T,vlf:vlf==null?null:vlf/tot,lf:lf/tot,hf:hf/tot,lfPk:pk?pk[0]:null,hfPk:hp?hp[0]:null,ratio:hf?lf/hf:null};}
+  /* breathing estimate (Dec 16): the strongest rhythm 0.04–0.4 Hz, only when it clearly stands out. Slow breathing (~6/min) lands in LF, so HF alone can't be used.
+     4–24/min = a breath; below 4/min it's a slow wave, not breathing */
+  const BB=P.filter(p=>p[0]>=0.04&&p[0]<=0.4),bm=BB.reduce((x,p)=>x+p[1],0)/(BB.length||1);let gp=null;BB.forEach(p=>{if(!gp||p[1]>gp[1])gp=p;});
+  const br=gp&&gp[1]>=3*bm?(gp[0]>=0.067?{bpm:gp[0]*60}:{slow:true,f:gp[0]}):null;
+  return {T:T,vlf:vlf,lfP:lf,lf:lf/tot,hf:hf/tot,lfPk:pk?pk[0]:null,hfPk:hp?hp[0]:null,ratio:hf?lf/hf:null,br:br};}
+/* smoothness-priors detrend (Tarvainen, Ranta-aho & Karjalainen 2002): trend = (I + λ²D₂ᵀD₂)⁻¹ z, solved as a banded (pentadiagonal) Cholesky; returns z − trend */
+function hrvSPD(z,lam){const n=z.length;if(n<5)return z.slice();const L2=lam*lam,a0=new Float64Array(n),a1=new Float64Array(n),a2=new Float64Array(n);
+  for(let i=0;i<n;i++){const d=(i===0||i===n-1)?1:(i===1||i===n-2)?5:6;a0[i]=1+L2*d;if(i>=1)a1[i]=L2*((i===1||i===n-1)?-2:-4);if(i>=2)a2[i]=L2;}
+  const l0=new Float64Array(n),l1=new Float64Array(n),l2=new Float64Array(n);
+  for(let i=0;i<n;i++){if(i>=2)l2[i]=a2[i]/l0[i-2];if(i>=1)l1[i]=(a1[i]-(i>=2?l2[i]*l1[i-1]:0))/l0[i-1];l0[i]=Math.sqrt(a0[i]-l1[i]*l1[i]-l2[i]*l2[i]);}
+  const w=new Float64Array(n);for(let i=0;i<n;i++)w[i]=(z[i]-(i>=1?l1[i]*w[i-1]:0)-(i>=2?l2[i]*w[i-2]:0))/l0[i];
+  const x=new Float64Array(n);for(let i=n-1;i>=0;i--)x[i]=(w[i]-(i+1<n?l1[i+1]*x[i+1]:0)-(i+2<n?l2[i+2]*x[i+2]:0))/l0[i];
+  return z.map((v,i)=>v-x[i]);}
+/* ===== Breathing-rate finder (Dec 17, HRV item 11) — after Shaffer & Meehan 2020: breathe 6.5 → 4.5 a minute in 0.5 steps, 2 minutes each;
+   the first 30 s of each step is settling time, the rest is measured; the rate with the biggest LF (heart-rhythm swing) is yours. Saved per player. */
+var RES={on:false};
+function resRate(){var r=load("mjk-resonance",null);return r&&r.bpm>=4&&r.bpm<=7?r.bpm:null;}
+function resApply(){var r=resRate(),c=BREATH.find(function(x){return x.id==="coherent";});if(!c)return;if(!c.p0)c.p0={phases:c.phases,name:c.name,desc:c.desc};
+  if(r){var h=Math.round(30/r*10)/10;c.phases=[["In",h],["Out",h]];c.name="Your rate "+r;c.desc="Even breathing at your own rate, "+r+" a minute (from your breathing-rate test).";}else{c.phases=c.p0.phases;c.name=c.p0.name;c.desc=c.p0.desc;}}
+function resOpen(){resClose(true);var el=document.createElement("div");el.id="resF";el.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#0e0f13;color:#eee;display:flex;flex-direction:column;align-items:center;padding:max(12px,env(safe-area-inset-top)) 16px 16px;overflow:auto";document.body.appendChild(el);
+  RES={on:true,i:-1,rates:[6.5,6,5.5,5,4.5],step:(window.__resStepSec||120)*1000,res:[],el:el};resDraw();}
+function resClose(quiet){RES.on=false;cancelAnimationFrame(RES.raf);var el=document.getElementById("resF");if(el)el.remove();}
+function resDraw(){var el=RES.el;if(!el)return;var r=resRate();
+  el.innerHTML='<div style="width:100%;max-width:560px;display:flex;align-items:center;gap:10px"><button id="resX" style="flex:none;background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px 14px;font:700 .95rem system-ui;cursor:pointer">\u2190 '+(RES.i>=0&&RES.i<RES.rates.length?"Stop":"Back")+'</button><b style="font-size:1.05rem">Find my breathing rate</b></div>'+
+   '<div id="resBody" style="width:100%;max-width:560px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center"></div>';
+  document.getElementById("resX").onclick=function(){resClose();};var B=document.getElementById("resBody");
+  if(RES.i<0){B.innerHTML='<p style="max-width:420px;line-height:1.45">Breathe with the circle at 5 slow rates, 2 minutes each (10 minutes). The app measures how much your heart rhythm swings at each one and keeps the biggest as your rate.</p>'+(r?'<p class="site-note">Your rate now: <b>'+r+' a minute</b></p>':'')+
+      '<button class="btn" id="resGo" style="flex:none;font-size:1.1rem;padding:14px 32px">Start</button><p class="site-note" id="resMsg" style="min-height:1.2em"></p>';
+    document.getElementById("resGo").onclick=function(){if(!(HR.connected&&hrFresh())){document.getElementById("resMsg").textContent="Connect your heart sensor first (🫀 button).";return;}RES.i=0;RES.res=[];resDraw();resStep();};return;}
+  if(RES.i>=RES.rates.length){var best=RES.res.reduce(function(a,x){return !a||x.lf>a.lf?x:a;},null),mx=best?best.lf:1;
+    B.innerHTML='<div style="font-size:.9rem;opacity:.8">Your breathing rate</div><div style="font-size:3rem;font-weight:800;color:#e9c46a">'+best.rate+'<span style="font-size:1rem;font-weight:600"> a minute</span></div><p class="site-note">Your heart rhythm swung most at this rate. Breathwork\u2019s even-breathing pattern now uses it.</p>'+
+      '<div style="width:100%;max-width:380px;margin:8px auto">'+RES.res.map(function(x){return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.85rem"><span style="width:62px;text-align:right">'+x.rate+'/min</span><span style="flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden"><span style="display:block;height:100%;width:'+Math.round(x.lf/mx*100)+'%;background:'+(x===best?'#e9c46a':'#5fc8e0')+'"></span></span></div>';}).join("")+'</div>'+
+      '<button class="btn" id="resDone" style="flex:none;padding:12px 32px">Done</button>';document.getElementById("resDone").onclick=function(){resClose();};return;}
+  var rate=RES.rates[RES.i];B.innerHTML='<div style="font-size:.85rem;opacity:.8">Rate '+(RES.i+1)+' of '+RES.rates.length+' \u00b7 <b>'+rate+' a minute</b></div>'+
+    '<div style="position:relative;width:min(64vw,52vh,300px);height:min(64vw,52vh,300px);margin:18px auto"><div id="resC" style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(95,200,224,.55),rgba(95,200,224,.12));border:2px solid #5fc8e0;transform:scale(.6)"></div><div id="resCue" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 1.6rem system-ui">In</div></div>'+
+    '<div style="width:100%;max-width:380px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden"><div id="resP" style="height:100%;width:0;background:#e9c46a"></div></div><div class="site-note" id="resT" style="margin-top:6px"></div>';}
+function resStep(){RES.t0=performance.now();RES.i0=null;RES.wait=false;var loop=function(){if(!RES.on)return;var now=performance.now(),rate=RES.rates[RES.i],el=now-RES.t0,c=document.getElementById("resC"),cue=document.getElementById("resCue"),pb=document.getElementById("resP"),tt=document.getElementById("resT");
+    var live=HR.connected&&hrFresh()&&!document.hidden;if(!live){if(!RES.wait){RES.wait=true;}if(tt)tt.textContent="Waiting for the heart sensor\u2026 this rate restarts when it\u2019s back.";RES.t0=now;RES.i0=null;RES.raf=requestAnimationFrame(loop);return;}RES.wait=false;
+    var ph=(el/1000*rate/60)%1,inh=ph<0.5,sc=0.6+0.4*(0.5-0.5*Math.cos(2*Math.PI*ph));if(c)c.style.transform="scale("+sc.toFixed(3)+")";if(cue)cue.textContent=inh?"In":"Out";
+    if(pb)pb.style.width=Math.min(100,el/RES.step*100)+"%";var left=Math.max(0,Math.ceil((RES.step-el)/1000));if(tt)tt.textContent=(el<RES.step*0.25?"Settling into this rate \u00b7 ":"Measuring \u00b7 ")+Math.floor(left/60)+":"+String(left%60).padStart(2,"0");
+    if(RES.i0==null&&el>=RES.step*0.25)RES.i0=HR.rr.length;
+    if(el>=RES.step){var seg=HR.rr.slice(RES.i0||0),S=null;try{S=hrvSpec(seg);}catch(e){}RES.res.push({rate:rate,lf:S&&S.lfP?S.lfP:0});RES.i++;
+      if(RES.i>=RES.rates.length){var best=RES.res.reduce(function(a,x){return !a||x.lf>a.lf?x:a;},null);if(best&&best.lf>0){save("mjk-resonance",{bpm:best.rate,at:Date.now(),res:RES.res});resApply();}resDraw();return;}
+      resDraw();RES.t0=performance.now();RES.i0=null;}
+    RES.raf=requestAnimationFrame(loop);};RES.raf=requestAnimationFrame(loop);}
+function hrvBrText(S){const b=S&&S.br;return !b?"breathing rhythm unclear":b.slow?"slow wave ("+(b.f*60).toFixed(1)+"/min) — below breathing range, not breath":"breathing \u2248 "+b.bpm.toFixed(1)+"/min (estimate)";}
+/* sources for the heart copy, folded: one tap opens them, stays open across repaints */
+var HRV_SRC=[["HRV basics: a healthy heart isn\u2019t a metronome; compare with your own values; higher isn\u2019t always better","Shaffer F, Ginsberg JP. Front Public Health 2017;5:258","https://pmc.ncbi.nlm.nih.gov/articles/PMC5624990"],["Slow trends are removed before the wave analysis (smoothness priors)","Tarvainen MP et al. IEEE Trans Biomed Eng 2002;49:172\u2013175","https://doi.org/10.1109/10.979357"],["Very-slow (VLF) power can\u2019t be judged from a few minutes of data","Task Force of ESC/NASPE. Circulation 1996;93:1043\u20131065","https://doi.org/10.1161/01.CIR.93.5.1043"],["Bad beats are found and corrected (missed, extra and early beats), not deleted","Lipponen JA, Tarvainen MP. J Med Eng Technol 2019;43:173\u2013181","https://doi.org/10.1080/03091902.2019.1640306"],["Heart-rate swings with breathing are largest at about 0.1 Hz (6 breaths a minute)","Lehrer PM, Gevirtz R. Front Psychol 2014;5:756","https://pmc.ncbi.nlm.nih.gov/articles/PMC4104929"],["Each person\u2019s best rate is found by testing 6.5 down to 4.5 breaths a minute","Shaffer F, Meehan ZM. Front Neurosci 2020;14:570400","https://pmc.ncbi.nlm.nih.gov/articles/PMC7578229"],["LF is the baroreflex wave, not stress or sympathetic tone","Goldstein DS et al. Exp Physiol 2011;96:1255\u20131261","https://pmc.ncbi.nlm.nih.gov/articles/PMC3224799"],["LF follows baroreflex function, not the heart\u2019s sympathetic nerves","Moak JP et al. Heart Rhythm 2007;4:1523\u20131529","https://pmc.ncbi.nlm.nih.gov/articles/PMC2204059"]];
+/* Dec 17: plain-language guide to the heart readings — folded, stays open across repaints. Non-diagnostic; sources in HRV_SRC */
+function hrvInfoHTML(){var q=function(h,t){return '<div style="margin:8px 0"><b>'+h+'</b><div style="opacity:.85;margin-top:2px">'+t+'</div></div>';};
+  return '<details class="hrvInfo" data-nocz ontoggle="window.__hrvInfoOpen=this.open"'+(window.__hrvInfoOpen?' open':'')+' style="margin-top:8px;border:1px solid var(--line,#3a3160);border-radius:12px;padding:8px 10px;font-size:.8rem;line-height:1.4"><summary style="cursor:pointer;font-weight:800">\u24d8 How to read this</summary>'+
+   q("Before you read anything","Sit still, clip snug, breathe normally. The first minute is skipped while the sensor settles.")+
+   q("Heart rate","Beats per minute, right now.")+
+   q("HRV (ms)","How much the gap between your beats changes from one beat to the next, over the last minute. A healthy heart isn\u2019t a metronome \u2014 it speeds up a little as you breathe in and slows as you breathe out.<br>\u2022 Compare it with <b>your own usual</b>, not other people: it differs a lot by age and person.<br>\u2022 Watch the trend over weeks; one reading says little.<br>\u2022 Higher isn\u2019t always better: some heart-rhythm problems push it up.")+
+   q("Coherence (%)","How much of your heart rhythm sits in one smooth, steady wave. Slow, even breathing raises it. This is the one live target.")+
+   q("Heart rhythm waves","<b>Baroreflex wave (LF)</b>: the slow swing your blood-pressure reflex adds. It grows when you breathe slowly.<br><b>Breathing wave (HF)</b>: the swing from breathing at a normal pace.<br>Neither one means stress or calm on its own.")+
+   q("Breathing \u2248 /min","Your breathing rate, estimated from your heart rhythm.")+
+   q("Nervous system \u00b7 estimate","Your heart rate and HRV now, compared with your usual. Up = heart rate down and HRV up. It\u2019s an estimate from two numbers, not a direct measure of your nerves.")+
+   q("\ud83c\udfaf Your breathing rate","The slow pace where your heart rhythm swings most. Breathwork and the body wave use it.")+
+   q("Noisy signal","Some beats had to be corrected. Reseat the ear clip and keep your head still.")+
+   q("What this can\u2019t tell you","It can\u2019t diagnose anything or check your heart\u2019s health. See About & Safety.")+
+   '</details>';}
+function hrvSrcHTML(){return '<details class="hrvSrc" data-nocz ontoggle="window.__hrvSrcOpen=this.open"'+(window.__hrvSrcOpen?' open':'')+' style="margin-top:4px;font-size:.7rem;color:var(--muted)"><summary style="cursor:pointer;list-style:none">\u24d8 Sources</summary>'+HRV_SRC.map(function(r){return '<div style="margin:3px 0">'+r[0]+' \u2014 <a href="'+r[2]+'" target="_blank" rel="noopener">'+r[1]+'</a></div>';}).join('')+'</details>';}
 function hrvWavesHTML(id){return '<div id="'+id+'" style="margin:10px 0"></div>';}
-/* the body has more gears than fight-or-flight vs rest-and-digest: name the blend honestly */
+/* name the state from what is measured: heart rate + HRV vs your start, coherence, EEG. LF is the baroreflex wave, not stress (Goldstein 2011), so LF vs HF never picks a state */
 function ansMode(){try{var S=hrvSpec(),A=ansCalc();if(!S&&!A)return null;
-  var lf=S?S.lf:null,hf=S?S.hf:null,mayer=S&&S.lfPk!=null&&S.lf>0.45&&Math.abs(S.lfPk-0.1)<0.03;
+  var lf=S?S.lf:null,hf=S?S.hf:null,mayer=S&&S.lfPk!=null&&S.lf>0.6&&Math.abs(S.lfPk-0.1)<0.03;
   var co=null;try{var c=bioCoherence();co=c?c.score:null;}catch(e){}
   var eeg=M.connected&&!RPX&&(M.alpha||M.beta||M.theta)?{a:M.alpha||0,t:M.theta||0,b:M.beta||0}:null;
-  if(mayer||(co!=null&&co>=1.5))return {n:"Coherent flow",d:"Heart and breath locked near 0.1 Hz — calm and engaged at once. Neither fight nor sleep: the trained middle gear."};
-  if(A&&A.v>=40)return {n:"Deep restore",d:"Strongly rest-led — digestion, repair, recovery running."};
+  /* Dec 17 (item 3): copy states the measured rhythm, never an assumed 0.1 Hz; a lead wave slower than 4/min is not breathing */
+  if(mayer||(co!=null&&co>=1.5)){var br=S&&S.br;if(br&&br.slow)return {n:"One slow wave",d:"One slow wave at "+(br.f*60).toFixed(1)+"/min leads \u2014 slower than a breath, so it isn\u2019t your breathing."};
+    var pf=mayer?S.lfPk*60:br?br.bpm:null;return {n:"Coherent flow",d:pf?"Heart rhythm locked onto one wave at "+pf.toFixed(1)+"/min.":"Heart rhythm locked onto one steady wave."};}
+  if(A&&A.v>=40)return {n:"Deep rest",d:"Heart rate well below and HRV well above your baseline."};
   if(A&&A.v>=15)return {n:"Unwinding",d:"Sliding toward rest — HRV rising, heart easing off."};
   if(eeg&&eeg.b>eeg.a&&eeg.b>eeg.t&&A&&A.v>-25)return {n:"Focused work",d:"Beta-led mind over a steady heart — problem-solving and producing, not stress."};
-  if(eeg&&(eeg.a>=eeg.b||eeg.t>=eeg.b)&&hf!=null&&lf!=null&&hf>=lf)return {n:"Contemplation",d:"Alpha/theta-led with the breathing wave in charge — open, reflective attention."};
-  if(A&&A.v<=-40)return {n:"High activation",d:"Strong mobilization — fight-or-flight territory. Long slow exhales bring it down."};
-  if(lf!=null&&hf!=null&&lf>hf)return {n:"Mobilized focus",d:"Blood-pressure wave leads over a steady heart — engaged effort, the everyday working gear."};
-  return {n:"Steady",d:"Balanced between mobilized and restorative."};}catch(e){return null;}}
-/* LF↔HF crossover history: watch what pushes you into the rest-led (parasympathetic) side */
+  if(eeg&&(eeg.a>=eeg.b||eeg.t>=eeg.b)&&A&&A.v>=0)return {n:"Contemplation",d:"Alpha/theta-led brainwaves with heart rate and HRV at or past your baseline — open, reflective attention."};
+  if(A&&A.v<=-40)return {n:"Heart rate up, HRV down",d:"Compared with when you started. Long, slow exhales usually help."};
+  return {n:"Steady",d:"Heart rate and HRV close to where you started."};}catch(e){return null;}}
+/* LF↔HF crossover history: which wave leads — the baroreflex wave (LF) or the breathing wave (HF) */
 function hrvXoPaint(id){var cv=document.getElementById(id+"Xo");if(!cv)return;var L=RPX?RPX.lh.filter(function(p){return p.t<=RPX.nowMs;}):(BIO.lh||[]).filter(function(p){return p.t>=BIO.t0;});
   var W=cv.clientWidth||300,H=64,dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);var g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
   var nEl=document.getElementById(id+"XoN");
@@ -13657,19 +13740,19 @@ function hrvXoPaint(id){var cv=document.getElementById(id+"Xo");if(!cv)return;va
   var line=function(key,col){g.strokeStyle=col;g.lineWidth=2;g.beginPath();L.forEach(function(p,i){var x=X(p.t),y=Y(p[key]);i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();};
   line("lf","#e9c46a");line("hf","#5fc8e0");
   for(var j=1;j<L.length;j++){if((L[j-1].hf>L[j-1].lf)!==(L[j].hf>L[j].lf)){g.fillStyle="#ECEDEF";g.beginPath();g.arc(X(L[j].t),Y((L[j].lf+L[j].hf)/2),2.6,0,7);g.fill();}}
-  if(nEl){var ago=Math.round((Date.now()-tN)/1000);nEl.textContent=(winOn?"last 30 min · ":"")+Math.round(restMs/60000)+" min rest-led · "+xo+" crossover"+(xo===1?"":"s")+" · "+(RPX?"📼 replay":(ago<=15?"● live":ago<120?ago+"s ago — check the sensor":"⚠ no fresh readings for "+Math.round(ago/60)+" min"));}}
+  if(nEl){var ago=Math.round((Date.now()-tN)/1000);nEl.textContent=(winOn?"last 30 min · ":"")+xo+" crossover"+(xo===1?"":"s")+" · "+(RPX?"📼 replay":(ago<=15?"● live":ago<120?ago+"s ago — check the sensor":"⚠ no fresh readings for "+Math.round(ago/60)+" min"));}}
 function hrvWavesPaint(id){const el=document.getElementById(id);if(!el)return;if(!(HR.connected||M.connected||RPX)){el.innerHTML="";return;}const S=hrvSpec();
   if(!S){el.innerHTML='<div class="site-note" style="font-size:.78rem">'+(RPX&&(!RPX.rr||!RPX.rr.length)?"〰 Heart rhythm waves: this recording has no beat-by-beat data (older or sensor-log session). New sessions record it automatically.":RPX?"〰 Heart rhythm waves: appear once the replay is a minute in — press play or scrub forward.":"〰 Heart rhythm waves: gathering at least a minute of beats\u2026")+'</div>';return;}
   const row=(lab,sub,v,col)=>'<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.8rem"><span><b>'+lab+'</b> <span style="opacity:.6;font-size:.72rem">'+sub+'</span></span><b>'+(v==null?'<span style="opacity:.5;font-weight:400">needs 5 min</span>':Math.round(v*100)+'%')+'</b></div><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:3px"><div style="height:100%;width:'+Math.round((v||0)*100)+'%;background:'+col+'"></div></div></div>';
-  const mayer=S.lfPk!=null&&S.lf>0.45&&Math.abs(S.lfPk-0.1)<0.03;
+  const mayer=S.lfPk!=null&&S.lf>0.6&&Math.abs(S.lfPk-0.1)<0.03;
   el.innerHTML='<div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:2px"><b>Heart rhythm waves</b><span style="opacity:.7;font-size:.72rem">last '+Math.round(S.T/60*10)/10+' min</span></div>'+
-   row("Blood-pressure wave","LF \u00b7 Mayer / baroreflex"+(S.lfPk?" \u00b7 peak "+S.lfPk.toFixed(2)+" Hz ("+(S.lfPk*60).toFixed(1)+"/min)":""),S.lf,"#e9c46a")+
-   row("Breathing wave","HF"+(S.hfPk?" \u00b7 peak "+(S.hfPk*60).toFixed(1)+"/min":""),S.hf,"#5fc8e0")+
-   row("Slow wave","VLF \u00b7 temperature, hormones",S.vlf,"#9d8cff")+
-   '<div class="site-note" style="font-size:.74rem;margin-top:4px">'+(mayer?'\u2713 Your heart and blood-pressure rhythms are locked together near 0.1 Hz (about 6 breaths a minute). That\u2019s the resonance state coherence training aims for.':S.lf>S.hf?'The blood-pressure wave is leading. Slow, even breathing near 6 a minute pulls it into a strong 0.1 Hz peak.':'The breathing wave is leading. Slowing your breath toward 6 a minute shifts power into the blood-pressure wave.')+'</div>'+
+   row("Baroreflex wave","LF"+(S.lfPk?" \u00b7 peak "+S.lfPk.toFixed(2)+" Hz ("+(S.lfPk*60).toFixed(1)+"/min)":""),S.lf,"#e9c46a")+
+   row("Breathing wave","HF \u00b7 peak "+(S.hfPk&&S.hf>=0.1?(S.hfPk*60).toFixed(1)+"/min":"\u2014"),S.hf,"#5fc8e0")+
+   (S.vlf>0.4?'<div class="site-note hrvVq" style="font-size:.74rem;margin-top:4px;color:#f4b740">\u26a0 Large slow drift in this window ('+Math.round(S.vlf*100)+'%). It\u2019s too slow to measure in a few minutes, so it isn\u2019t interpreted. Holding still helps.</div>':'')+
+   '<div class="site-note" style="font-size:.74rem;margin-top:4px">'+(mayer?'\u2713 Heart rhythm locked onto one slow wave at '+(S.lfPk*60).toFixed(1)+'/min ('+S.lfPk.toFixed(3)+' Hz).':(S.lf>S.hf?'Baroreflex wave leading.':'Breathing wave leading.'))+'<br><b class="hrvBr">\ud83c\udf2c '+hrvBrText(S)+'</b></div>'+
    '<canvas id="'+id+'Xo" style="width:100%;height:64px;display:block;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2)"></canvas>'+
-   '<div style="display:flex;justify-content:space-between;gap:6px;font-size:.68rem;opacity:.85;margin-top:2px"><span style="color:#e9c46a">\u2014 LF mobilizing</span><span id="'+id+'XoN" style="color:var(--muted)"></span><span style="color:#5fc8e0">\u2014 HF breathing/vagal</span></div>'+
-   (function(){var md=ansMode();return md?'<div class="site-note" style="font-size:.76rem;margin-top:6px">\ud83e\udded <b>'+md.n+'</b> \u2014 '+md.d+'</div>':'';})();
+   '<div style="display:flex;justify-content:space-between;gap:6px;font-size:.68rem;opacity:.85;margin-top:2px"><span style="color:#e9c46a">\u2014 LF baroreflex wave</span><span id="'+id+'XoN" style="color:var(--muted)"></span><span style="color:#5fc8e0">\u2014 HF breathing wave</span></div>'+
+   (function(){var md=ansMode();return md?'<div class="site-note" style="font-size:.76rem;margin-top:6px">\ud83e\udded <b>'+md.n+'</b> \u2014 '+md.d+'</div>':'';})()+hrvSrcHTML();
   hrvXoPaint(id);}
 function bioSummary(){const L=BIO.log.filter(p=>p.t>=BIO.t0);if(L.length<20)return "";const avg=k=>{const v=L.map(p=>p[k]).filter(x=>x!=null&&x>0);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};const hr=avg("hr"),hv=avg("hrv"),al=avg("al"),th=avg("th");
   const parts=[hr!=null?"avg HR <b>"+Math.round(hr)+"</b>":"",hv!=null?"HRV <b>"+Math.round(hv)+" ms</b>":"",al!=null?"alpha <b>"+Math.round(al)+"%</b>":"",th!=null?"theta <b>"+Math.round(th)+"%</b>":""].filter(Boolean);return (parts.length?'<div class="site-note" style="margin-top:6px">📊 This session: '+parts.join(" · ")+'</div>':"")+ansSummary();}
@@ -13705,7 +13788,7 @@ const BRAINWAVES=[
  {id:"gamma",name:"Gamma",hz:40,range:"30–50 Hz",intent:"Insight & awareness",desc:"The fastest waves — peak focus and moments of insight and clarity."}
 ];
 const BREATH=[
- {id:"coherent",name:"Coherent 5.5",desc:"Even ~5.5 breaths/min — the HRV-coherence sweet spot. Balance and calm.",phases:[["In",5.5],["Out",5.5]]},
+ {id:"coherent",name:"Coherent 5.5",desc:"Even breathing, about 5½ a minute. Find your own rate with 🫀 → 🎯.",phases:[["In",5.5],["Out",5.5]]},
  {id:"box",name:"Box 4·4·4·4",desc:"Steady nerves and focus — the box.",phases:[["In",4],["Hold",4],["Out",4],["Hold",4]]},
  {id:"478",name:"4·7·8 Relax",desc:"A long exhale drops you into rest — great before sleep.",phases:[["In",4],["Hold",7],["Out",8]]},
  {id:"calm",name:"Deep Calm 4·4·6",desc:"Longer exhale than inhale — downshifts the nervous system.",phases:[["In",4],["Hold",4],["Out",6]]},
@@ -13841,7 +13924,7 @@ function camFrame(ts){const v=CAMP.video,cx=CAMP.cx;if(!v||!v.videoWidth)return;
         CAMP.last=tb;}}}
   if(CAMP.last&&ts-CAMP.last>2500){CAMP.locked=false;CAMP.good=0;}
   CAMP.status=CAMP.locked?"Pulse found. Keep your finger still.":"Reading… keep still"+(CAMP.good?" ("+CAMP.good+"/3)":"");camPaint(y);}
-function camBeat(tb,gap){const ms=gap*1000;HR.src="camera";HR.ch=null;HR.connected=true;HR.userOff=false;HR.rr.push(ms);while(HR.rr.length>800)HR.rr.shift();HR.n=(HR.n||0)+1;HR.pkI=(HR.pkI||0)+1;(HR.pk||(HR.pk=[])).push({t:tb,n:HR.n,i:HR.pkI});if(HR.pk.length>40)HR.pk.shift();
+function camBeat(tb,gap){const ms=gap*1000;HR.src="camera";HR.ch=null;HR.connected=true;HR.userOff=false;hrPush(ms);hrTrim(800);HR.n=(HR.n||0)+1;HR.pkI=(HR.pkI||0)+1;(HR.pk||(HR.pk=[])).push({t:tb,n:HR.n,i:HR.pkI});if(HR.pk.length>40)HR.pk.shift();
   const r=CAMP.rr.slice(-8).sort(function(x,y){return x-y;});let Pm=r[r.length>>1];CAMP.bpm=Math.round(60/Pm);HR.bpm=CAMP.bpm;CAMP.bts=(CAMP.bts||[]);CAMP.bts.push(tb);if(CAMP.bts.length>24)CAMP.bts.shift();
   /* phase-accurate save: fit beat number → time with a straight line over the last steady beats (up to 10), so the drum can project your beat forward accurately even if Begin comes 10+ s later */
   var B=CAMP.bts,run=[B[B.length-1]];for(var q=B.length-2;q>=0&&run.length<10;q--){var gp=(run[0]-B[q])/1000;if(gp<Pm*0.7||gp>Pm*1.4)break;run.unshift(B[q]);}
@@ -13873,13 +13956,44 @@ function hrSupported(){return !!(navigator.bluetooth&&navigator.bluetooth.reques
 function hrParse(e){const dv=e.target.value,flags=dv.getUint8(0);let idx=1,bpm;if(flags&1){bpm=dv.getUint16(1,true);idx=3;}else{bpm=dv.getUint8(1);idx=2;}if(flags&8)idx+=2;const _pnow=performance.now();
   /* back from the background (or a dropout): beats from before the gap can't be joined to new ones, and the first queued packets are stale, so start clean and re-sync */
   if(HR._lastData&&_pnow-HR._lastData>6000){HR.rr=[];HR.resyncAt=_pnow;}HR._lastData=_pnow;var _rs=HR.resyncAt&&_pnow-HR.resyncAt<1500;
-  if(flags&16){for(;idx+1<dv.byteLength;idx+=2){const v=dv.getUint16(idx,true)/1024*1000;if(v>250&&v<2000&&!_rs){HR.rr.push(v);HR.n=(HR.n||0)+1;}}}HR.bpm=bpm;
+  if(flags&16){for(;idx+1<dv.byteLength;idx+=2){const v=dv.getUint16(idx,true)/1024*1000;if(v>250&&v<2000&&!_rs){hrPush(v);HR.n=(HR.n||0)+1;}}}HR.bpm=bpm;
   /* returning from the background floods queued notifications all at once; their arrival times are meaningless for beat phase, so only keep realistically spaced ones */
   if(!HR._lastPk||_pnow-HR._lastPk>150){HR.pkI=(HR.pkI||0)+1;(HR.pk||(HR.pk=[])).push({t:_pnow,n:HR.n||0,i:HR.pkI});if(HR.pk.length>40)HR.pk.shift();}
   HR._lastPk=_pnow;while(HR.rr.length>800)HR.rr.shift();HR.updated=performance.now();if(!HR.connected&&HR.ch)HR.connected=true;}
 /* drop missed / extra beats (>20% from the running median) before any HRV math */
-function rrClean(rr){if(rr.length<5)return rr.slice();const out=[];for(let i=0;i<rr.length;i++){const w=rr.slice(Math.max(0,i-7),i+8).slice().sort((a,b)=>a-b),med=w[w.length>>1];if(Math.abs(rr[i]-med)<=med*0.2)out.push(rr[i]);}return out;}
-function hrv(){const rr=rrClean(HR.rr.slice(-60));if(rr.length<6)return null;let s=0,n=0;for(let i=1;i<rr.length;i++){const d=rr[i]-rr[i-1];s+=d*d;n++;}return Math.round(Math.sqrt(s/n));}
+/* Dec 17 (HRV item 4): the first 60 s after a beat stream starts (connect, reconnect, a gap over 6 s) are left out of every variability number —
+   a sensor that's still settling misses and doubles beats. Heart rate shows right away; raw beats are still recorded */
+const HR_SETTLE=60000;
+function hrPush(v){const n=performance.now();if(!HR.rr.length){HR.settleAt=n;HR.skipN=0;}HR.rr.push(v);if(n-HR.settleAt<HR_SETTLE)HR.skipN=(HR.skipN||0)+1;}
+function hrTrim(max){while(HR.rr.length>max){HR.rr.shift();if(HR.skipN>0)HR.skipN--;}}
+function rrSettled(){if(!HR.rr||!HR.rr.length)return [];if(HR.settleAt&&performance.now()-HR.settleAt<HR_SETTLE)return [];return HR.rr.slice(HR.skipN||0);}
+function hrSettleLeft(){if(!HR.connected||!HR.rr||!HR.rr.length||!HR.settleAt)return 0;const l=(HR_SETTLE-(performance.now()-HR.settleAt))/1000;return l>0?Math.ceil(l):0;}
+function hrSettleTxt(){const l=hrSettleLeft();return l?"Settling "+Math.floor(l/60)+":"+String(l%60).padStart(2,"0"):"";}
+/* Dec 17 (HRV item 5): bad beats are corrected, not deleted — deleting leaves a hole that fakes a big beat-to-beat jump and shortens the time base.
+   After Lipponen & Tarvainen 2019: a time-varying threshold (5.2 × the local quartile deviation, at least 20%) flags a beat; then
+   a beat must be off the local median AND jump abnormally from the one before; then missed beat (≈2× normal) → split · extra beat (two short that add up to ≈1 normal) → merge · short-long or long-short pair → evened out · anything else → the local median.
+   rrClean.last = how many beats were corrected (shown as a signal-quality note) */
+function rrClean(rr){const n0=rr.length;if(n0<5){rrClean.last={n:n0,fix:0,pct:0};return rr.slice();}
+  const dd=rr.map((v,i)=>i?Math.abs(v-rr[i-1]):0);
+  const loc=i=>{const w=rr.slice(Math.max(0,i-7),i+8).slice().sort((a,b)=>a-b),m=w[w.length>>1],d=dd.slice(Math.max(1,i-45),i+46).sort((a,b)=>a-b),qd=d.length>4?(d[Math.floor(d.length*0.75)]-d[Math.floor(d.length*0.25)])/2:0;return {m:m,th:Math.max(0.15*m,5.2*qd)};};
+  const out=[];let fix=0;const fill=(tot,k,nxt)=>{const a=out.length?out[out.length-1]:tot/k,b=nxt!=null?nxt:a,base=[];for(let j=1;j<=k;j++)base.push(a+(b-a)*j/(k+1));const sc=tot/base.reduce((x,y)=>x+y,0);base.forEach(x=>out.push(x*sc));};
+  for(let i=0;i<n0;i++){const v=rr[i],L=loc(i),m=L.m,pv=out.length?out[out.length-1]:m,bad=x=>Math.abs(x-m)>0.2*m&&Math.abs(x-pv)>L.th;/* off the local median AND an abnormal jump: slow deep breathing swings RR smoothly and is left alone */
+    const nx=i+1<n0?rr[i+1]:null,r=v/m;
+    /* early beat + pause (or the reverse): the pair spans two normal beats */
+    const n2=i+2<n0?rr[i+2]:null,shortLongNext=nx!=null&&n2!=null&&nx<0.85*m&&(n2>1.15*m||Math.abs(nx+n2-m)<=0.2*m);/* the next two are the real problem — leave this beat alone */
+    if(nx!=null&&((r<0.85&&nx>1.15*m)||(r>1.15&&nx<0.85*m&&!shortLongNext))&&Math.abs(v+nx-2*m)<=0.3*m&&Math.abs(v-nx)>0.3*m){fill(v+nx,2,rr[i+2]);fix+=2;i++;continue;}
+    /* extra beat: a short interval whose partner completes one normal beat */
+    if(nx!=null&&r<0.8&&Math.abs(v+nx-m)<=0.2*m){out.push(v+nx);fix+=2;i++;continue;}
+    if(!bad(v)){out.push(v);continue;}
+    if(r>=1.6&&r<=3.4){fill(v,Math.round(r),nx);fix++;continue;}
+    if(nx!=null&&r<0.8){const s2=v+nx;if(Math.abs(s2-m)<=0.25*m){out.push(s2);fix+=2;i++;continue;}if(nx>m&&Math.abs(s2-2*m)<=0.3*m){fill(s2,2,rr[i+2]);fix+=2;i++;continue;}}
+    if(nx!=null&&r>1.2&&nx<m&&!shortLongNext&&Math.abs(v+nx-2*m)<=0.3*m){fill(v+nx,2,rr[i+2]);fix+=2;i++;continue;}
+    out.push(nx!=null&&Math.abs(nx-m)<=0.2*m?(pv+nx)/2:m);fix++;}
+  rrClean.last={n:n0,fix:fix,pct:Math.round(fix/n0*100)};return out;}
+rrClean.last={n:0,fix:0,pct:0};
+/* Dec 17 (HRV item 8): HRV = RMSSD over the last 60 seconds of corrected beats (not the last 60 beats), held for 5 s so every screen shows the same number */
+var HRQ={pct:0};function hrv(){const now=performance.now();if(hrv.c&&now-hrv.c.t<5000&&hrv.c.k===HR.settleAt)return hrv.c.v;const v=hrv0();hrv.c={t:now,k:HR.settleAt,v:v};return v;}
+function hrv0(){const all=rrSettled();let s0=0,st=all.length;while(st>0&&s0<60000){st--;s0+=all[st];}const rr=rrClean(all.slice(st));HRQ={pct:rrClean.last.pct};if(rr.length<6||HRQ.pct>20)return null;let s=0,n=0;for(let i=1;i<rr.length;i++){const d=rr[i]-rr[i-1];s+=d*d;n++;}return Math.round(Math.sqrt(s/n));}
 var HR_ERR="",HR_ALL=false;
 /* if the sensor drops mid-session, quietly reconnect to the same device (no picker needed), with growing waits */
 function hrAutoReconnect(dev,onState,n){if(HR.connected||HR.userOff)return;if(n===0&&HR._rcBusy)return;HR._rcBusy=true;
@@ -14041,7 +14155,7 @@ function renderMyFreq(){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.
    row("🎙","Voice note",vn?(Math.round(vn.hz*10)/10+" Hz · "+mfNote(vn.hz)):"Not measured yet",vn?"Your natural speaking/humming pitch.":"Hum comfortably for 10 seconds.",vn?"Again":"Measure","mfVoice")+
    row("🧠","Alpha peak",P.alpha?(P.alpha.toFixed(1)+" Hz"):"Coming next","Needs the Muse headband.","Soon","mfAlpha")+
    row("🫁","Resonant breath pace",P.breath?(P.breath+" breaths/min"):"Coming next","Needs a heart sensor.","Soon","mfBreath")+
-   ((P.toneRuns||[]).length>=2?'<div class="rlab" style="display:block;margin:14px 0 4px">Your frequency over time</div><canvas id="mfHist" style="width:100%;height:120px;display:block;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.25)"></canvas><div class="site-note" style="font-size:.74rem"><span style="color:#e9c46a">● your resonant frequency</span> each session · <span style="color:#5fc8e0">▬ time in the rest branch</span>'+(P.ref?' · <span style="color:#c9a0ff">┄ practitioner result</span>':'')+'. Watch both as you keep practising.</div>':'')+
+   ((P.toneRuns||[]).length>=2?'<div class="rlab" style="display:block;margin:14px 0 4px">Your frequency over time</div><canvas id="mfHist" style="width:100%;height:120px;display:block;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.25)"></canvas><div class="site-note" style="font-size:.74rem"><span style="color:#e9c46a">● your resonant frequency</span> each session · <span style="color:#5fc8e0">▬ time settled</span>'+(P.ref?' · <span style="color:#c9a0ff">┄ practitioner result</span>':'')+'. Watch both as you keep practising.</div>':'')+
    ((P.toneRuns||[]).some(function(h){return h.rep;})?'<div class="rlab" style="display:block;margin:14px 0 4px">Past results</div>'+(P.toneRuns||[]).map(function(h,i){return h.rep?'<button class="kb" data-rep="'+i+'" style="width:100%;text-align:left"><span class="kb-ic">📄</span><div class="kb-main"><div class="kb-t">'+new Date(h.date).toLocaleDateString()+' · '+h.hz.toFixed(2)+' Hz</div><div class="kb-s">'+(h.rep.restPct!=null?h.rep.restPct+'% in rest · ':'')+(h.hold?Math.round(h.hold/60)+' min hold':'sweep')+'</div></div></button>':'';}).reverse().join(''):'')+
    '<div id="mfOut"></div></div>';
   mfHistDraw(P);view.querySelectorAll("[data-rep]").forEach(function(b){b.onclick=function(){var i=+b.dataset.rep,H=P.toneRuns||[];mfShowReport(H[i].rep,H.slice(0,i));};});
@@ -14081,38 +14195,39 @@ function eegHemiSync(){if(!M.connected)return null;var N=256,seg=6,need=N+(seg-1
   var q=M.qual||[1,1,1,1],out=[];if(q[1]&&q[2])out.push(pair(1,2));if(q[0]&&q[3])out.push(pair(0,3));if(!out.length)return null;
   var bias=1/seg,av=function(k){var v=out.reduce(function(s,o){return s+o[k];},0)/out.length;return Math.max(0,(v-bias)/(1-bias));};return {al:av("al"),th:av("th"),be:av("be")};}
 function brainDraw(id,run){var cv=document.getElementById(id);if(!cv)return;var L=(run.lh||[]).filter(function(p){return p.al!=null||p.hs!=null;}),W=cv.clientWidth||300,H=100,dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;var g=cv.getContext("2d");g.scale(dpr,dpr);
-  if(!M.connected&&!L.length){g.fillStyle="rgba(255,255,255,.5)";g.font="11px system-ui";g.fillText("Connect the Muse to see your brain alongside the crossover.",8,H/2);return;}
+  if(!M.connected&&!L.length){g.fillStyle="rgba(255,255,255,.5)";g.font="11px system-ui";g.fillText("Connect the Muse to see your brain alongside your heart.",8,H/2);return;}
   var all=run.lh||[];if(all.length<2||L.length<2){g.fillStyle="rgba(255,255,255,.5)";g.font="11px system-ui";g.fillText("Reading your brainwaves…",8,H/2);return;}
   var t0=all[0].t,T=Math.max(60000,all[all.length-1].t-t0),X=function(t){return (t-t0)/T*W;},Y=function(v){return H-6-v*(H-12);};
-  for(var i=1;i<all.length;i++){var a=all[i-1],b=all[i];if(a.hf>=a.lf&&b.hf>=b.lf){g.fillStyle="rgba(95,200,224,.08)";g.fillRect(X(a.t),0,X(b.t)-X(a.t),H);}if(a.hf<a.lf&&b.hf>=b.lf){g.strokeStyle="#5fd38d";g.setLineDash([3,3]);g.beginPath();g.moveTo(X(b.t),0);g.lineTo(X(b.t),H);g.stroke();g.setLineDash([]);}if(b.sync){g.fillStyle="#fff";g.beginPath();g.arc(X(b.t),8,3,0,7);g.fill();}}
+  for(var i=1;i<all.length;i++){var a=all[i-1],b=all[i];if(a.rest&&b.rest){g.fillStyle="rgba(95,211,141,.08)";g.fillRect(X(a.t),0,X(b.t)-X(a.t),H);}if(!a.rest&&b.rest){g.strokeStyle="#5fd38d";g.setLineDash([3,3]);g.beginPath();g.moveTo(X(b.t),0);g.lineTo(X(b.t),H);g.stroke();g.setLineDash([]);}if(b.sync){g.fillStyle="#fff";g.beginPath();g.arc(X(b.t),8,3,0,7);g.fill();}}
   [["hs","#c9a0ff",1],["al",bandC("a"),100],["th",bandC("t"),100]].forEach(function(z){g.strokeStyle=z[1];g.lineWidth=2;g.beginPath();var st=false;L.forEach(function(p){if(p[z[0]]==null)return;var y=Y(Math.min(1,p[z[0]]/z[2]));if(!st){g.moveTo(X(p.t),y);st=true;}else g.lineTo(X(p.t),y);});g.stroke();});}
-function brainLegend(){return '<div class="site-note" style="font-size:.74rem;margin:3px 0 8px"><span style="color:#c9a0ff">━ hemi-sync</span> left and right brain in step · <span style="color:'+bandC("a")+'">━ Calm (alpha)</span> · <span style="color:'+bandC("t")+'">━ Dreamy (theta)</span> · blue shading: rest branch leading · green dashes: crossovers · <b>●</b> everything in sync</div>';}
+function brainLegend(){return '<div class="site-note" style="font-size:.74rem;margin:3px 0 8px"><span style="color:#c9a0ff">━ hemi-sync</span> left and right brain in step · <span style="color:'+bandC("a")+'">━ Calm (alpha)</span> · <span style="color:'+bandC("t")+'">━ Dreamy (theta)</span> · green shading: settled · green dashes: crossovers · <b>●</b> everything in sync</div>';}
 /* ---- LF / HF crossover ("the X"): sliding-window heart-rhythm power; where the breathing (HF, rest) line rises through the blood-pressure (LF) line ---- */
 function lhAt(B,tEnd,win){var seg=B.filter(function(b){return b.t>tEnd-win*1000&&b.t<=tEnd;});if(seg.length<win*0.6)return null;var fs=4,t0=tEnd-win*1000,n=Math.floor(win*fs),y=new Array(n),k=0;
   for(var j=0;j<n;j++){var tt=t0+j*1000/fs;while(k<seg.length-2&&seg[k+1].t<tt)k++;var a=seg[k],b=seg[k+1]||a,u=b.t>a.t?Math.min(1,Math.max(0,(tt-a.t)/(b.t-a.t))):0;y[j]=a.rr+(b.rr-a.rr)*u;}
   var m=y.reduce(function(s,v){return s+v;},0)/n,lf=0,hf=0;for(var fi=1;fi/win<=0.4;fi++){var f=fi/win,re=0,im=0;for(var q=0;q<n;q++){var w=0.5-0.5*Math.cos(2*Math.PI*q/(n-1)),v=(y[q]-m)*w;re+=v*Math.cos(2*Math.PI*f*q/fs);im-=v*Math.sin(2*Math.PI*f*q/fs);}var p=re*re+im*im;if(f>=0.04&&f<0.15)lf+=p;else if(f>=0.15)hf+=p;}
   var tot=lf+hf||1;return {lf:lf/tot,hf:hf/tot};}
-function lhTrack(run,lag,mapF){var now=performance.now();if(run.lhT&&now-run.lhT<3000)return;run.lhT=now;var B=mfBeats(run.lhStart||run.sp);var r=lhAt(B,now-1500,48);if(!r&&!M.connected)return;run.lh=run.lh||[];var f=mapF(now-1500-24000-lag*1000),hsy=null,al=null,th=null;if(M.connected){var hz=eegHemiSync();hsy=hz?hz.al:null;al=M.alpha;th=M.theta;}var co=bioCoherence(),cp=co?co.score/(1+co.score):0,sync=!!r&&r.hf>=r.lf&&cp>=0.6&&(hsy==null||hsy>=0.6);run.lh.push({t:now,lf:r?r.lf:null,hf:r?r.hf:null,f:f,hs:hsy,al:al,th:th,sync:sync});if(sync){run.syncSec=(run.syncSec||0)+3;}if(r&&r.hf>=r.lf)run.hfSec=(run.hfSec||0)+3;run.lhSec=(run.lhSec||0)+3;if(r&&!run.firstCross&&r.hf>=r.lf)run.firstCross=(now-(run.lhStart||now))/1000;
-  var L=run.lh;if(L.length>1){var a=L[L.length-2],b=L[L.length-1];if(a.hf<a.lf&&b.hf>=b.lf&&b.f){run.cross=run.cross||[];run.cross.push(b.f);}}}
+function lhTrack(run,lag,mapF){var now=performance.now();if(run.lhT&&now-run.lhT<3000)return;run.lhT=now;var dn=Date.now(),ns=ansWin(dn-49500,dn-1500),rest=ns!=null&&ns>=15;if(ns==null&&!M.connected)return;run.lh=run.lh||[];var f=mapF(now-1500-24000-lag*1000),hsy=null,al=null,th=null;if(M.connected){var hz=eegHemiSync();hsy=hz?hz.al:null;al=M.alpha;th=M.theta;}var co=bioCoherence(),cp=co?co.score/(1+co.score):0,sync=rest&&cp>=0.6&&(hsy==null||hsy>=0.6);run.lh.push({t:now,ns:ns,rest:rest,f:f,hs:hsy,al:al,th:th,sync:sync});if(sync){run.syncSec=(run.syncSec||0)+3;}if(rest)run.hfSec=(run.hfSec||0)+3;run.lhSec=(run.lhSec||0)+3;if(rest&&!run.firstCross)run.firstCross=(now-(run.lhStart||now))/1000;
+  var L=run.lh;if(L.length>1){var a=L[L.length-2],b=L[L.length-1];if(!a.rest&&b.rest&&b.f){run.cross=run.cross||[];run.cross.push(b.f);}}}
 function lhDraw(id,run,ref){var cv=document.getElementById(id);if(!cv)return;var L=run.lh||[],W=cv.clientWidth||300,H=110,dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;var g=cv.getContext("2d");g.scale(dpr,dpr);
   g.strokeStyle="rgba(255,255,255,.15)";g.setLineDash([3,4]);g.beginPath();g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();g.setLineDash([]);
   if(L.length<2){g.fillStyle="rgba(255,255,255,.5)";g.font="11px system-ui";g.fillText("Builds after about a minute of heartbeats…",8,H/2-6);return;}
-  var t0=L[0].t,T=Math.max(60000,L[L.length-1].t-t0),X=function(t){return (t-t0)/T*W;},Y=function(v){return H-8-v*(H-16);};
-  [["lf","#e9c46a"],["hf","#5fc8e0"]].forEach(function(z){g.strokeStyle=z[1];g.lineWidth=2.2;g.beginPath();L.forEach(function(p,i){if(!i)g.moveTo(X(p.t),Y(p[z[0]]));else g.lineTo(X(p.t),Y(p[z[0]]));});g.stroke();});
-  for(var i=1;i<L.length;i++){var a=L[i-1],b=L[i];if(a.hf>=a.lf&&b.hf>=b.lf){g.fillStyle="rgba(95,200,224,.10)";g.fillRect(X(a.t),0,X(b.t)-X(a.t),H);}}
+  var t0=L[0].t,T=Math.max(60000,L[L.length-1].t-t0),X=function(t){return (t-t0)/T*W;},Y=function(v){return H-8-(v+100)/200*(H-16);},Z=Y(15);
+  g.strokeStyle="rgba(95,211,141,.35)";g.setLineDash([2,3]);g.beginPath();g.moveTo(0,Z);g.lineTo(W,Z);g.stroke();g.setLineDash([]);
+  for(var i=1;i<L.length;i++){var a=L[i-1],b=L[i];if(a.rest&&b.rest){g.fillStyle="rgba(95,211,141,.10)";g.fillRect(X(a.t),0,X(b.t)-X(a.t),H);}}
+  g.strokeStyle="#7ff0d6";g.lineWidth=2.2;g.beginPath();var st=false;L.forEach(function(p){if(p.ns==null){st=false;return;}if(!st){g.moveTo(X(p.t),Y(p.ns));st=true;}else g.lineTo(X(p.t),Y(p.ns));});g.stroke();
   for(var i=1;i<L.length;i++){var a=L[i-1],b=L[i];
-    if(a.hf<a.lf&&b.hf>=b.lf){var j=i;while(j+1<L.length&&L[j+1].hf>=L[j+1].lf)j++;var held=(L[j].t-b.t)/1000,open=j===L.length-1,good=held>=30,x=X(b.t);
-      if(good){g.strokeStyle="rgba(95,211,141,.55)";g.lineWidth=3;g.beginPath();g.arc(x,Y(0.5),10,0,7);g.stroke();}
-      g.fillStyle=good?"#5fd38d":"rgba(95,211,141,.6)";g.beginPath();g.arc(x,Y(0.5),good?6:4,0,7);g.fill();
-      if(b.f&&(good||open)){g.fillStyle="#fff";g.font=(good?"700 ":"")+"10px system-ui";g.fillText(b.f.toFixed(2)+(good?" \u2713 "+Math.round(held)+"s":""),Math.min(W-70,x+8),Y(0.5)-9);}}
-    else if(a.hf>=a.lf&&b.hf<b.lf){var x2=X(b.t);g.fillStyle="#ef6262";g.beginPath();g.arc(x2,Y(0.5),4,0,7);g.fill();}}
-  g.fillStyle="rgba(255,255,255,.55)";g.font="10px system-ui";g.fillText("100%",4,12);g.fillText("0%",4,H-4);g.fillText("50/50",W-34,H/2-4);}
-function lhLegend(){return '<div class="site-note" style="font-size:.74rem;margin:3px 0 8px"><span style="color:#e9c46a">━ LF</span> blood-pressure wave · <span style="color:#5fc8e0">━ HF</span> breathing wave, the rest-and-restore branch · <span style="color:#5fd38d">●</span> crossed into rest, with the tone that did it · <span style="color:#5fd38d">◎ ✓</span> a good one, held 30 s or more · <span style="color:#ef6262">●</span> slipped back · blue shading: rest branch leading</div>';}
+    if(!a.rest&&b.rest){var j=i;while(j+1<L.length&&L[j+1].rest)j++;var held=(L[j].t-b.t)/1000,open=j===L.length-1,good=held>=30,x=X(b.t);
+      if(good){g.strokeStyle="rgba(95,211,141,.55)";g.lineWidth=3;g.beginPath();g.arc(x,Z,10,0,7);g.stroke();}
+      g.fillStyle=good?"#5fd38d":"rgba(95,211,141,.6)";g.beginPath();g.arc(x,Z,good?6:4,0,7);g.fill();
+      if(b.f&&(good||open)){g.fillStyle="#fff";g.font=(good?"700 ":"")+"10px system-ui";g.fillText(b.f.toFixed(2)+(good?" \u2713 "+Math.round(held)+"s":""),Math.min(W-70,x+8),Z-9);}}
+    else if(a.rest&&!b.rest){var x2=X(b.t);g.fillStyle="#ef6262";g.beginPath();g.arc(x2,Z,4,0,7);g.fill();}}
+  g.fillStyle="rgba(255,255,255,.55)";g.font="10px system-ui";g.fillText("+100",4,12);g.fillText("\u2212100",4,H-4);g.fillText("+15 settled",W-62,Z-4);}
+function lhLegend(){return '<div class="site-note" style="font-size:.74rem;margin:3px 0 8px"><span style="color:#7ff0d6">━</span> nervous-system estimate (heart rate + HRV vs. your baseline) · <span style="color:#5fd38d">●</span> settled (+15 or more), with the tone playing · <span style="color:#5fd38d">◎ ✓</span> held 30 s or more · <span style="color:#ef6262">●</span> slipped back · green shading: settled</div>';}
 /* ---- Results reading: turns a sweep / hold into a plain-language report with takeaways ---- */
-function lhCrossings(L){var out=[];if(!L)return out;for(var i=1;i<L.length;i++){var a=L[i-1],b=L[i];if(a.hf<a.lf&&b.hf>=b.lf){var j=i;while(j+1<L.length&&L[j+1].hf>=L[j+1].lf)j++;out.push({f:b.f,t:b.t,held:(L[j].t-b.t)/1000+3,good:(L[j].t-b.t)/1000+3>=30});}}return out;}
+function lhCrossings(L){var out=[];if(!L)return out;for(var i=1;i<L.length;i++){var a=L[i-1],b=L[i];if(!a.rest&&b.rest){var j=i;while(j+1<L.length&&L[j+1].rest)j++;out.push({f:b.f,t:b.t,held:(L[j].t-b.t)/1000+3,good:(L[j].t-b.t)/1000+3>=30});}}return out;}
 function mfInterval(r){var o=r/Math.pow(2,Math.floor(Math.log2(r)));if(o>1.985){o/=2;}var N=[[1,"the same note"],[1.5,"a perfect fifth"],[4/3,"a perfect fourth"],[1.25,"a major third"],[1.2,"a minor third"],[5/3,"a major sixth"],[1.6,"a minor sixth"]];for(var i=0;i<N.length;i++){if(Math.abs(o/N[i][0]-1)<0.015)return N[i][1];}return null;}
 function mfCollect(run,x){var L=run.lh||[],X=lhCrossings(L),A=ansCalc(),av=function(arr,k){var v=arr.map(function(p){return p[k];}).filter(function(v){return v!=null;});return v.length?v.reduce(function(s,y){return s+y;},0)/v.length:null;};
-  var rest=L.filter(function(p){return p.hf>=p.lf;}),stress=L.filter(function(p){return p.hf<p.lf;}),bestNs=null;(x.hist||[]).forEach(function(h){if(h.ns!=null&&(!bestNs||h.ns>bestNs.ns))bestNs=h;});
+  var rest=L.filter(function(p){return p.rest;}),stress=L.filter(function(p){return !p.rest&&p.ns!=null;}),bestNs=null;(x.hist||[]).forEach(function(h){if(h.ns!=null&&(!bestNs||h.ns>bestNs.ns))bestNs=h;});
   return {date:Date.now(),hz:x.hz,unc:x.unc,sweepHz:x.sweepHz||null,pu:x.pu||null,pd:x.pd||null,lag:x.lag,lagR:x.lagR!=null?x.lagR:null,holdSec:x.holdSec||0,mins:Math.round(((L.length?L[L.length-1].t-L[0].t:0)/1000+(x.extraSec||0))/60),
     cross:X.map(function(c){return {f:c.f?Math.round(c.f*100)/100:null,held:Math.round(c.held),good:c.good};}),restPct:L.length?Math.round(rest.length/L.length*100):null,firstX:run.firstCross!=null?Math.round(run.firstCross):null,syncSec:run.syncSec||0,
     ns:A?{v:A.v,hb:Math.round(A.hb),hn:Math.round(A.hn),vb:Math.round(A.vb),vn:Math.round(A.vn)}:null,bestNs:bestNs?{v:bestNs.ns,fc:Math.round(bestNs.fc*100)/100,t:Math.round(bestNs.t)}:null,
@@ -14130,15 +14245,15 @@ function mfReport(R,prev){var T=[],N=[],f2=function(v){return v.toFixed(2);},pct
   if(agree!=null)T.push({k:"freq",t:agree<1.5?"The rising and falling passes agreed ("+f2(R.pu)+" vs "+f2(R.pd)+" Hz). When the result is the same from both directions, it isn’t an artefact of timing.":"The rising and falling passes landed "+agree.toFixed(1)+"% apart ("+f2(R.pu)+" vs "+f2(R.pd)+" Hz). That spread is why the margin is wider; another sweep will narrow it."});
   if(far.length)T.push({k:"alt",t:"A second candidate showed up: you held rest for "+mm(far[0].held)+" after "+f2(far[0].f)+" Hz."+(mfInterval(far[0].f/R.hz)?" That’s "+mfInterval(far[0].f/R.hz)+" away from your main result, a harmonic relationship that may matter.":" Worth holding there on another session to compare.")});
   /* rest */
-  if(R.restPct!=null)T.push({k:"rest",t:(R.restPct>=60?"Your rest branch led "+R.restPct+"% of the session. That’s a body that knows how to let go.":R.restPct>=35?"Your rest branch led "+R.restPct+"% of the session: real stretches of rest, broken up by returns to alertness.":"Your rest branch led only "+R.restPct+"% of the session. Your system stayed mostly in its alert mode, which is exactly what this practice trains.")+(R.firstX!=null?" First crossover came after "+mm(R.firstX)+".":"")});
+  if(R.restPct!=null)T.push({k:"rest",t:(R.restPct>=60?"You were settled (estimate +15 or more) "+R.restPct+"% of the session. That’s a body that knows how to let go.":R.restPct>=35?"You were settled (estimate +15 or more) "+R.restPct+"% of the session: real stretches of rest, broken up by returns to alertness.":"You were settled only "+R.restPct+"% of the session. Your system stayed mostly in its alert mode, which is exactly what this practice trains.")+(R.firstX!=null?" First crossover came after "+mm(R.firstX)+".":"")});
   var flips=R.cross.length,goodN=good.length;if(flips>=4)T.push({k:"flip",t:"You crossed into rest "+flips+" times but held it 30 s or more only "+goodN+" time"+(goodN===1?"":"s")+". Lots of short dips means your body is reaching for rest and getting pulled back, often by thoughts, posture or breath held at the top."});
   /* nervous system */
   if(R.ns){var v=R.ns.v;T.push({k:"ns",t:"Over the session, heart rate went "+R.ns.hb+" → "+R.ns.hn+" bpm and HRV "+R.ns.vb+" → "+R.ns.vn+" ms ("+(v>0?"+":"")+v+(v>=15?", a clear shift toward rest).":v>-15?", roughly level).":", a shift toward activation).")});
     if(R.bestNs&&R.bestNs.v-v>=15)T.push({k:"best",t:"Your calmest point came "+mm(R.bestNs.t)+" into the hold, at "+f2(R.bestNs.fc)+" Hz, and your calm faded after that. Shorter sessions that stop near your best point may serve you better than long ones."});}
   /* brain */
-  var B=R.brain;if(B){if(B.hsRest!=null&&B.hsStress!=null){var d=B.hsRest-B.hsStress;T.push({k:"brain",t:Math.abs(d)<0.05?"Your left and right brain stayed about equally in step whether or not the rest branch was leading.":d>0?"Your left and right brain were "+Math.round(d*100)+" points more in step while the rest branch was leading. Heart and brain were moving together.":"Your hemispheres were less in step during rest stretches this time ("+Math.round(-d*100)+" points), so heart and brain weren’t moving together yet."});}
+  var B=R.brain;if(B){if(B.hsRest!=null&&B.hsStress!=null){var d=B.hsRest-B.hsStress;T.push({k:"brain",t:Math.abs(d)<0.05?"Your left and right brain stayed about equally in step whether or not you were settled.":d>0?"Your left and right brain were "+Math.round(d*100)+" points more in step while you were settled. Heart and brain were moving together.":"Your hemispheres were less in step during rest stretches this time ("+Math.round(-d*100)+" points), so heart and brain weren’t moving together yet."});}
     if(B.alRest!=null&&B.alStress!=null&&Math.abs(B.alRest-B.alStress)>=3)T.push({k:"alpha",t:"Alpha was "+Math.abs(Math.round(B.alRest-B.alStress))+" points "+(B.alRest>B.alStress?"higher":"lower")+" during rest stretches"+(B.alRest>B.alStress?", the calm, open-awareness signature.":".")});
-    if(R.syncSec)T.push({k:"sync",t:"Everything lined up (rest branch leading, heart coherent, hemispheres in step) for "+mm(R.syncSec)+"."});}
+    if(R.syncSec)T.push({k:"sync",t:"Everything lined up (settled, heart coherent, hemispheres in step) for "+mm(R.syncSec)+"."});}
   /* practitioner */
   if(R.ref&&R.ref.hz){var p=pct(R.hz,R.ref.hz),iv=mfInterval(R.hz/R.ref.hz);T.push({k:"ref",t:p<=2?"This lands within "+p.toFixed(1)+"% of your practitioner’s "+f2(R.ref.hz)+" Hz. Two different methods agreeing is meaningful.":iv&&iv!=="the same note"?"This sits "+iv+" from your practitioner’s "+f2(R.ref.hz)+" Hz, a harmonic of the same family rather than a miss.":iv==="the same note"?"This is the same note as your practitioner’s "+f2(R.ref.hz)+" Hz, in a different octave.":"This is "+p.toFixed(0)+"% away from your practitioner’s "+f2(R.ref.hz)+" Hz. Body state on the day shifts the result; compare across a few sessions."});}
   /* trend */
@@ -15362,7 +15477,7 @@ function bcMonitor(g,x,y,w,h){g.fillStyle="#0E0F13";g.fillRect(x,y,w,h);
   /* state line — what the live monitor would be saying right now */
   var cur=null;for(var i6=0;i6<pts.length;i6++){if(pts[i6].t>tc)break;cur=pts[i6];}
   g.textAlign="left";g.font="900 14px system-ui";
-  if(cur){var rest=cur.hf>=cur.lf;g.fillStyle=rest?"#5fc8e0":"#e9c46a";g.fillText(rest?"Rest is leading":"Effort is leading",x+pad,xy+hs2+18);}
+  if(cur){var rest=cur.hf>=cur.lf;g.fillStyle=rest?"#5fc8e0":"#e9c46a";g.fillText(rest?"Breathing wave leading":"Baroreflex wave leading",x+pad,xy+hs2+18);}
   if(co!=null){g.fillStyle="#f4b740";g.textAlign="right";g.font="800 11px system-ui";g.fillText("coherence "+coW,x+w-pad,xy+hs2+18);}}
 /* ---- head view: overhead brain, both hemispheres, color = the loudest wave at each sensor ---- */
 function bcBandCoh(C){if(!C)return null;var out=[];BC_BANDS.forEach(function(b){var s=0,n=0;for(var k=Math.max(2,Math.round(b[0]*2));k<Math.round(b[1]*2)&&k<C.length;k++){s+=C[k];n++;}out.push(n?s/n:0);});return out;}
@@ -15470,9 +15585,9 @@ function bcXoV(g,x,y,w,h){g.fillStyle="#0E0F13";g.fillRect(x,y,w,h);h=bcResv(h);
   /* current state readout */
   var cur=null;for(var i6=0;i6<pts.length;i6++){if(pts[i6].t>tc)break;cur=pts[i6];}
   g.textAlign="left";g.font="900 22px system-ui";
-  if(cur){var restLed=cur.hf>=cur.lf;g.fillStyle=restLed?"#5fc8e0":"#e9c46a";g.fillText(restLed?"Rest is leading":"Effort is leading",cx0,y+h-34);
+  if(cur){var restLed=cur.hf>=cur.lf;g.fillStyle=restLed?"#5fc8e0":"#e9c46a";g.fillText(restLed?"Breathing wave leading":"Baroreflex wave leading",cx0,y+h-34);
     g.font="800 11px system-ui";g.fillStyle="#9BA1AC";g.fillText("LF "+Math.round(cur.lf*100)+"% · HF "+Math.round(cur.hf*100)+"%",cx0,y+h-16);}
-  g.textAlign="right";g.font="800 10px system-ui";g.fillStyle="#e9c46a";g.fillText("— LF · effort / stress",cx0+cw,y+h-34);g.fillStyle="#5fc8e0";g.fillText("— HF · rest / repair",cx0+cw,y+h-20);
+  g.textAlign="right";g.font="800 10px system-ui";g.fillStyle="#e9c46a";g.fillText("— LF · baroreflex wave",cx0+cw,y+h-34);g.fillStyle="#5fc8e0";g.fillText("— HF · breathing wave",cx0+cw,y+h-20);
   g.textAlign="left";g.fillStyle="rgba(155,161,172,.6)";g.font="700 9px system-ui";g.fillText(bcT(t0),cx0,cy0+ch2+13);g.textAlign="right";g.fillText(bcT(t1),cx0+cw,cy0+ch2+13);}
 /* view: 📈 Rhythm — every beat as it landed, like a pulse strip */
 function bcBeat(g,x,y,w,h){g.fillStyle="#0E0F13";g.fillRect(x,y,w,h);h=bcResv(h);
@@ -15937,7 +16052,7 @@ function plRun(cfg){var a=ac();unlockAudio();var _t0=Date.now();plrStart(_t0);PL
   function beatTo(hz,secs){try{var n=ac().currentTime;[[MED.right&&MED.right.frequency,PL.carrier],[MED.lfo&&MED.lfo.frequency,0]].forEach(function(pp){var p=pp[0];if(!p)return;p.cancelScheduledValues(n);p.setValueAtTime(p.value,n);p.linearRampToValueAtTime(pp[1]+hz,n+secs);});PL.beat=hz;}catch(e){}}
   function padStart(){try{var g=a.createGain();g.gain.value=0.0001;g.connect(a.destination);var o=[174,261].map(function(fr){var x=a.createOscillator();x.type="sine";x.frequency.value=fr;var gg=a.createGain();gg.gain.value=0.5;x.connect(gg);gg.connect(g);x.start();return x;});PL.pad={g:g,o:o};}catch(e){}}
   function startSound(){medBinaural(PL.iaf||10,PL.carrier,0.42,false,3.1);PL.beat=PL.iaf||10;try{bgKeep(true,"Perception Lab");}catch(e){}}
-  function finTgt(now){PL.tgt=plWin(PL.tgt0,now);PL.tgt.lfhf=plLFHF();PL.tgt.hs=PL.hsS.length?Math.round(PL.hsS.reduce(function(x,y){return x+y;},0)/PL.hsS.length*100)/100:null;(function(){var S=PL.liveS||[],av=function(f){var v=S.map(f).filter(function(x){return x!=null&&isFinite(x);});return v.length?Math.round(v.reduce(function(a,b){return a+b;},0)/v.length*100)/100:null;};PL.tgt.lad=av(function(x){return x.ladder?x.ladder.score:null;});PL.tgt.cp=av(function(x){return x.cp;});PL.tgt.combo=av(function(x){return x.combo;});PL.tgt.noisy=S.length?Math.round(100*S.filter(function(x){return x.noise&&!x.noise.hiOK;}).length/S.length):null;var pk=S.length&&S[S.length-1].ladder?S[S.length-1].ladder.peaks:null;PL.tgt.peaks=pk;})();}
+  function finTgt(now){PL.tgt=plWin(PL.tgt0,now);PL.tgt.lfhf=null;/* Dec 17: LF/HF is not a balance measure — column kept blank for old exports */PL.tgt.hs=PL.hsS.length?Math.round(PL.hsS.reduce(function(x,y){return x+y;},0)/PL.hsS.length*100)/100:null;(function(){var S=PL.liveS||[],av=function(f){var v=S.map(f).filter(function(x){return x!=null&&isFinite(x);});return v.length?Math.round(v.reduce(function(a,b){return a+b;},0)/v.length*100)/100:null;};PL.tgt.lad=av(function(x){return x.ladder?x.ladder.score:null;});PL.tgt.cp=av(function(x){return x.cp;});PL.tgt.combo=av(function(x){return x.combo;});PL.tgt.noisy=S.length?Math.round(100*S.filter(function(x){return x.noise&&!x.noise.hiOK;}).length/S.length):null;var pk=S.length&&S[S.length-1].ladder?S[S.length-1].ladder.peaks:null;PL.tgt.peaks=pk;})();}
   function buildRes(now,stopped){if(stopped){if(PL.stage==="base"){PL.base=plWin(PL.marks.closed||PL.t0,now);PL.base.alS=M.connected?M.alpha:null;PL.base.thS=M.connected?M.theta:null;}
       if(PL.stage==="opener"&&PL.cohOp==null){PL.openerMin=Math.round((now-PL.stT)/6000)/10;PL.cohOp=plWin(PL.stT,now).co;}
       if(PL.stage==="target"&&!PL.tgt)finTgt(now);}
@@ -16073,7 +16188,7 @@ function renderBrainwave(startId){if(toneRAF)cancelAnimationFrame(toneRAF);medSt
   draw();
 }
 /* ===== BRAINWAVE JOURNEY — down from everyday thinking, rest deep, back up to calm waking ===== */
-function medBodyWave(on,vol){if(!MED.master)return;var a=ac();if(MED.body){try{MED.body.stop();}catch(e){}MED.body=null;}if(!on)return;var l=a.createOscillator();l.type="sine";l.frequency.value=0.1;var d=a.createGain();d.gain.value=(vol==null?0.5:vol)*0.4;l.connect(d);d.connect(MED.master.gain);l.start();MED.body=l;MED.bodyDepth=d;MED.oscs.push(l);}
+function medBodyWave(on,vol){if(!MED.master)return;var a=ac();if(MED.body){try{MED.body.stop();}catch(e){}MED.body=null;}if(!on)return;var l=a.createOscillator();l.type="sine";l.frequency.value=(resRate()||6)/60;var d=a.createGain();d.gain.value=(vol==null?0.5:vol)*0.4;l.connect(d);d.connect(MED.master.gain);l.start();MED.body=l;MED.bodyDepth=d;MED.oscs.push(l);}
 function jPlan(total,depth){var f=total/30,S=[[0,4,14,10,"Settling — busy mind to calm"],[4,8,10,depth,"Drifting down"],[8,20,depth,depth,"Resting deep"],[20,26,depth,10,"Coming back up"],[26,30,10,10,"Calm & awake"]];return S.map(function(s){return {t0:s[0]*60*f,t1:s[1]*60*f,h0:s[2],h1:s[3],label:s[4]};});}
 const JOURNEYS=[
  {id:"morning",ic:"\u2600\ufe0f",name:"Morning Rise",when:"Wake-up \u00b7 like a cup of coffee",desc:"Starts where sleep left you (slow ~3 Hz), lifts through dreamy theta and calm alpha, and finishes in bright, alert beta (~18 Hz). Ends awake and ready.",def:20,
@@ -17049,8 +17164,8 @@ function renderJourney(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if(to
       (MEDSPK.on?'<div class="site-note" style="margin:0 0 6px;font-size:.78rem">Speaker mode: both tones play from the speaker so the beat pulses in the air (a <b>monaural</b> beat), plus a stronger pulse. Works without headphones — great at bedtime.</div>':'')+
       '<div class="rrow2"><span class="rlab">Solfeggio</span><span class="rchips tight" id="jSolf">'+[174,285,396,417,528,639].map(function(h){return '<button class="rchip sm'+(carrier===h?" sel":"")+'" data-hz="'+h+'">'+h+'</button>';}).join("")+'</span></div>'+
       '<div class="site-note" style="margin:0 0 6px;font-size:.78rem">Sets the tone the beat rides on. Each frequency has its own colour — try a few and feel which one fits today.</div>'+
-      '<div class="rrow2"><span class="rlab">Options</span><span class="rchips tight"><button class="rchip sm'+(MEDLAYER.mode!=="off"&&!J.ladder?" sel":"")+'" id="jLay"'+(J.ladder?' style="display:none"':'')+'>✨ Layers: '+({off:"Off",phi:"Golden \u03c6",oct:"Octaves"})[MEDLAYER.mode]+'</button><button class="rchip sm'+(MEDOCEAN.on?" sel":"")+'" id="jOcean">🌊 Ocean: '+(MEDOCEAN.on?"On":"Off")+'</button>'+(MEDOCEAN.on?'<button class="rchip sm'+(MEDOCEAN.gulls?" sel":"")+'" id="jGulls">🐦 Gulls: '+(MEDOCEAN.gulls?"On":"Off")+'</button>':'')+(J.segs&&J.segs.some(function(s){return s[5];})?'<button class="rchip sm'+(MEDHUM.on?" sel":"")+'" id="jGuide">🐝 Guide voice: '+(MEDHUM.on?"On":"Off")+'</button>':'')+'<button class="rchip sm'+(shimmer?" sel":"")+'" id="jShim">✨ Felt pulse: '+(shimmer?"On":"Off")+'</button><button class="rchip sm'+(MEDDRIFT.on?" sel":"")+'" id="jDrift">🌫️ Drift: '+(MEDDRIFT.on?"On":"Off")+'</button><button class="rchip sm'+(body?" sel":"")+'" id="jBody">🌊 Body wave 0.1 Hz: '+(body?"On":"Off")+'</button></span></div>'+
-      (body?'<div class="site-note" style="margin:2px 0 6px">A slow 10-second swell — breathe in as it rises, out as it falls (about 6 breaths a minute). It matches your body’s own ~0.1 Hz rhythm.</div>':'')+
+      '<div class="rrow2"><span class="rlab">Options</span><span class="rchips tight"><button class="rchip sm'+(MEDLAYER.mode!=="off"&&!J.ladder?" sel":"")+'" id="jLay"'+(J.ladder?' style="display:none"':'')+'>✨ Layers: '+({off:"Off",phi:"Golden \u03c6",oct:"Octaves"})[MEDLAYER.mode]+'</button><button class="rchip sm'+(MEDOCEAN.on?" sel":"")+'" id="jOcean">🌊 Ocean: '+(MEDOCEAN.on?"On":"Off")+'</button>'+(MEDOCEAN.on?'<button class="rchip sm'+(MEDOCEAN.gulls?" sel":"")+'" id="jGulls">🐦 Gulls: '+(MEDOCEAN.gulls?"On":"Off")+'</button>':'')+(J.segs&&J.segs.some(function(s){return s[5];})?'<button class="rchip sm'+(MEDHUM.on?" sel":"")+'" id="jGuide">🐝 Guide voice: '+(MEDHUM.on?"On":"Off")+'</button>':'')+'<button class="rchip sm'+(shimmer?" sel":"")+'" id="jShim">✨ Felt pulse: '+(shimmer?"On":"Off")+'</button><button class="rchip sm'+(MEDDRIFT.on?" sel":"")+'" id="jDrift">🌫️ Drift: '+(MEDDRIFT.on?"On":"Off")+'</button><button class="rchip sm'+(body?" sel":"")+'" id="jBody">🌊 Body wave '+(resRate()?resRate()+"/min":"0.1 Hz")+': '+(body?"On":"Off")+'</button></span></div>'+
+      (body?'<div class="site-note" style="margin:2px 0 6px">A slow 10-second swell — breathe in as it rises, out as it falls ('+(resRate()?'your rate, '+resRate()+' a minute — from your breathing-rate test':'about 6 breaths a minute, near where heart rhythm swings most for many people. Find your own rate with 🫀 → 🎯')+').</div>':'')+
       (MEDOCEAN.on?'<div class="rrow"><span class="rlab">🌊 Waves</span><input type="range" id="jOceanL" min="0.05" max="1" step="0.01" value="'+MEDOCEAN.lvl+'" style="flex:1"></div>':'')+
       /* the old built-in melodies and chord tides are gone (Dec 10): generic, they lowered the sound */
       (J.samples?'<div class="rrow2" id="jSampRow"><span class="rlab">Sounds</span><div id="jSamps" class="rchips tight" style="justify-content:center;margin:4px 0;flex:1"></div></div>':'')+
@@ -17369,8 +17484,8 @@ function renderBreathwork(opts){opts=(opts&&!(opts instanceof Event))?opts:{};if
   const cueKill=()=>{if(cueOut){try{const a=ac(),n=a.currentTime;cueOut.gain.cancelScheduledValues(n);cueOut.gain.setValueAtTime(cueOut.gain.value,n);cueOut.gain.linearRampToValueAtTime(0,n+0.15);const o=cueOut;setTimeout(()=>{try{o.disconnect();}catch(e){}},300);}catch(e){}cueOut=null;}};
   teardown=()=>{running=false;if(raf)cancelAnimationFrame(raf);if(hrRAF)cancelAnimationFrame(hrRAF);cueKill();endKill();medStop();try{bgKeep(false);}catch(e){}};
   function cycleLen(P){return P.phases.reduce((a,b)=>a+b[1],0);}
-  function draw(){const P=BREATH[pi],adv=isAdv(),showHR=adv||sensEver()||draw.hr;
-    const BR_D={coherent:"Balance · about 5½ breaths a minute",box:"Steady and focused",478:"Relax and get sleepy","calm":"Unwind with long out-breaths"};
+  function draw(){resApply();const P=BREATH[pi],adv=isAdv(),showHR=adv||sensEver()||draw.hr;
+    const BR_D={coherent:resRate()?"Your rate · "+resRate()+" breaths a minute":"Balance · about 5½ breaths a minute",box:"Steady and focused",478:"Relax and get sleepy","calm":"Unwind with long out-breaths"};
     const set='<div class="czSec">Session</div>'+
       '<div class="rrow2"><span class="rlab">Length</span><span class="rchips tight" id="brMins"></span></div>'+
       '<div class="czSec">Sound</div>'+
@@ -18391,13 +18506,13 @@ function sensEnsureTimer(){if(!SENS.timer)SENS.timer=setInterval(sensTick,1000);
 function sensState(){if(!M.connected)return "";const t=M.theta||0,a=M.alpha||0,b=M.beta||0;if(t>a&&t>b)return t>45?"drowsy / deep":"dreamy";if(a>=b)return "calm";return "focused";}
 function sensFmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 function sensUI(){const f=document.getElementById("sensFab");if(f){const on=HR.connected||M.connected,hr=bioHR(),hv=bioHRV();f.classList.toggle("on",on);f.classList.toggle("rec",SENS.rec);
-    f.innerHTML=on?"🫀 "+(hr?hr:"…")+(hv!=null?" · "+hv+"ms":"")+(M.connected?" · "+(sensState()||"🧠"):"")+(SENS.rec?' <span class="sdot"></span>':""):"🫀";}
+    f.innerHTML=on?"🫀 "+(hr?hr:"…")+(hv!=null?" · "+hv+"ms":hrSettleLeft()?" · "+hrSettleTxt():"")+(M.connected?" · "+(sensState()||"🧠"):"")+(SENS.rec?' <span class="sdot"></span>':""):"🫀";}
   const bf2=document.getElementById("brainFab");if(bf2){bf2.classList.toggle("on",M.connected);bf2.innerHTML=M.connected?"🧠 Calm "+Math.round(M.alpha)+"%":"🧠";}
   const p=document.getElementById("sensPanel");if(!p||p.hidden)return;const L=document.getElementById("sensLive");if(L){const hr=bioHR(),hv=bioHRV(),co=bioCoherence();
     const tile=(l,v)=>'<div class="stile"><div class="sl">'+l+'</div><div class="sv">'+v+'</div></div>';
-    L.innerHTML='<div class="sgrid">'+tile("Heart rate",hr?hr+" bpm":"—")+tile("HRV",hv!=null?hv+" ms":(HR.resyncAt&&performance.now()-HR.resyncAt<30000&&HR.connected?'<span style="font-size:.8rem">re-syncing…</span>':"—"))+tile("Coherence",co?Math.round(co.score/(1+co.score)*100)+"%":"—")+(M.connected?tile("Calm",Math.round(M.alpha)+"%")+tile("Dreamy",Math.round(M.theta)+"%")+tile("Focused",Math.round(M.beta)+"%"):"")+'</div>'+
+    L.innerHTML='<div class="sgrid">'+tile("Heart rate",hr?hr+" bpm":"—")+tile("HRV",hv!=null?hv+" ms"+(HRQ.pct>5?'<div style="font-size:.62rem;color:#f4b740;font-weight:700">noisy \u00b7 reseat clip</div>':""):HRQ.pct>20&&hrFresh()?'<span style="font-size:.8rem;color:#f4b740">Noisy signal</span>':hrSettleLeft()?'<span style="font-size:.8rem">'+hrSettleTxt()+'</span>':(HR.resyncAt&&performance.now()-HR.resyncAt<30000&&HR.connected?'<span style="font-size:.8rem">re-syncing…</span>':"—"))+tile("Coherence",co?Math.round(co.score/(1+co.score)*100)+"%":"—")+(M.connected?tile("Calm",Math.round(M.alpha)+"%")+tile("Dreamy",Math.round(M.theta)+"%")+tile("Focused",Math.round(M.beta)+"%"):"")+'</div>'+
       (SENS.rec?'<div class="snote" style="display:flex;align-items:center;gap:6px"><span class="sdot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5d6c"></span>Recording '+sensFmt((Date.now()-SENS.t0)/1000)+' · '+esc(sensActivity().split(" · ")[0])+'</div>':'');}
-  if(HR.connected||M.connected){let vz=document.getElementById("sensViz");if(!vz&&L){vz=document.createElement("div");vz.id="sensViz";vz.innerHTML=tgtHTML("sensTgt")+'<div class="snote" style="margin:8px 0 2px"><b>Heart rhythm</b> · last minute</div><canvas id="sensWv" style="width:100%;height:80px;display:block;border:1px solid var(--line,#3a3160);border-radius:10px;background:rgba(0,0,0,.25)"></canvas>'+ansHTML("sensAns")+hrvWavesHTML("sensWaves")+'<button class="mbtn" id="sensRst" style="flex:none;padding:5px 9px;font-size:.76rem">↺ Measure from now</button>';L.after(vz);document.getElementById("sensRst").onclick=()=>{BIO.t0=Date.now();tgtReset();ansPaint("sensAns");tgtPaint("sensTgt");};}
+  if(HR.connected||M.connected){let vz=document.getElementById("sensViz");if(!vz&&L){vz=document.createElement("div");vz.id="sensViz";vz.innerHTML=tgtHTML("sensTgt")+'<div class="snote" style="margin:8px 0 2px"><b>Heart rhythm</b> · last minute</div><canvas id="sensWv" style="width:100%;height:80px;display:block;border:1px solid var(--line,#3a3160);border-radius:10px;background:rgba(0,0,0,.25)"></canvas>'+ansHTML("sensAns")+hrvWavesHTML("sensWaves")+'<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mbtn" id="sensRst" style="flex:none;padding:5px 9px;font-size:.76rem">↺ Measure from now</button><button class="mbtn" id="sensRes" style="flex:none;padding:5px 9px;font-size:.76rem">🎯 Find my breathing rate'+(resRate()?' ('+resRate()+')':'')+'</button></div>'+hrvInfoHTML();L.after(vz);document.getElementById("sensRst").onclick=()=>{BIO.t0=Date.now();tgtReset();ansPaint("sensAns");tgtPaint("sensTgt");};document.getElementById("sensRes").onclick=()=>{unlockAudio();resOpen();};}
     if(vz){sensWave();ansPaint("sensAns");tgtPaint("sensTgt");if(!SENS.wvT||Date.now()-SENS.wvT>3000){SENS.wvT=Date.now();hrvWavesPaint("sensWaves");}}}
   const hb=document.getElementById("sensHRb");if(hb)hb.textContent=HR.connected?(HR.src==="camera"?"☝️ Camera ✓ · Stop":"❤️ Heart ✓ · Disconnect"):"❤️ Connect heart";const mb=document.getElementById("sensMb");if(mb)mb.textContent=M.connected?"🧠 Muse ✓ · Disconnect":"🧠 Connect Muse";
   const rb=document.getElementById("sensRec");if(rb)rb.textContent=SENS.rec?"■ Stop and save this session":"● Start recording";}
@@ -18498,14 +18613,14 @@ function brainPanelOpen(o){BRP.open=o;var p=document.getElementById("brainPanel"
 function rpxMake(src){var tl=src.tl,log=[];for(var i=0;i<tl.t.length;i++)log.push({t:src.startMs+tl.t[i]*1000,hr:tl.hr&&tl.hr[i]!=null?tl.hr[i]:null,hrv:tl.hrv&&tl.hrv[i]!=null?tl.hrv[i]:null,co:tl.co?tl.co[i]:null});
   var lh=[],rr=src.rr||[],rt=src.rrT||[];
   if(rr.length>=40){var end=rt[rt.length-1]||0;
-    for(var T2=130;T2<=end;T2+=10){var xs=[];for(var j=0;j<rr.length;j++){if(rt[j]>T2)break;if(rt[j]>T2-120)xs.push(rr[j]);}
+    for(var T2=130;T2<=end;T2+=10){var xs=[];for(var j=0;j<rr.length;j++){if(rt[j]>T2)break;if(rt[j]>T2-120&&rt[j]>=60)xs.push(rr[j]);}
       if(xs.length>=40){var sp=null;try{sp=hrvSpec(xs);}catch(e){}if(sp&&sp.lf!=null&&sp.hf!=null)lh.push({t:src.startMs+T2*1000,lf:sp.lf,hf:sp.hf});}}}
   return {startMs:src.startMs,hour:new Date(src.startMs).getHours(),tl:tl,rr:rr,rrT:rt,log:log,lh:lh,dur:tl.t.length?tl.t[tl.t.length-1]:0,tc:0,nowMs:src.startMs,hr:null,hrv:null,co:null,br:null,
     set:function(tc){this.tc=tc;this.nowMs=this.startMs+tc*1000;var t=this.tl.t,ix=0;while(ix<t.length-1&&t[ix+1]<=tc)ix++;
       var near=function(arr){if(!arr)return null;for(var k=ix;k>=0&&k>ix-8;k--){if(arr[k]!=null&&isFinite(arr[k]))return arr[k];}return null;};
-      var h2=near(this.tl.hr),v2=near(this.tl.hrv);this.hr=h2!=null?Math.round(h2):null;this.hrv=v2!=null?Math.round(v2):null;var cp=near(this.tl.co);
+      var h2=near(this.tl.hr),v2=tc<60?null:near(this.tl.hrv);this.hr=h2!=null?Math.round(h2):null;this.hrv=v2!=null?Math.round(v2):null;var cp=tc<60?null:near(this.tl.co);
       this.co=(cp!=null&&cp>=0&&cp<100)?{score:cp/(100-cp),freq:null}:null;this.br=(this.tl.br&&this.tl.br[ix])?this.tl.br[ix]:null;},
-    rrNow:function(){var out=[];for(var j2=0;j2<this.rr.length;j2++){if(this.rrT[j2]>this.tc)break;out.push(this.rr[j2]);}return out;}};}
+    rrNow:function(){var out=[];for(var j2=0;j2<this.rr.length;j2++){if(this.rrT[j2]>this.tc)break;if(this.rrT[j2]>=60)out.push(this.rr[j2]);}return out;}};}
 /* the whole journey on one time axis: stages, heart, brain — one playhead, tap to scrub */
 function rpJorPaint(R2,tc){var cv=document.getElementById("rpJor");if(!cv)return;var tl=R2.tl,W=cv.clientWidth||330,dpr=Math.min(2,window.devicePixelRatio||1);
   var hasBrain=(tl.ra||[]).some(function(v){return v!=null;})||(tl.rt||[]).some(function(v){return v!=null;});
@@ -18551,7 +18666,7 @@ function renderHrvReplay(src,label,backFn){if(toneRAF)cancelAnimationFrame(toneR
      for(var i=1;i<t.length-1;i++){var v=co[i];if(v==null||v<thr)continue;if(t[i]-last<180)continue;
        var ok=true;for(var j=Math.max(0,i-30);j<Math.min(t.length,i+30);j++){if(co[j]!=null&&co[j]>v){ok=false;break;}}
        if(ok){marks.push({t:t[i],txt:"⭐ "+sensFmt(t[i])+" · coherence "+Math.round(v)+"%"});last=t[i];}}
-     for(var k=1;k<R2.lh.length;k++){var a2=R2.lh[k-1],b2=R2.lh[k],rb=b2.hf>=b2.lf;if((a2.hf>=a2.lf)!==rb){var ts=(b2.t-R2.startMs)/1000;marks.push({t:ts,txt:"🔀 "+sensFmt(ts)+(rb?" → rest":" → effort")});}}
+     for(var k=1;k<R2.lh.length;k++){var a2=R2.lh[k-1],b2=R2.lh[k],rb=b2.hf>=b2.lf;if((a2.hf>=a2.lf)!==rb){var ts=(b2.t-R2.startMs)/1000;marks.push({t:ts,txt:"🔀 "+sensFmt(ts)+(rb?" → breathing wave":" → baroreflex wave")});}}
      marks.sort(function(x,y){return x.t-y.t;});R2.marks=marks;
      return '<div class="site-note" style="margin:2px 0 2px;font-size:.72rem">Moments — tap to jump</div><div class="rchips tight" data-nocz style="flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 8px;padding-bottom:2px">'+(marks.length?marks.slice(0,40).map(function(m,i2){return '<button class="rchip sm" data-rpm="'+i2+'" style="flex:none">'+m.txt+'</button>';}).join(""):'<span class="site-note" style="margin:0;white-space:nowrap">none found — no coherence peaks or crossovers in this session</span>')+'</div>';})()
    +'<div class="site-note" style="margin:2px 0 2px;font-size:.72rem">The whole journey — stages · heart · brain</div>'
