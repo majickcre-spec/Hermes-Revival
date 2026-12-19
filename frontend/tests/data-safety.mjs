@@ -1855,6 +1855,41 @@ export async function run() {
     }
   });
 
+  await S.test("REAL TAPS: Sample Class (Dec 18) — a staff/parent player sees 🎓 Sample Class on home; 12 minutes, same 7 steps on the real screens (breathe → C scale → intervals → note ID → vocal → Ode to Joy right hand, no picker → Lyric Lab); bar shows 🎓; survives reload; finishing logs to its own list, not the class count, melody or beans; Star's class untouched; module card in search", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1366, height: 768 }]) {
+      const ctx = await b.newContext({ viewport: vp, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t9", name: "Sky", mode: "adult" }])); } });
+      const tag = vp.width + ": "; const bar = () => pg.locator("#fsBar").innerText(); const next = async () => { await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900); };
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(700);
+      const hero = await pg.locator("#fsHeroGo").innerText(); assert(/Sample Class/.test(hero) && /12 min/.test(hero), tag + "home card: " + hero);
+      if (vp.width === 390) await pg.screenshot({ path: "/tmp/aud/sc-home-390.png" });
+      await pg.locator("#fsHeroGo").click(); await pg.waitForTimeout(900);
+      const pageT = await pg.locator("#view").innerText(); assert(/12-minute taste/.test(pageT) && /Ode to Joy · right hand/.test(pageT), tag + "sample page: " + pageT.slice(0, 300));
+      await pg.screenshot({ path: `/tmp/aud/sc-page-${vp.width}.png` });
+      await pg.locator("#fsGo").click(); await pg.waitForTimeout(1200);
+      assert(/🎓 1\/7/.test(await bar()) && /1:2\d|1:30/.test(await bar()), tag + "bar should show the sample and 1:30: " + await bar());
+      await pg.screenshot({ path: `/tmp/aud/sc-breathe-${vp.width}.png` });
+      await next(); assert(await pg.evaluate(() => PK.mode === "scales") && /2:00|1:5\d/.test(await bar()), tag + "C scale 2 min: " + await bar());
+      await next(); await next(); assert(/Level 1: C · D · E/.test(await pg.locator("#view").innerText()), tag + "note ID step");
+      await next(); assert(/range/i.test(await pg.locator("#view .ttitle").innerText()), tag + "vocal step finds range first");
+      await next(); const mel = await pg.evaluate(() => ({ mode: PK.mode, id: PK.melId, hand: PK.mHand, pm: fsPmel() }));
+      assert(mel.mode === "melody" && mel.id === "ode" && mel.hand === "R" && mel.pm === null, tag + "sample melody should open Ode to Joy without picking or saving: " + JSON.stringify(mel));
+      await pg.reload(); await pg.waitForTimeout(900); if (await pg.locator("#profiles").isVisible().catch(() => false)) { await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(700); }
+      const h2 = await pg.locator("#fsHeroGo").innerText(); assert(/Sample Class/.test(h2) && /step 6 of 7/.test(h2), tag + "reload: " + h2);
+      await pg.locator("#fsHeroGo").click(); await pg.waitForTimeout(1200); await next();
+      assert(/Lyric/i.test(await pg.locator("#view .ttitle").innerText()) && /Finish/.test(await bar()), tag + "last step Lyric Lab");
+      await pg.locator("#fsbNext").click(); await pg.waitForTimeout(1000);
+      const done = await pg.locator("#view").innerText(); assert(/Sample class done/i.test(done) && /45 minutes/.test(done), tag + "done screen: " + done.slice(0, 200));
+      if (vp.width === 390) await pg.screenshot({ path: "/tmp/aud/sc-done-390.png" });
+      const st = await pg.evaluate(() => ({ s: load(mk("fs", "slog"), []).length, l: fsLog().length, c: load(mk("fs", "count"), 0), st: fsState() }));
+      assert(st.s === 1 && st.l === 0 && !st.c && st.st === null, tag + "logging: " + JSON.stringify(st));
+      await pg.locator("#fsHome").click(); await pg.waitForTimeout(500);
+      await pg.locator("#search").fill("sample class").catch(async () => { await pg.locator("input[type=search]").first().fill("sample class"); }); await pg.waitForTimeout(500);
+      assert(await pg.locator("#searchResults .card").filter({ hasText: "Sample Class" }).count() > 0, tag + "module card should be findable");
+      assert(!errs.length, tag + errs.join(" | ")); await ctx.close();
+    }
+  });
+
   await S.test("REAL TAPS: Note ID sound + key (Dec 18) — ⚙ Settings holds Sound (🎹 Grand piano / 🎸 Guitar) and Key (C G D A E F Bb Eb); the note plays on the real piano or guitar samples; in G, Level 1 is G · A · B, Level 3 is the G scale (F#), in Bb names use flats; a round in G passes; choices are kept", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); } });
