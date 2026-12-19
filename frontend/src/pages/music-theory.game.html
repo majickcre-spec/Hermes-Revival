@@ -4553,7 +4553,7 @@ function swTarget(song,sec){if(!sec.same)return null;const t=song.sections.find(
 function swLinesOf(song,sec){const t=swTarget(song,sec);return t?t.lines:sec.lines;}
 function swSecName(song,sec){if(swTarget(song,sec))return sec.tag+" (repeat)";const same=song.sections.filter(x=>x.tag===sec.tag&&!swTarget(song,x));return same.length>1?sec.tag+" "+(same.indexOf(sec)+1):sec.tag;}
 /* Dec 17: bars per line belongs to each song (songs without their own use the old shared setting) */
-function swBars(){const D=swData(),s=D.songs&&D.songs.find(x=>x.id===D.cur);return (s&&s.bars)||D.bars||1;}
+function swBars(){const D=swData(),s=D.songs&&D.songs.find(x=>x.id===D.cur),own=(s&&s.bars)||D.bars||1,c=s&&s.cad&&typeof SW_CADP!=="undefined"&&SW_CADP[s.cad];return c&&c.bars?Math.max(c.bars,own):own;}
 function swSteps(){return swBars()*16;}
 function swS16(){return 60/(swSong().bpm||90)/4;}
 function swNoteName(m){return ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][((m%12)+12)%12];}
@@ -5084,13 +5084,15 @@ function swAnchorSet(A){if(!A)return;const el=view.querySelector(A.sel);if(!el)r
    Words fit the rhythm: each word's natural stress (CMU pronouncing dictionary, /data/stress.txt) picks where the long notes and beats land;
    ⚙ → Lock the rhythm keeps the genre's pocket fixed and underlines the syllables that fight it. ===== */
 var SW_CADS=[{k:"mel",l:"Melody"},{k:"soul",l:"Soulful",g:"Singer-songwriter"},{k:"pop",l:"Pop",g:"Pop"},{k:"rnb",l:"R&B",g:"R&B / Soul"},{k:"alt",l:"Alternative",g:"Alternative"},{k:"hiphop",l:"Hip-hop",g:"Hip-hop"},
-  {k:"rock",l:"Rock",g:"Rock"},{k:"country",l:"Country",g:"Country"},{k:"gospel",l:"Gospel",g:"Gospel"},{k:"funk",l:"Funk",g:"Funk"},{k:"reggae",l:"Reggae",g:"Reggae"},{k:"edm",l:"EDM"}];
+  {k:"rock",l:"Rock",g:"Rock"},{k:"country",l:"Country",g:"Country"},{k:"gospel",l:"Gospel",g:"Gospel"},{k:"funk",l:"Funk",g:"Funk"},{k:"reggae",l:"Reggae",g:"Reggae"},{k:"edm",l:"EDM"},{k:"house",l:"Melodic house"}];
 /* per genre, in 16ths of one bar: st = where the phrase starts, g = the grid (2 = 8ths, 1 = 16ths), lg = how much longer a stressed syllable is,
    rest = air left at the end, tail = last syllable holds to the rest, back = crammed into the end of the bar, beat = stressed syllables pulled onto the beat,
    lo–hi = the syllable count that sits comfortably */
 var SW_CADP={soul:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},rnb:{st:0,g:2,lg:2,rest:2,tail:1,lo:5,hi:9},gospel:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},country:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},
   pop:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:6,hi:9},rock:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:5,hi:8},alt:{st:2,g:2,lg:2,rest:2,tail:1,off:1,lo:5,hi:8},reggae:{st:2,g:2,lg:2,rest:2,tail:0,off:1,lo:5,hi:8},
-  hiphop:{st:0,g:1,lg:1,rest:2,back:1,lo:8,hi:14},funk:{st:0,g:1,lg:2,rest:2,back:1,lo:7,hi:12},edm:{st:0,g:2,lg:1,rest:0,beat:1,lo:6,hi:8}};
+  hiphop:{st:0,g:1,lg:1,rest:2,back:1,lo:8,hi:14},funk:{st:0,g:1,lg:2,rest:2,back:1,lo:7,hi:12},edm:{st:0,g:2,lg:1,rest:0,beat:1,lo:6,hi:8},
+  /* Dec 19: melodic house — every line stretched over 2 bars: quarter-note syllables, half-note stresses on the beat, a long held last word, air before the next line */
+  house:{st:0,g:2,lg:2,rest:4,tail:1,beat:1,bars:2,mel:"house",lo:4,hi:7}};
 function swCadKey(song){const k=song&&song.cad;return k&&SW_CADP[k]?k:"mel";}
 /* word stress: 1 = stressed, 0.5 = secondary, 0 = weak */
 var SWS={db:null,ld:false};
@@ -5118,6 +5120,8 @@ function swCadFit(n,str,ck,steps,lock){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math
   return on.map((o,i)=>({step:+o.toFixed(3),len:Math.max(0.5,+d[i].toFixed(3)),strong:!!S[i]}));}
 function swCadNotes(song,tag,li,text){const sy=swLineSyl(text),n=sy.length;if(!n)return [];const ck=swCadKey(song),fit=swCadFit(n,sy.map(x=>x.s),ck,swSteps(),!!song.cadLock);
   const mel=swLineNotes0(song,tag,li,text),K=swKey(song),rt=(K.root+12)%12,root=60+rt-(rt>6?12:0),sc=K.minor?[0,3,7,10,12]:[0,4,7,9,12];
+  if((SW_CADP[ck]||{}).mel==="house"&&!mel.length){const P=K.minor?[0,3,5,7,10,12,15]:[0,2,4,7,9,12,14],pk=fit.reduce((a,f,i)=>f.strong?i:a,Math.floor(n/2)),base=li%2?1:2;
+    return fit.map((f,i)=>{let d=i===n-1?(li%2?0:3):i<=pk?base+Math.round((i/Math.max(1,pk))*(f.strong?3:2)):Math.max(0,base+3-Math.round(((i-pk)/Math.max(1,n-1-pk))*3));return {midi:root+P[Math.min(P.length-1,d)],step:f.step,len:f.len,strong:f.strong};});}
   return fit.map((f,i)=>({midi:mel[i]?mel[i].midi:root+(f.strong?sc[(i%3)+1]:0),step:f.step,len:f.len,strong:f.strong}));}
 function swViewOf(song){const D=swData();return (song&&song.view)||D.view||"clean";}
 function swSetView(v){const D=swData();D.view=v;D.songs.forEach(s=>{delete s.view;});swSave();}
@@ -5185,6 +5189,7 @@ function swCleanDraw(D,song){swStressLoad();const ck=swCadKey(song),lk=swLoopKey
     '<div class="sw-sub" id="swRecMsg" data-nocz>'+swRecNoteHTML()+'</div>'+secs+
     '<div class="lc-adds">'+(SW.lcAdd?["Intro","Verse","Pre-Chorus","Chorus","Bridge","Outro"].map(t=>'<button data-add="'+t+'">+ '+t+'</button>').join(""):'<button id="lcAddS">+ Section</button>')+'</div></div>';
   swCleanWire(D,song);swCleanFollow();
+  {const tb=view.querySelector("#lcv .lc-tabs"),on=tb&&tb.querySelector(".lc-tab.on");if(on)tb.scrollLeft=Math.max(0,on.offsetLeft-tb.offsetLeft-tb.clientWidth/2+on.offsetWidth/2);}
   if(SW.lcEdit){const el=view.querySelector('#lcv .lc-ln.ed .lc-in');if(el&&!SW.lcNoFocus){el.focus();const p=el.value.length;try{el.setSelectionRange(p,p);}catch(e){}}SW.lcNoFocus=false;}}
 function swAddSecWire(song){view.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const tag=b.dataset.add,sec=swSec(tag);const prev=(tag==="Chorus"||tag==="Pre-Chorus")&&song.sections.find(x=>x.tag===tag&&!x.same&&x.lines.some(l=>l.t.trim()));if(prev){sec.same=prev.id;sec.lines=[];}if(tag==="Intro"){const k=song.sections.filter(x=>x.tag==="Intro").length;song.sections.splice(k,0,sec);if(song.guide&&song.guide.map){song.guide.map[sec.id]=0;}}else song.sections.push(sec);if(!prev)SW.active={s:sec.id,l:0};SW.lcAdd=false;if(!prev&&swViewOf(song)==="clean")SW.lcEdit={s:sec.id,l:0};swSave();swDraw();if(!prev&&swViewOf(song)!=="clean")swFocus();});}
 function swRecNoteWire(D,song){
@@ -5232,7 +5237,7 @@ function swCleanSheet(D,song){let sh=document.getElementById("lcSheet");if(sh)sh
   const draw=()=>{sh.innerHTML='<div class="lc-sht" role="dialog" aria-label="Lyric Lab settings"><div class="lc-shh"><b>⚙ Settings</b><button class="lc-x" id="lcShX" aria-label="Close">✕</button></div>'+
     '<div class="lc-g"><div class="lc-gl">Rhythm</div>'+seg([["fit","Words fit the rhythm"],["lock","Lock the rhythm"]],song.cadLock?"lock":"fit","lcr")+'<div class="lc-hint">'+(song.cadLock?"The genre’s pocket stays put — write to fit it. Wavy red = a word fighting the beat.":"Long notes and beats follow how you’d say the words.")+'</div></div>'+
     '<div class="lc-g"><div class="lc-gl">Tempo · '+(song.bpm||90)+' BPM</div>'+seg([["-4","− 4"],["-1","− 1"],["1","+ 1"],["4","+ 4"]],"","lcbpm")+'</div>'+
-    '<div class="lc-g"><div class="lc-gl">Each line is</div>'+seg([[1,"1 bar"],[2,"2 bars (half time)"]],swBars(),"lcbars")+'</div>'+
+    '<div class="lc-g"><div class="lc-gl">Each line is</div>'+seg([[1,"1 bar"],[2,"2 bars (half time)"]],swBars(),"lcbars")+((SW_CADP[swCadKey(song)]||{}).bars?'<div class="lc-hint">Melodic house always stretches a line over 2 bars.</div>':'')+'</div>'+
     '<div class="lc-g"><div class="lc-gl">Click</div>'+seg([["on","While I sing"],["off","Off"]],D.recClick!==false?"on":"off","lcclk")+'</div>'+
     (act?'<div class="lc-g"><div class="lc-gl">Rhyme scheme · '+swEsc(swSecName(song,act))+'</div>'+seg(SW_RHYMES.map(r=>[r,r==="free"?"Free":r]),swScheme(song,act),"lcsch")+'</div>':'')+
     '<div class="lc-g"><div class="lc-gl">Practice</div><button class="lc-big" id="lcCoach">🎤 Vocal coach'+(act?' · '+swEsc(swSecName(song,act)):'')+'</button></div>'+
@@ -6881,7 +6886,26 @@ function renderIdeaLabOld(){
   });
 }
 /* ===== LYRIC LAB helpers: syllable split, melody voices, hook-theory analysis ===== */
-function sylSplit(word){var core=(word||"").toLowerCase().replace(/[^a-z']/g,"");if(!core)return [word];var n=sylCount(core);if(n<=1)return [word];var idxs=[],m,re=/[aeiouy]+/g;while((m=re.exec(core)))idxs.push(m.index+m[0].length);var cuts=idxs.slice(0,Math.min(n-1,idxs.length)),parts=[],prev=0;cuts.forEach(function(c){parts.push(word.slice(prev,c));prev=c;});parts.push(word.slice(prev));return parts.filter(function(x){return x;});}
+function sylSplit(word){var core=(word||"").toLowerCase().replace(/[^a-z']/g,"");if(!core)return [word];var n=sylCount(core);if(n<=1)return [word];
+  if(/^every/.test(core)&&word.length>=5){var rest=word.slice(5),head=[word.slice(0,2),word.slice(2,5)];return rest?head.concat(sylSplit(rest)):head;}
+  /* Dec 19: cuts where a singer breaks the word — hold-ing, count-ing, chil-dren, lone-ly, hap-py — same number of syllables as before */
+  var G=[],m,re=/[aeiouy]+/g;while((m=re.exec(core))){if(m.index===0&&m[0]==="y"&&core.length>1)continue;G.push({a:m.index,b:m.index+m[0].length,v:m[0]});}
+  if(G.length>n){var last=G[G.length-1];if(last.v==="e"&&last.b===core.length&&G.length>1)G.pop();}
+  for(var k=G.length-2;k>0&&G.length>n;k--){if(G[k].v==="e"&&G[k].b<core.length)G.splice(k,1);}
+  while(G.length>n)G.splice(G.length-2,1);
+  var BL=/^(bl|br|cl|cr|dr|fl|fr|gl|gr|pl|pr|sc|sk|sl|sm|sn|sp|st|sw|tr|tw|wr|thr|str|spr|scr|squ|shr|chr)$/,cuts=[];
+  for(var i=0;i<G.length-1;i++){var e=G[i].b,v=G[i+1].a,C=core.slice(e,v),c;
+    if(i===G.length-2&&/ings?$/.test(core)&&core.length-(/s$/.test(core)?4:3)>=e&&core.length-(/s$/.test(core)?4:3)<=v)c=core.length-(/s$/.test(core)?4:3);
+    else if(C.indexOf("e")>=0)c=e+C.indexOf("e")+1;
+    else if(!C.length||C.length===1)c=(C==="x")?e+1:e;
+    else if(C.length===2&&/^(ck|ng)$/.test(C))c=e+2;
+    else if(C.length===2&&/^(th|sh|ch|ph|wh|gh)$/.test(C))c=e;
+    else if(C.length>=3&&BL.test(C.slice(1)))c=e+1;
+    else if(C.length>=3&&BL.test(C.slice(-2)))c=v-2;
+    else c=e+1;
+    if(c<=(cuts.length?cuts[cuts.length-1]:0)||c>=core.length)c=Math.min(core.length-1,Math.max((cuts.length?cuts[cuts.length-1]:0)+1,e));cuts.push(c);}
+  var parts=[],prev=0;cuts.forEach(function(c){parts.push(word.slice(prev,c));prev=c;});parts.push(word.slice(prev));parts=parts.filter(function(x){return x;});
+  return parts.length===n?parts:(function(){var idxs=[],r2=/[aeiouy]+/g,mm;while((mm=r2.exec(core)))idxs.push(mm.index+mm[0].length);var cs=idxs.slice(0,Math.min(n-1,idxs.length)),ps=[],pv=0;cs.forEach(function(c){ps.push(word.slice(pv,c));pv=c;});ps.push(word.slice(pv));return ps.filter(function(x){return x;});})();}
 function lyricSyllables(text){var out=[];(text||"").replace(/\n/g," ").split(/\s+/).filter(Boolean).forEach(function(w){sylSplit(w).forEach(function(s){out.push(s);});});return out;}
 function noteValName(steps){var b=steps/4;if(b>=3.5)return "whole";if(b>=2.5)return "dotted half";if(b>=1.75)return "half";if(b>=1.25)return "dotted ♩";if(b>=0.875)return "quarter";if(b>=0.6)return "dotted ♪";if(b>=0.45)return "eighth";return "16th";}
 function melNote(midi,t,dur,voice){var f=midiToFreq(midi);if(voice!=="piano"&&SF.folder[voice]){if(!sfInstReady(voice))sfLoadInst(voice);if(sfPlayKey(voice,midi,t,dur,0.95))return;voice="keys";}if(voice==="piano"){playTone(f,t,dur);}else if(voice==="voice"){playSustain(f,t,dur,0.9);}else{try{var a=ac();prVoice(a,pianoMaster(a),a.currentTime+t,midi,dur,voice,100);}catch(e){playTone(f,t,dur);}}}
@@ -13462,7 +13486,10 @@ const BIO_CARDS=[
  {ic:"🌍",title:"Schumann Resonance",blurb:"The 7.83 Hz Schumann resonance made audible, with its intensity following today's planetary geomagnetic activity (NOAA Kp index).",go:()=>renderEarthFreq()}
 ];
 /* ===== SONGWRITING — structure, parts, rhyme, prosody + Lyric Lab (syllables, rhyme finder, coach) ===== */
-function sylCount(w){w=(w||"").toLowerCase().replace(/[^a-z]/g,"");if(!w)return 0;if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,"");w=w.replace(/^y/,"");const m=w.match(/[aeiouy]{1,2}/g);return m?Math.max(1,m.length):1;}
+function sylCount(w){w=(w||"").toLowerCase().replace(/[^a-z]/g,"");if(!w)return 0;if(w.length<=3)return 1;
+  /* Dec 19: "every" is sung as two (ev-ery); a silent e before -ly/-ful/-ness/-less/-ment isn't a syllable (lone-ly, hope-ful); eau/iou are one sound (beau-ti-ful, pre-cious) */
+  w=w.replace(/^every/,"evry").replace(/([^aeiou])e(ly|ful|fully|ness|less|ment|ments)$/,"$1$2").replace(/(eau|iou|eou)/g,"o");
+  w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,"");w=w.replace(/^y/,"");const m=w.match(/[aeiouy]{1,2}/g);return m?Math.max(1,m.length):1;}
 function lineSyl(line){return (line.trim().split(/\s+/).filter(Boolean)).reduce((a,w)=>a+sylCount(w),0);}
 function lastWord(line){const m=(line||"").trim().match(/[a-zA-Z']+(?=[^a-zA-Z']*$)/);return m?m[0]:"";}
 function rhymeKey(w){w=(w||"").toLowerCase().replace(/[^a-z]/g,"");const m=w.match(/[aeiouy]+[^aeiouy]*$/);return m?m[0]:w;}

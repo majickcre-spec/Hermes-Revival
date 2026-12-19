@@ -867,7 +867,7 @@ export async function run() {
     const r3 = await round("#kkNext"); assert(r3.who === "Ben" && r3.names.slice(-3).join() === "Ana,Ana,Ben", "“Ben's turn” should score Ben: " + JSON.stringify(r3));
     /* the board updates: one row per singer, the newest score shown, even when it's lower than a full board of old high scores */
     await pg.locator("#kkResX").click(); await pg.locator(".play-top .back:visible").first().click(); await pg.waitForTimeout(700);
-    const lb = await pg.locator(".kk-lb").innerText(); assert(/Ana/.test(lb) && /Ben/.test(lb) && /just now/.test(lb), "the board should show Ana and Ben and the newest score: " + lb);
+    const lb = await pg.locator(".kk-lb").first().innerText(); assert(/Ana/.test(lb) && /Ben/.test(lb) && /just now/.test(lb), "the board should show Ana and Ben and the newest score: " + lb);
     assert((lb.match(/Zed/g) || []).length === 1, "one row per singer, not one per attempt: " + lb);
     await pg.screenshot({ path: "/tmp/kk-turns.png" });
     assert(!errs.length, errs.join(" | ")); await ctx.close();
@@ -3086,7 +3086,7 @@ export async function run() {
     const c0 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts();
     assert(JSON.stringify(c0) === JSON.stringify(["go", "on", "and", "on"]), "4 syllables, one a beat: " + JSON.stringify(c0));
     const c1 = await pg.locator('.sw-line[data-l="1"] .sw-cad .sw-cb b').allInnerTexts();
-    assert(c1.length === 4 && /^the mou-?$/.test(c1[0]) && /tall/.test(c1[2]) && c1[3] === "·", "6 syllables on the 8ths, then a breath on beat 4: " + JSON.stringify(c1));
+    assert(c1.length === 4 && /^the moun?-?$/.test(c1[0]) && /tall/.test(c1[2]) && c1[3] === "·", "6 syllables on the 8ths, then a breath on beat 4: " + JSON.stringify(c1));
     await pg.locator('.sw-line[data-l="0"] .sw-t').click(); await pg.keyboard.press("End"); await pg.keyboard.type(" and on"); await pg.waitForTimeout(300);
     const c2 = await pg.locator('.sw-line[data-l="0"] .sw-cad .sw-cb b').allInnerTexts(); assert(c2.join(" ").split(" ").filter((x) => x !== "—" && x !== "·").length === 6 && c2[0] === "go on", "didn't update as you type: " + JSON.stringify(c2));
     await pg.evaluate(() => { const v = swSong().sections[0]; v.how = "rap"; swSave(); swDraw(); }); await pg.waitForTimeout(300);
@@ -3159,7 +3159,7 @@ export async function run() {
     await ctx.close(); }
   });
 
-  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; Lock the rhythm underlines a fighting word; 🔁 loops a line then the section then off; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
+  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 loops a line then the section then off; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takeMeta: { x: { at: { 0: 1 } } } }); delete s0.view;
     const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "cv1" } }); pg.on("pageerror", (e) => errs.push(e.message));
@@ -3178,6 +3178,16 @@ export async function run() {
     assert(fit.cad === "soul" && fit.g === "Singer-songwriter", "tab sets the cadence + genre: " + JSON.stringify(fit));
     assert(fit.ns.length === 5 && fit.ns[2][2] && fit.ns[4][2] && fit.ns[2][0] % 4 === 0 && fit.ns[4][0] % 4 === 0 && fit.ns[2][1] > fit.ns[1][1], "RIGHT and WRONG should be long and on the beat: " + JSON.stringify(fit.ns));
     await pg.screenshot({ path: "/tmp/aud/lc-soul-390.png" });
+    /* words split where a singer breaks them */
+    assert(/hold\s*-\s*ing/.test(await pg.locator("#lcv .lc-ln").nth(0).innerText()) && /ev\s*-\s*ery/.test(await pg.locator("#lcv .lc-ln").nth(2).innerText()), "hold-ing and ev-ery: " + await pg.locator("#lcv .lc-ln").nth(0).innerText());
+    /* Melodic house: each line stretched over 2 bars, nothing quicker than a quarter note, the line resolves */
+    await pg.locator('[data-cad="house"]').scrollIntoViewIfNeeded(); await pg.locator('[data-cad="house"]').click(); await pg.waitForTimeout(700);
+    const hs = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0], K = swKey(sg); return { steps: swSteps(), bars: sg.bars, lines: [0, 1, 2, 3].map((li) => swLineNotes(sg, sec.tag, li, sec.lines[li].t).map((n) => [n.step, n.len, n.midi % 12])), root: (K.root + 12) % 12 }; });
+    assert(hs.steps === 32 && hs.bars !== 2, "house lines take 2 bars without changing the song's own setting: " + JSON.stringify(hs).slice(0, 200));
+    assert(hs.lines.every((ns) => ns.every((n, i) => i === 0 || n[0] - ns[i - 1][0] >= 3.99)), "no syllable quicker than a quarter note: " + JSON.stringify(hs.lines));
+    assert(hs.lines[1][hs.lines[1].length - 1][2] === hs.root, "an even line comes home to the root: " + JSON.stringify(hs.lines[1]));
+    await pg.screenshot({ path: "/tmp/aud/lc-house-390.png" });
+    await pg.locator('[data-cad="soul"]').scrollIntoViewIfNeeded(); await pg.locator('[data-cad="soul"]').click(); await pg.waitForTimeout(500);
     /* edit one line */
     await pg.locator("#lcv .lc-ln").nth(1).click(); await pg.waitForTimeout(500);
     assert((await pg.locator("#lcv .lc-in").count()) === 1 && /rhyme with/.test(await pg.locator("#lcv .lc-ln.ed").innerText()), "only that line opens for editing, with its rhyme partner");
@@ -5296,7 +5306,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     const r2 = await pg.locator("#kkRes").innerText(), s2 = +(r2.match(/\n(\d+)\n/) || [])[1];
     assert(/Guest/.test(r2) && s2 < s1 - 20, "wrong notes should score lower: " + s1 + " vs " + s2);
     // leaderboard
-    await pg.locator("#kkBoard").click(); await pg.waitForTimeout(400); const lb = await pg.locator(".kk-lb").innerText();
+    await pg.locator("#kkBoard").click(); await pg.waitForTimeout(400); const lb = await pg.locator(".kk-lb").first().innerText();
     assert(/👑 Sky/.test(lb) && /Guest/.test(lb), "tonight's leaderboard: " + lb);
     // a song without a melody: scored on the voice; locking the phone pauses, Stop still scores
     await pg.locator("#kkLink").fill("https://www.youtube.com/watch?v=zyxwvutsrqp"); await pg.locator("#kkTitle").fill("Voice Only"); await pg.locator("#kkAdd").click(); await pg.waitForTimeout(300);
