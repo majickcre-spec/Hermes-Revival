@@ -4657,7 +4657,7 @@ function swFit(tpl,s){let ns=(tpl||[]).map(n=>({midi:n.midi,step:n.step,len:n.le
   while(ns.length<s){let bi=-1;ns.forEach((n,i)=>{if(n.len>=2&&(bi<0||n.len>ns[bi].len))bi=i;});if(bi<0)break;const n=ns[bi],h=Math.floor(n.len/2);ns.splice(bi,1,{midi:n.midi,step:n.step,len:h},{midi:n.midi,step:n.step+h,len:n.len-h});}
   return ns;}
 function swScale(ns,S){const f=swSteps()/(S||16);return ns.map(n=>({midi:n.midi,step:Math.round(n.step*f),len:Math.max(1,Math.round(n.len*f))}));}
-function swLineNotes(song,tag,li,text){let ns=swLineNotes0(song,tag,li,text);if(!ns.length)return ns;const f=swFindLn(song,tag,li,text),steps=swSteps();
+function swLineNotes(song,tag,li,text){if(swCadKey(song)!=="mel"){const o=swCadNotes(song,tag,li,text),v0=(song&&song.vshift)||0;return v0?o.map(n=>Object.assign({},n,{midi:n.midi+v0})):o;}let ns=swLineNotes0(song,tag,li,text);if(!ns.length)return ns;const f=swFindLn(song,tag,li,text),steps=swSteps();
   let rr=null;if(f&&swHowL(f.sec,f.ln)==="rap"){rr=swRapRhythm(ns,f.ln);ns=rr||swRapFlow(ns);}
   const hold=(!rr&&f&&f.ln.hold)||{},prev=f&&li>0?f.sec.lines[li-1]:null,cin=prev&&swCarryOut(prev)?SW_CARRY:0;
   const out=(Object.keys(hold).length||cin)?swHoldLay(ns,hold,steps,cin):ns,vs=(song&&song.vshift)||0;
@@ -5079,10 +5079,187 @@ function swAnchorGet(){if(!view||view.hidden||SW.lib)return null;const vh=innerH
   if(t&&t.isConnected&&view.contains(t)){const c=t.closest("#swCtl"),ln=t.closest(".sw-line"),sc=t.closest(".sw-sec");if(c&&inView(c)){el=c;sel="#swCtl";}else if(ln&&inView(ln)){el=ln;sel='.sw-line[data-s="'+ln.dataset.s+'"][data-l="'+ln.dataset.l+'"]';}else if(sc&&inView(sc)){el=sc;sel='.sw-sec[data-sec="'+sc.dataset.sec+'"]';}}
   if(!el){for(const x of view.querySelectorAll(".sw-line")){if(inView(x)){el=x;sel='.sw-line[data-s="'+x.dataset.s+'"][data-l="'+x.dataset.l+'"]';break;}}}if(!el)return null;return {sel:sel,top:el.getBoundingClientRect().top};}
 function swAnchorSet(A){if(!A)return;const el=view.querySelector(A.sel);if(!el)return;const d=el.getBoundingClientRect().top-A.top;if(Math.abs(d)>1)window.scrollBy(0,d);}
+/* ===== ✨ CLEAN LYRIC LAB (Dec 19) — the main writing screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines.
+   Every older tool is still there: ⚙ → 🧰 All tools opens the full view. Songs, lines, melodies and takes are untouched — only the screen changed.
+   Words fit the rhythm: each word's natural stress (CMU pronouncing dictionary, /data/stress.txt) picks where the long notes and beats land;
+   ⚙ → Lock the rhythm keeps the genre's pocket fixed and underlines the syllables that fight it. ===== */
+var SW_CADS=[{k:"mel",l:"Melody"},{k:"soul",l:"Soulful",g:"Singer-songwriter"},{k:"pop",l:"Pop",g:"Pop"},{k:"rnb",l:"R&B",g:"R&B / Soul"},{k:"alt",l:"Alternative",g:"Alternative"},{k:"hiphop",l:"Hip-hop",g:"Hip-hop"},
+  {k:"rock",l:"Rock",g:"Rock"},{k:"country",l:"Country",g:"Country"},{k:"gospel",l:"Gospel",g:"Gospel"},{k:"funk",l:"Funk",g:"Funk"},{k:"reggae",l:"Reggae",g:"Reggae"},{k:"edm",l:"EDM"}];
+/* per genre, in 16ths of one bar: st = where the phrase starts, g = the grid (2 = 8ths, 1 = 16ths), lg = how much longer a stressed syllable is,
+   rest = air left at the end, tail = last syllable holds to the rest, back = crammed into the end of the bar, beat = stressed syllables pulled onto the beat,
+   lo–hi = the syllable count that sits comfortably */
+var SW_CADP={soul:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},rnb:{st:0,g:2,lg:2,rest:2,tail:1,lo:5,hi:9},gospel:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},country:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},
+  pop:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:6,hi:9},rock:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:5,hi:8},alt:{st:2,g:2,lg:2,rest:2,tail:1,off:1,lo:5,hi:8},reggae:{st:2,g:2,lg:2,rest:2,tail:0,off:1,lo:5,hi:8},
+  hiphop:{st:0,g:1,lg:1,rest:2,back:1,lo:8,hi:14},funk:{st:0,g:1,lg:2,rest:2,back:1,lo:7,hi:12},edm:{st:0,g:2,lg:1,rest:0,beat:1,lo:6,hi:8}};
+function swCadKey(song){const k=song&&song.cad;return k&&SW_CADP[k]?k:"mel";}
+/* word stress: 1 = stressed, 0.5 = secondary, 0 = weak */
+var SWS={db:null,ld:false};
+function swStressLoad(){if(SWS.db||SWS.ld)return;SWS.ld=true;fetch("/data/stress.txt").then(r=>r.ok?r.text():"").then(t=>{const m=new Map();t.split("\n").forEach(l=>{const i=l.indexOf(" ");if(i>0)m.set(l.slice(0,i),l.slice(i+1).trim());});SWS.db=m;try{if(document.getElementById("lcv")&&!document.querySelector("#lcv .lc-in"))swDraw();}catch(e){}}).catch(()=>{SWS.db=new Map();});}
+function swWordStress(w,k){const c=(w||"").toLowerCase().replace(/[’]/g,"'").replace(/[^a-z']/g,"");
+  if(k<=1)return [(SW_FN.has(c)||SW_WEAK[c]||/^(i|you|we|they|he|she|it|that|there|what|who)'/.test(c))?0:1];
+  const d=SWS.db&&SWS.db.get(c);
+  if(!d){let p=0;if(/^(a|be|re|de|un|in|con|com|dis|ex|for|mis|pre|pro|per|sus|em|en)[^aeiouy]/.test(c))p=1;if(/(tion|sion|cian|ical|ity|ic)$/.test(c))p=Math.max(0,k-2);if(/(ee|eer|oon|ese|ique|ette)$/.test(c))p=k-1;p=Math.min(k-1,p);return Array.from({length:k},(_,i)=>i===p?1:0);}
+  const a=d.split("").map(x=>x==="1"?1:x==="2"?0.5:0);if(a.length===k)return a;
+  const pi=Math.max(0,a.indexOf(1)),p=Math.round(pi*(k-1)/Math.max(1,a.length-1));return Array.from({length:k},(_,i)=>i===p?1:0);}
+function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
+/* the rhythm for n syllables in a genre: fit = long notes and beats follow the words' stress; lock = the genre's own alternating pocket */
+function swCadFit(n,str,ck,steps,lock){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math.max(1,Math.round(steps/16)),B=4*b;
+  const S=lock?str.map((_,i)=>(n-1-i)%2===0?1:0):str.map(s=>s>=1?1:0);
+  /* first try to keep the long notes: give up the air at the end before shortening stressed notes, then go to a faster grid, then squeeze */
+  let g=P0.g*b,lg=P0.lg,rest=P0.rest*b,st0=P0.st*b,ok=false;const tot=(G,L)=>S.reduce((a,s)=>a+(s?L:1),0)*G;
+  for(const G of [g,g/2,g/4].filter(x=>x>=0.5)){for(const L of lg>1?[lg,1]:[1]){for(const R of [rest,Math.min(rest,2*b),0]){for(const S0 of st0?[st0,0]:[0]){if(tot(G,L)<=steps-S0-R){g=G;lg=L;rest=R;st0=S0;ok=true;break;}}if(ok)break;}if(ok)break;}if(ok)break;}
+  let d=S.map(s=>(s?lg:1)*g),T=d.reduce((a,x)=>a+x,0);if(T>steps){const f=steps/T;d=d.map(x=>x*f);T=steps;st0=0;rest=0;}
+  let st=P0.back?Math.max(0,steps-rest-T):st0;if(st+T>steps)st=Math.max(0,steps-T);
+  /* on-the-beat genres (and fitted words): try each start on the grid inside the first beat and keep the one that lands the most stressed syllables on a beat */
+  if(!lock&&!P0.back&&!P0.off){let best=st,bs=-1;for(let o=0;o<B&&o+T<=steps-(P0.tail?0:0);o+=g){if(o>st0+B)break;let t=o,sc=0;for(let i=0;i<n;i++){const onb=Math.abs(t%B)<0.01;if(S[i]&&onb)sc+=2;else if(!S[i]&&onb&&i>0)sc-=0.5;t+=d[i];}if(o+T>steps-rest+0.01)sc-=3;sc-=o*0.01;if(sc>bs){bs=sc;best=o;}}st=best;}
+  const on=[];let t=st;d.forEach(x=>{on.push(t);t+=x;});
+  if(!lock&&!P0.back&&!P0.off){for(let i=0;i<n;i++){if(!S[i])continue;const r=on[i]%B;if(r<0.01||r>B-0.01)continue;const dl=B-r,lim=steps-Math.min(rest,b),end=on[n-1]+d[n-1]+dl,cut=Math.max(0,end-lim);if(dl<=g+0.01&&(cut===0||d[n-1]-cut>=g-0.01)&&!(cut>0&&i===n-1&&d[n-1]-cut<g)){for(let j=i;j<n;j++)on[j]+=dl;if(i>0)d[i-1]+=dl;d[n-1]-=cut;}}}
+  if(P0.tail&&!P0.back&&n){const endT=steps-rest,e=on[n-1]+d[n-1];if(e<endT)d[n-1]=endT-on[n-1];}
+  return on.map((o,i)=>({step:+o.toFixed(3),len:Math.max(0.5,+d[i].toFixed(3)),strong:!!S[i]}));}
+function swCadNotes(song,tag,li,text){const sy=swLineSyl(text),n=sy.length;if(!n)return [];const ck=swCadKey(song),fit=swCadFit(n,sy.map(x=>x.s),ck,swSteps(),!!song.cadLock);
+  const mel=swLineNotes0(song,tag,li,text),K=swKey(song),rt=(K.root+12)%12,root=60+rt-(rt>6?12:0),sc=K.minor?[0,3,7,10,12]:[0,4,7,9,12];
+  return fit.map((f,i)=>({midi:mel[i]?mel[i].midi:root+(f.strong?sc[(i%3)+1]:0),step:f.step,len:f.len,strong:f.strong}));}
+function swViewOf(song){const D=swData();return (song&&song.view)||D.view||"clean";}
+function swSetView(v){const D=swData();D.view=v;D.songs.forEach(s=>{delete s.view;});swSave();}
+const LC_CSS='<style>#lcv{max-width:720px;margin:0 auto;padding:2px 2px 140px}#lcv .lc-title{width:100%;background:none;border:0;color:#e8eaed;font:800 1.3rem system-ui;padding:2px 0;outline:none}'+
+ '#lcv .lc-sub{color:#767d8a;font:600 .8rem system-ui;margin:0 0 12px}#lcv .lc-tabs{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px;padding:1px}#lcv .lc-tabs::-webkit-scrollbar{display:none}'+
+ '#lcv .lc-tab{flex:0 0 auto;padding:10px 15px;border:1px solid #262b33;background:#171a1f;color:#8a919d;border-radius:999px;font:600 13px system-ui;cursor:pointer;white-space:nowrap}#lcv .lc-tab.on{color:#e8eaed;border-color:#4ea1ff;background:#19222e}'+
+ '#lcv .lc-player{display:flex;gap:8px;align-items:center;background:#171a1f;border:1px solid #262b33;border-radius:14px;padding:9px;position:sticky;top:0;z-index:6}'+
+ '#lcv .lc-play{flex:1;min-width:0;min-height:50px;border-radius:999px;border:0;background:#4ea1ff;color:#07101c;font:800 15px system-ui;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 14px}'+
+ '#lcv .lc-ic{flex:none;width:50px;height:50px;border-radius:50%;border:1px solid #2c323b;background:#0e1013;color:#e8eaed;font:700 18px system-ui;cursor:pointer;display:grid;place-items:center;padding:0}#lcv .lc-ic.on{border-color:#4ea1ff;color:#4ea1ff;background:#132030}'+
+ '#lcv .lc-ic.rec{color:#ff6b6b;width:auto;min-width:50px;padding:0 12px;border-radius:999px;font-size:15px;white-space:nowrap}#lcv .lc-ic.rec.on{background:#e5484d;color:#fff;border-color:#e5484d}#lcv .lc-note{color:#8a919d;font:600 12px ui-monospace,Menlo,monospace;margin:7px 4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}'+
+ '#lcv .lc-note button{background:none;border:0;color:#4b525d;font:700 12px system-ui;cursor:pointer;padding:4px}#lcv #swRecMsg:empty{display:none}#lcv #swRecMsg{margin:8px 0 0;text-align:center}'+
+ '#lcv .lc-sec{margin-top:16px}#lcv .lc-sh{display:flex;align-items:center;gap:8px;margin:0 0 2px}#lcv .lc-shb{background:none;border:0;color:#8a919d;font:800 .74rem system-ui;letter-spacing:.12em;text-transform:uppercase;padding:8px 4px;cursor:pointer}'+
+ '#lcv .lc-sec.act .lc-shb{color:#f0b429}#lcv .lc-sch{font:700 10px ui-monospace,Menlo,monospace;color:#b68cff;background:#2b2440;border-radius:5px;padding:2px 5px}'+
+ '#lcv .sw-line{background:none;border:0;border-left:3px solid transparent;border-radius:10px;margin:2px 0;padding:9px 12px;cursor:text;box-shadow:none}#lcv .sw-line.pl,#lcv .sw-line.ed{background:#1b2028;border-left-color:#4ea1ff}#lcv .sw-line.lp{border-left-color:#4ea1ff;box-shadow:none}#lcv .sw-line.recOn{border-left-color:#e5484d;box-shadow:none}'+
+ '#lcv .lc-lb{display:flex;gap:8px;align-items:center;font:600 11px ui-monospace,Menlo,monospace;color:#5a616d;margin-bottom:3px}#lcv .lc-lb .ok{color:#5fd3a0}#lcv .lc-lb .lg{color:#ff7b6b}#lcv .lc-lb .sh{color:#5a616d}'+
+ '#lcv .rl{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:5px;background:#2b2440;color:#b68cff;font:700 11px ui-monospace,Menlo,monospace}'+
+ '#lcv .lc-sy{font-size:21px;line-height:1.55;min-height:1.4em;color:#aeb5c0;letter-spacing:-.005em;overflow-wrap:anywhere}#lcv .lc-sy span{display:inline-block;padding:1px 2px;border-radius:4px}'+
+ '#lcv .lc-sy span.st{color:#f0b429;font-weight:700;background:#2b2209;box-shadow:inset 0 -2px 0 #6b5410}#lcv .lc-sy span.bad{text-decoration:underline wavy #ff7b6b;text-underline-offset:5px;text-decoration-thickness:1.5px}'+
+ '#lcv .lc-sy span.now{background:#f0b429;color:#140e00;box-shadow:none}#lcv .lc-sy .hy{color:#4b525d;padding:0}#lcv .lc-sy span.over{color:#ff7b6b;text-decoration:line-through}#lcv .lc-empty{color:#3f4650;font-style:italic;font-size:16px}'+
+ '#lcv .lc-in{width:100%;padding:10px;border:1px solid #4ea1ff;border-radius:9px;background:#0c0e11;color:#e8eaed;font:400 17px system-ui;outline:none}'+
+ '#lcv .lc-pv{margin-top:7px;padding:7px 9px;border-radius:8px;background:#101317;border:1px dashed #2a3039;font-size:19px}'+
+ '#lcv .lc-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:7px;font:600 11px ui-monospace,Menlo,monospace;color:#5a616d}#lcv .lc-row .ok{color:#5fd3a0}#lcv .lc-row .lg{color:#ff7b6b}'+
+ '#lcv .lc-rhy{color:#b68cff}#lcv .lc-rhy b{color:#d8c6ff}#lcv .lc-rb{padding:7px 11px;border:1px solid #3b3350;background:#1d1a26;color:#b68cff;border-radius:8px;font:600 12px system-ui;cursor:pointer}'+
+ '#lcv .lc-pool{margin-top:8px;padding:9px;border:1px solid #2f2a3d;border-radius:9px;background:#14121a;display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto;font:600 11px system-ui;color:#8d84a8}'+
+ '#lcv .lc-chip{padding:6px 9px;border:1px solid #39334a;background:#1b1824;color:#ddd4f0;border-radius:7px;font:500 14px system-ui;cursor:pointer}'+
+ '#lcv .lc-addl{background:none;border:0;color:#4b525d;font:600 13px system-ui;padding:8px 14px;cursor:pointer}#lcv .lc-adds{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin:20px 0 0}'+
+ '#lcv .lc-adds button{padding:8px 12px;border:1px solid #262b33;background:#171a1f;color:#8a919d;border-radius:999px;font:600 12px system-ui;cursor:pointer}'+
+ '@media (min-width:1800px){#lcv{max-width:1040px}#lcv .lc-sy{font-size:30px}#lcv .lc-lb{font-size:14px}#lcv .lc-tab{font-size:16px;padding:12px 18px}#lcv .lc-title{font-size:1.8rem}}'+
+ '#lcSheet{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#lcSheet .lc-sht{width:min(720px,100%);max-height:82vh;overflow:auto;background:#171a1f;border:1px solid #262b33;border-bottom:0;border-radius:18px 18px 0 0;padding:12px 16px calc(20px + env(safe-area-inset-bottom));color:#e8eaed;font:15px system-ui}'+
+ '#lcSheet .lc-shh{display:flex;align-items:center;margin-bottom:6px}#lcSheet .lc-shh b{font:800 15px system-ui}#lcSheet .lc-x{margin-left:auto;width:42px;height:42px;border-radius:50%;border:1px solid #2c323b;background:#0e1013;color:#e8eaed;font:700 16px system-ui;cursor:pointer}'+
+ '#lcSheet .lc-g{padding:10px 0;border-top:1px solid #222730}#lcSheet .lc-gl{font:700 11px ui-monospace,Menlo,monospace;color:#767d8a;margin-bottom:7px;text-transform:uppercase;letter-spacing:.08em}'+
+ '#lcSheet .lc-seg{display:flex;gap:6px;flex-wrap:wrap}#lcSheet .lc-seg button{padding:9px 12px;border:1px solid #2c323b;background:#0e1013;color:#aeb5c0;border-radius:9px;font:600 13px system-ui;cursor:pointer}#lcSheet .lc-seg button.on{border-color:#f0b429;color:#f0b429;background:#231c0c}'+
+ '#lcSheet .lc-hint{color:#767d8a;font-size:12.5px;margin-top:6px;line-height:1.4}#lcSheet .lc-big{width:100%;padding:13px;border-radius:11px;border:1px solid #2c323b;background:#0e1013;color:#e8eaed;font:700 14px system-ui;cursor:pointer;margin-top:6px;text-align:left}</style>';
+function swLcRange(song){const P=SW_CADP[swCadKey(song)];if(P)return [P.lo,P.hi];const m=song.mel&&Object.values(song.mel)[0];return [SW_SYL_LO,SW_SYL_HI];}
+/* the syllables of a line as spans: amber = long/strong note, wavy red = a stressed word on a weak note (or a weak one stuck on a long note when the rhythm is locked) */
+function swLcSylHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)return "";let ns=swLineNotes(song,sec.tag,li,t);if(!ns.length)ns=swPracNotes(song,sec,li,t);const nb=swBars(),B=4*nb,cad=swCadKey(song)!=="mel";
+  const minL=ns.length?Math.min.apply(null,ns.map(x=>x.len)):1;let h="";
+  sy.forEach((s,k)=>{const nt=ns[k],strong=nt?(nt.strong!=null?nt.strong:(nt.len>=Math.max(2*minL,2*nb)-0.01||Math.abs(nt.step%B)<0.01&&nt.len>minL)):false;
+    const bad=nt&&((s.s>=1&&!strong&&n>1)||(cad&&song.cadLock&&strong&&s.s===0&&n>1));
+    const sep=k===0?"":(s.k>0?'<span class="hy">-</span>':' ');h+=sep+'<span data-k="'+k+'" class="'+(nt?"":"over ")+(strong?"st ":"")+(bad?"bad":"")+'">'+swEsc(s.x)+'</span>';});
+  return h;}
+function swLcCount(song,n){const r=swLcRange(song);return {cls:n>r[1]?"lg":n<r[0]?"sh":"ok",txt:n+" syl"+(n>r[1]?" · long":"")};}
+function swLcPartner(song,sec,li){const sch=swScheme(song,sec);if(!sch||sch==="free")return null;const L=sch.length,blk=Math.floor(li/L),me=sch[li%L];for(let j=blk*L;j<li;j++)if(sch[j%L]===me)return j;return null;}
+function swLcLast(t){const w=(t||"").trim().split(/\s+/).filter(Boolean);return w.length?w[w.length-1].toLowerCase().replace(/[^a-z']/g,""):"";}
+function swLcLine(song,sec,li,ln,gi,ed,lk){const t=(ln.t||"").trim(),sch=swScheme(song,sec),let_=sch&&sch!=="free"?sch[li%sch.length]:"",n=llSylN(t),c=swLcCount(song,n),key=sec.id+":"+li;
+  const lb='<div class="lc-lb">'+(let_?'<span class="rl">'+let_+'</span>':'')+'bar '+(gi*swBars()+1)+(t?' · <b class="'+c.cls+'">'+c.txt+'</b>':'')+(lk&&lk.has(key)?' · 🔁':'')+'</div>';
+  if(!ed)return '<div class="sw-line lc-ln'+(lk&&lk.has(key)?' lp':'')+'" data-s="'+sec.id+'" data-l="'+li+'">'+lb+'<div class="lc-sy'+(t?'':' lc-empty')+'">'+(t?swLcSylHTML(song,sec,li,t):'tap to write')+'</div></div>';
+  const pj=swLcPartner(song,sec,li),pw=pj!=null?swLcLast((swLinesOf(song,sec)[pj]||{}).t):"";
+  return '<div class="sw-line lc-ln ed" data-s="'+sec.id+'" data-l="'+li+'">'+lb+'<input class="lc-in" value="'+swEsc(ln.t||"")+'" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="next" aria-label="Line '+(li+1)+'">'+
+    '<div class="lc-sy lc-pv">'+(t?swLcSylHTML(song,sec,li,t):'')+'</div><div class="lc-row"><span class="lc-cnt '+c.cls+'">'+(t?c.txt:"")+'</span>'+(pj!=null?'<span class="lc-rhy">rhyme with <b>'+swEsc(pw||"—")+'</b></span>':'')+
+    '<button class="lc-rb" data-lcrh="1">Rhymes</button></div><div class="lc-poolw"></div></div>';}
+function swCleanDraw(D,song){swStressLoad();const ck=swCadKey(song),lk=swLoopKeys(),ed=SW.lcEdit,A=swAllLines(song),gi={};A.forEach((x,i)=>gi[x.key]=i);const act=SW.active;
+  if(ed&&!song.sections.find(x=>x.id===ed.s))SW.lcEdit=null;
+  const secs=song.sections.map(sec=>{const ls=swLinesOf(song,sec),sch=swScheme(song,sec),rep=!!swTarget(song,sec);
+    return '<div class="lc-sec'+(act&&act.s===sec.id?' act':'')+'" data-sec="'+sec.id+'"><div class="lc-sh"><button class="lc-shb" data-lcsec="'+sec.id+'">'+swEsc(swSecName(song,sec))+'</button>'+(sch&&sch!=="free"?'<span class="lc-sch">'+sch+'</span>':'')+'</div>'+
+      ls.map((ln,li)=>swLcLine(song,sec,li,ln,gi[sec.id+":"+li]||0,!!(SW.lcEdit&&SW.lcEdit.s===sec.id&&SW.lcEdit.l===li),lk)).join("")+(rep?'':'<button class="lc-addl" data-lcaddl="'+sec.id+'">+ line</button>')+'</div>';}).join("");
+  const K=swKey(song),loopTxt=lk&&lk.size?swLoopName(song):"";
+  view.innerHTML=SW_CSS+LC_CSS+'<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">✍️ Lyric Lab</span><button class="rchip sm" id="swLibBtn" style="margin-left:auto;flex:none">🎵 My songs</button></div>'+
+    '<div id="lcv"><input class="lc-title" id="swTitle" value="'+swEsc(song.title||"")+'" placeholder="Song title" aria-label="Song title" autocomplete="off">'+
+    '<div class="lc-sub">'+swEsc(swKeyName(song))+' · '+(song.bpm||90)+' BPM · each line '+swBars()+(swBars()>1?' bars':' bar')+(song.cadLock?' · rhythm locked':'')+'</div>'+
+    '<div class="lc-tabs" role="tablist">'+SW_CADS.map(c=>'<button class="lc-tab'+(c.k===ck?' on':'')+'" role="tab" aria-selected="'+(c.k===ck)+'" data-cad="'+c.k+'">'+c.l+'</button>').join("")+'</div>'+
+    '<div class="lc-player"><button class="lc-play" id="swPlay">'+(SW.stopT?"■ Stop":"▶ Play")+'</button><button class="lc-ic'+(lk&&lk.size?' on':'')+'" id="lcLoop" aria-label="Loop" title="Loop a line or a section">🔁</button>'+
+    '<button class="lc-ic rec'+(SW.vrec?' on':'')+'" id="swRecB" aria-label="Record" title="Record">'+(SW.vrec?'■':'●')+'</button><button class="lc-ic" id="lcSet" aria-label="Settings">⚙</button></div>'+
+    (loopTxt?'<div class="lc-note">🔁 '+swEsc(loopTxt)+'<button id="lcLoopX" aria-label="Loop off">✕</button></div>':'')+
+    '<div class="sw-sub" id="swRecMsg" data-nocz>'+swRecNoteHTML()+'</div>'+secs+
+    '<div class="lc-adds">'+(SW.lcAdd?["Intro","Verse","Pre-Chorus","Chorus","Bridge","Outro"].map(t=>'<button data-add="'+t+'">+ '+t+'</button>').join(""):'<button id="lcAddS">+ Section</button>')+'</div></div>';
+  swCleanWire(D,song);swCleanFollow();
+  if(SW.lcEdit){const el=view.querySelector('#lcv .lc-ln.ed .lc-in');if(el&&!SW.lcNoFocus){el.focus();const p=el.value.length;try{el.setSelectionRange(p,p);}catch(e){}}SW.lcNoFocus=false;}}
+function swAddSecWire(song){view.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const tag=b.dataset.add,sec=swSec(tag);const prev=(tag==="Chorus"||tag==="Pre-Chorus")&&song.sections.find(x=>x.tag===tag&&!x.same&&x.lines.some(l=>l.t.trim()));if(prev){sec.same=prev.id;sec.lines=[];}if(tag==="Intro"){const k=song.sections.filter(x=>x.tag==="Intro").length;song.sections.splice(k,0,sec);if(song.guide&&song.guide.map){song.guide.map[sec.id]=0;}}else song.sections.push(sec);if(!prev)SW.active={s:sec.id,l:0};SW.lcAdd=false;if(!prev&&swViewOf(song)==="clean")SW.lcEdit={s:sec.id,l:0};swSave();swDraw();if(!prev&&swViewOf(song)!=="clean")swFocus();});}
+function swRecNoteWire(D,song){
+  view.querySelectorAll("[data-nbar]").forEach(b=>b.onclick=()=>{const sg=swSong(),d=+b.dataset.nbar*240/(sg.bpm||90);(SW.lastRec||[]).forEach(r=>{const m=sg.takeMeta&&sg.takeMeta[swTakeKey(sg,r.tag,r.tn)];if(m&&m.at)Object.keys(m.at).forEach(li=>{m.at[li]=Math.max(0,+(m.at[li]+d).toFixed(4));});});swSave();swDraw();const h=$("#swHear");if(h)h.click();});
+  view.querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{const d=+b.dataset.nudge*0.02,sg=swSong();(SW.lastRec||[]).forEach(r=>{const m=sg.takeMeta&&sg.takeMeta[swTakeKey(sg,r.tag,r.tn)];if(m&&m.at)Object.keys(m.at).forEach(k=>{m.at[k]=+Math.max(0,m.at[k]+d).toFixed(4);});});
+    save("mjk-swlatfix",+((+load("mjk-swlatfix",0)||0)+d).toFixed(3));SW.nudgeMs=Math.round(((SW.nudgeMs||0)/1000+d)*1000);swSave();swStopPlay();swDraw();const h=$("#swHear");if(h)h.click();});
+  if($("#swHear"))$("#swHear").onclick=()=>{const m=swMix();if(!(m.vox>0.05)){m.vox=0.8;swMixApply();}if(SW.stopT){SW.loopOn=false;swStopPlay();}swPlayMain();};if($("#swThrow"))$("#swThrow").onclick=swThrowLast;}
+function swCleanWire(D,song){
+  $("#eBack").onclick=()=>{swStopPlay();swRecStop();SW.lcEdit=null;SW.lib=true;swDraw();window.scrollTo(0,0);};
+  $("#swLibBtn").onclick=()=>{swStopPlay();swRecStop();SW.lcEdit=null;SW.lib=true;swDraw();window.scrollTo(0,0);};
+  const T=$("#swTitle");T.oninput=()=>{song.title=T.value;swSave();};
+  view.querySelectorAll("[data-cad]").forEach(b=>b.onclick=()=>{const k=b.dataset.cad,c=SW_CADS.find(x=>x.k===k);if(k==="mel")delete song.cad;else{song.cad=k;if(c&&c.g)song.genre=c.g;}swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}SW.lcNoFocus=true;swDraw();});
+  $("#swPlay").onclick=()=>{if(JAM&&JAM.on){swJamStop();return;}if(SW.vrec){SW.vrec.finish(true);return;}if(SW.stopT){SW.loopOn=false;swStopPlay();return;}swPlayMain();};
+  $("#swRecB").onclick=()=>{if(JAM&&JAM.on){if(!JAM.rec)swJamRec();else swJamStop();return;}if(SW.vrec){SW.vrec.finish(true);return;}SW.recNote="";SW.lcEdit=null;swRecTake();};
+  $("#lcLoop").onclick=()=>{const A=swAllLines(song);if(!A.length)return;const lk=swLoopKeys(),act=SW.active||{s:song.sections[0].id,l:0},secLines=A.map((x,i)=>({x,i})).filter(o=>o.x.sec.id===act.s);
+    const lineI=A.findIndex(x=>x.sec.id===act.s&&x.li===(act.l||0));
+    if(!lk||!lk.size){if(lineI>=0)swSetLoop(song,lineI,lineI);}else if(lk.size===1&&secLines.length>1)swSetLoop(song,secLines[0].i,secLines[secLines.length-1].i);else D.loop=0;
+    swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}SW.lcNoFocus=true;swDraw();};
+  if($("#lcLoopX"))$("#lcLoopX").onclick=()=>{D.loop=0;swSave();if(SW.stopT){SW.loopOn=false;swStopPlay();}SW.lcNoFocus=true;swDraw();};
+  $("#lcSet").onclick=()=>swCleanSheet(D,song);
+  if($("#lcAddS"))$("#lcAddS").onclick=()=>{SW.lcAdd=true;SW.lcNoFocus=true;swDraw();};
+  swAddSecWire(song);swRecNoteWire(D,song);
+  view.querySelectorAll("[data-lcsec]").forEach(b=>b.onclick=()=>{SW.active={s:b.dataset.lcsec,l:0};SW.lcEdit=null;swDraw();});
+  view.querySelectorAll("[data-lcaddl]").forEach(b=>b.onclick=()=>{const sec=song.sections.find(x=>x.id===b.dataset.lcaddl);if(!sec)return;sec.lines.push(swLine());SW.active={s:sec.id,l:sec.lines.length-1};SW.lcEdit={s:sec.id,l:sec.lines.length-1};swSave();swDraw();});
+  view.querySelectorAll("#lcv .lc-ln:not(.ed)").forEach(el=>el.onclick=()=>{if(SW.vrec)return;SW.active={s:el.dataset.s,l:+el.dataset.l};SW.lcEdit={s:el.dataset.s,l:+el.dataset.l};swDraw();});
+  const ed=view.querySelector("#lcv .lc-ln.ed");if(ed){const sec=song.sections.find(x=>x.id===ed.dataset.s),li=+ed.dataset.l,ls=swLinesOf(song,sec),inp=ed.querySelector(".lc-in");
+    const upd=()=>{const t=inp.value.trim(),n=llSylN(t),c=swLcCount(song,n);ed.querySelector(".lc-pv").innerHTML=t?swLcSylHTML(song,sec,li,t):"";const cn=ed.querySelector(".lc-cnt");cn.className="lc-cnt "+c.cls;cn.textContent=t?c.txt:"";
+      const lb=ed.querySelector(".lc-lb b");if(lb){lb.className=c.cls;lb.textContent=c.txt;}};
+    inp.oninput=()=>{if(/[\r\n]/.test(inp.value))inp.value=inp.value.replace(/[\r\n]+/g," ");ls[li].t=inp.value;swSave();upd();};
+    inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(li===ls.length-1&&!swTarget(song,sec))ls.push(swLine());if(li+1<ls.length){SW.active={s:sec.id,l:li+1};SW.lcEdit={s:sec.id,l:li+1};}else SW.lcEdit=null;swSave();swDraw();}
+      else if(e.key==="Escape"){SW.lcEdit=null;swDraw();}};
+    inp.onblur=()=>{setTimeout(()=>{const a=document.activeElement;if(!SW.lcEdit||!ed.isConnected)return;if(a&&ed.contains(a))return;if(SW._lcKeep){SW._lcKeep=false;return;}SW.lcEdit=null;swDraw();},180);};
+    ed.querySelectorAll("button").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.ontouchstart=()=>{SW._lcKeep=true;};});
+    ed.querySelector("[data-lcrh]").onclick=()=>{const pj=swLcPartner(song,sec,li),w=pj!=null?swLcLast(ls[pj].t):swLcLast(inp.value),pool=ed.querySelector(".lc-poolw");SW._lcKeep=false;
+      if(pool.innerHTML){pool.innerHTML="";inp.focus();return;}if(!w){pool.innerHTML='<div class="lc-pool">Write a word at the end of the line first.</div>';return;}
+      pool.innerHTML='<div class="lc-pool">Rhymes for <b style="color:#d8c6ff;margin:0 4px">'+swEsc(w)+'</b>…</div>';
+      swDM("rel_rhy="+encodeURIComponent(w)+"&max=60").then(j=>{const near=(j||[]).length<12?swDM("rel_nry="+encodeURIComponent(w)+"&max=40"):Promise.resolve([]);return near.then(k=>(j||[]).concat(k||[]));}).then(list=>{if(!pool.isConnected)return;
+        const ws=[...new Set(list.map(x=>x.word).filter(x=>/^[a-z' ]+$/i.test(x)))].slice(0,60);
+        pool.innerHTML='<div class="lc-pool">'+(ws.length?ws.map(x=>'<button class="lc-chip" data-w="'+swEsc(x)+'">'+swEsc(x)+'</button>').join(""):'No rhymes found for “'+swEsc(w)+'”')+'</div>';
+        pool.querySelectorAll(".lc-chip").forEach(c=>{c.onmousedown=e=>e.preventDefault();c.ontouchstart=()=>{SW._lcKeep=true;};c.onclick=()=>{SW._lcKeep=false;const parts=inp.value.trim().split(/\s+/).filter(Boolean);if(parts.length)parts[parts.length-1]=c.dataset.w;else parts.push(c.dataset.w);inp.value=parts.join(" ");ls[li].t=inp.value;swSave();upd();inp.focus();};});})
+        .catch(()=>{if(pool.isConnected)pool.innerHTML='<div class="lc-pool">Rhymes need the internet — try again when you’re online.</div>';});};}}
+/* ⚙: everything that isn't writing or playing lives here, folded away */
+function swCleanSheet(D,song){let sh=document.getElementById("lcSheet");if(sh)sh.remove();sh=document.createElement("div");sh.id="lcSheet";document.body.appendChild(sh);
+  const act=SW.active&&song.sections.find(x=>x.id===SW.active.s)||song.sections[0],seg=(arr,cur,attr)=>'<div class="lc-seg">'+arr.map(a=>'<button data-'+attr+'="'+a[0]+'" class="'+(String(cur)===String(a[0])?'on':'')+'">'+a[1]+'</button>').join("")+'</div>';
+  const draw=()=>{sh.innerHTML='<div class="lc-sht" role="dialog" aria-label="Lyric Lab settings"><div class="lc-shh"><b>⚙ Settings</b><button class="lc-x" id="lcShX" aria-label="Close">✕</button></div>'+
+    '<div class="lc-g"><div class="lc-gl">Rhythm</div>'+seg([["fit","Words fit the rhythm"],["lock","Lock the rhythm"]],song.cadLock?"lock":"fit","lcr")+'<div class="lc-hint">'+(song.cadLock?"The genre’s pocket stays put — write to fit it. Wavy red = a word fighting the beat.":"Long notes and beats follow how you’d say the words.")+'</div></div>'+
+    '<div class="lc-g"><div class="lc-gl">Tempo · '+(song.bpm||90)+' BPM</div>'+seg([["-4","− 4"],["-1","− 1"],["1","+ 1"],["4","+ 4"]],"","lcbpm")+'</div>'+
+    '<div class="lc-g"><div class="lc-gl">Each line is</div>'+seg([[1,"1 bar"],[2,"2 bars (half time)"]],swBars(),"lcbars")+'</div>'+
+    '<div class="lc-g"><div class="lc-gl">Click</div>'+seg([["on","While I sing"],["off","Off"]],D.recClick!==false?"on":"off","lcclk")+'</div>'+
+    (act?'<div class="lc-g"><div class="lc-gl">Rhyme scheme · '+swEsc(swSecName(song,act))+'</div>'+seg(SW_RHYMES.map(r=>[r,r==="free"?"Free":r]),swScheme(song,act),"lcsch")+'</div>':'')+
+    '<div class="lc-g"><div class="lc-gl">Practice</div><button class="lc-big" id="lcCoach">🎤 Vocal coach'+(act?' · '+swEsc(swSecName(song,act)):'')+'</button></div>'+
+    '<div class="lc-g"><button class="lc-big" id="lcCopy">📋 Copy lyrics</button><button class="lc-big" id="lcAll">🧰 All tools — melody, chords, backing track, mix, takes, key, bounce</button></div></div>';
+    sh.querySelector("#lcShX").onclick=close;
+    sh.querySelectorAll("[data-lcr]").forEach(b=>b.onclick=()=>{song.cadLock=b.dataset.lcr==="lock";if(!song.cadLock)delete song.cadLock;swSave();draw();});
+    sh.querySelectorAll("[data-lcbpm]").forEach(b=>b.onclick=()=>{song.bpm=Math.max(50,Math.min(160,(song.bpm||90)+(+b.dataset.lcbpm)));try{bkTempo(song);}catch(e){}swSave();draw();});
+    sh.querySelectorAll("[data-lcbars]").forEach(b=>b.onclick=()=>{song.bars=+b.dataset.lcbars;swSave();draw();});
+    sh.querySelectorAll("[data-lcclk]").forEach(b=>b.onclick=()=>{D.recClick=b.dataset.lcclk==="on";swSave();draw();});
+    sh.querySelectorAll("[data-lcsch]").forEach(b=>b.onclick=()=>{if(!song.rhyme)song.rhyme={};song.rhyme[act.tag]=b.dataset.lcsch;swSave();draw();});
+    sh.querySelector("#lcCoach").onclick=()=>{close();if(act)swCoach(act);};
+    sh.querySelector("#lcCopy").onclick=()=>{const txt=(song.title||"Untitled")+"\n\n"+song.sections.map(s=>"["+swSecName(song,s)+"]\n"+swLinesOf(song,s).map(l=>l.t).filter(Boolean).join("\n")).join("\n\n");try{navigator.clipboard.writeText(txt);sh.querySelector("#lcCopy").textContent="📋 Copied ✓";}catch(e){}};
+    sh.querySelector("#lcAll").onclick=()=>{sh.remove();swSetView("classic");SW.lcEdit=null;swDraw();window.scrollTo(0,0);};};
+  const close=()=>{sh.remove();if(SW.stopT){SW.loopOn=false;swStopPlay();}SW.lcNoFocus=true;swDraw();};
+  sh.onclick=e=>{if(e.target===sh)close();};draw();}
+/* the syllable being sung lights up gold, following the same clock the playback runs on */
+function swCleanFollow(){if(SW._lcf)return;SW._lcf=1;const tick=()=>{if(!document.getElementById("lcv")){SW._lcf=0;SW._lck=null;return;}let key=null,k=-1;
+  try{if(SW.stopT&&SW.t0){const rel=ac().currentTime-SW.t0,s16=swS16();let best=null;(SW.lastLines||[]).forEach(x=>{if(x.at<=rel+0.02&&(!best||x.at>=best.at))best=x;});
+    if(best&&rel-best.at<swSteps()*s16+0.05){const song=swSong(),sec=song.sections.find(z=>z.id===best.sec),ln=sec&&swLinesOf(song,sec)[best.li];if(ln){if(SW._lcNsK!==best.sec+":"+best.li+":"+ln.t){SW._lcNsK=best.sec+":"+best.li+":"+ln.t;SW._lcNs=swLineNotes(song,sec.tag,best.li,ln.t);if(!SW._lcNs.length)SW._lcNs=swPracNotes(song,sec,best.li,ln.t);}
+      (SW._lcNs||[]).forEach((n,i)=>{if(rel-best.at>=n.step*s16-0.03)k=i;});key=best.sec+":"+best.li;}}}}catch(e){}
+  const sig=key+"/"+k;if(sig!==SW._lck){SW._lck=sig;document.querySelectorAll("#lcv .lc-sy span.now").forEach(e=>e.classList.remove("now"));if(key&&k>=0){const p=key.split(":"),el=document.querySelector('#lcv .lc-ln[data-s="'+p[0]+'"][data-l="'+p[1]+'"] .lc-sy:not(.lc-pv) [data-k="'+k+'"]');if(el)el.classList.add("now");}}
+  requestAnimationFrame(tick);};requestAnimationFrame(tick);}
+
 function swDraw(){const A=swAnchorGet();swDraw0();try{swAnchorSet(A);}catch(e){}
   /* line boxes finish sizing a moment later: hold the spot through that too, unless you've scrolled since */
   if(A){const y=scrollY;[20,60,150,350].forEach(ms=>setTimeout(()=>{try{if(Math.abs(scrollY-y)<2||SW._anchY===scrollY){swAnchorSet(A);SW._anchY=scrollY;}}catch(e){}},ms));}if(!SW._tapW&&view){SW._tapW=1;view.addEventListener("pointerdown",e=>{SW._lastTap=e.target;},true);}}
-function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song=swSong();try{if(swUndoMoves(song))swSave();}catch(e){}swFindBar();swGuardBanner();if(SW.lib){swLibDraw();return;}if(!song.setup){swSetupDraw();return;}try{swAutoFit(song);}catch(e){}const act=SW.active;const setOpen=!!($("#swSet")&&$("#swSet").open);const seenTag={};
+function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song=swSong();try{if(swUndoMoves(song))swSave();}catch(e){}swFindBar();swGuardBanner();if(SW.lib){swLibDraw();return;}if(!song.setup){swSetupDraw();return;}if(swViewOf(song)=="clean"){try{swAutoFit(song);}catch(e){}swCleanDraw(D,song);return;}SW.lcEdit=null;try{swAutoFit(song);}catch(e){}const act=SW.active;const setOpen=!!($("#swSet")&&$("#swSet").open);const seenTag={};
   const secHTML=song.sections.map((sec,si)=>{const tgt=swTarget(song,sec),mel=song.mel[sec.tag],firstOfTag=!seenTag[sec.tag];seenTag[sec.tag]=1;
     const hd='<div class="sw-hd"><select class="sw-tag" aria-label="Section type">'+SW_TAGS.map(t=>'<option'+(t===sec.tag?" selected":"")+'>'+t+'</option>').join("")+'</select><select class="sw-rsch" aria-label="Rhyme scheme" style="background:rgba(255,255,255,.06);color:#cfd4de;border:1px solid rgba(255,255,255,.14);border-radius:8px;font:700 .72rem system-ui;padding:3px 4px">'+SW_RHYMES.map(r=>'<option value="'+r+'"'+(swScheme(song,sec)===r?" selected":"")+'>'+(r==="free"?"rhyme: free":r)+'</option>').join("")+'</select>'+(swSecName(song,sec)!==sec.tag?'<span class="sw-name">'+swEsc(swSecName(song,sec).slice(sec.tag.length).trim())+'</span>':'')+'<span style="flex:1"></span><button data-sa="play" aria-label="Play section">▶</button><button data-sa="up" aria-label="Move up"'+(si?"":" disabled")+'>↑</button><button data-sa="down" aria-label="Move down"'+(si<song.sections.length-1?"":" disabled")+'>↓</button><button data-sa="del" aria-label="Delete section">✕</button></div>';
     let melRow="";if(firstOfTag&&!tgt){if(SW.mp===sec.tag){const i=SW.pi[sec.tag]||0,c=swCand(song,sec.tag,i);melRow='<div class="sw-mp"><div class="sw-mlist">'+Array.from({length:swCands(song,sec.tag)+6},(_,j)=>{const cj=swCand(song,sec.tag,j);return '<button data-m="pick:'+j+'" class="'+(j===i?"sel":"")+'">'+swMelSvg(cj)+'<span>'+swEsc(cj.label.replace(/ in [A-G][#b]? (major|minor)$/,""))+'</span>'+swShapeNote(cj,song)+'<small>'+(cj.src==="sung"?"from your voice":(j===i?"▶ playing":"tap to hear"))+'</small></button>';}).join("")+'</div>'+(function(){const cur=song.mel[sec.tag],cS=c.S||16,sc=n=>({midi:n.midi,step:n.step*16/cS,len:n.len*16/cS});const two=(c.a||[]).map(sc).concat((c.b||[]).map(n=>{const x=sc(n);x.step+=16;return x;})),cmp=cur&&cur!==c?(cur.a||[]).map(n=>({midi:n.midi,step:n.step*16/(cur.S||16),len:n.len*16/(cur.S||16)})).concat((cur.b||[]).map(n=>({midi:n.midi,step:n.step*16/(cur.S||16)+16,len:n.len*16/(cur.S||16)}))):null;
@@ -5101,7 +5278,7 @@ function swDraw0(){if(JAM&&JAM.review){swJamDraw();return;}const D=swData(),song
         '<div class="sw-tools"><button data-a="play"'+(ln.t.trim()||ltk.length?"":" disabled")+' aria-label="Hear this line">▶</button><button data-a="play4" aria-label="Hear the 4 bars around this line with backing, groove and click">▶ 4 bars</button><button data-a="redo" aria-label="'+(ltk.length?"Redo this line":"Record this line")+'">🎤 '+(ltk.length?"Redo":"Record")+'</button>'+(ltk.length?'<span class="sw-tk"><button data-a="tkprev" aria-label="Previous take">‹</button><span class="sw-tkc">Take '+(lpos+1)+'/'+ltk.length+'</span><button data-a="tknext" aria-label="Next take">›</button><button data-a="tkdel" aria-label="Delete this take">🗑</button></span>':'')+''+(swHowL(sec,ln)==="rap"?'<button data-a="flow" aria-label="Rap flow for this line">🥁 Flow: '+swFlowName(ln)+'</button><button data-a="tap" aria-label="Tap the rhythm for this line">👆 Tap</button>':'<button data-a="sugh" aria-label="Suggest holds for this line">✨ Holds</button>')+'<button data-a="ideas" aria-label="Line ideas, rhymes and rhythm check">💡 Ideas</button><button data-a="del" aria-label="Delete line">✕</button></div><div class="sw-msg"></div><div class="sw-ideas" style="display:none"></div></div>';}).join("");
     const hU=SW.hUndo&&SW.hUndo.sec===sec.id?'<div class="sw-hmsg">✨ Holds suggested on '+SW.hUndo.n+' line'+(SW.hUndo.n===1?'':'s')+' for '+swEsc(SW.hUndo.lbl)+' — tap ▶ to hear, tap any word to change it. <button class="rchip sm" data-hundo="1">↩ Undo</button> <button class="rchip sm" data-hundo="0">OK</button></div>':'';
     return '<div class="sw-sec" data-sec="'+sec.id+'">'+hd+melRow+chRow+hU+lines+'<button class="sw-addl" data-sa="addl">+ Line</button></div>';}).join("");
-  view.innerHTML=SW_CSS+`<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">✍️ Lyric Lab</span><button class="rchip sm" id="swLibBtn" style="margin-left:auto;flex:none">🎵 My songs</button></div>
+  view.innerHTML=SW_CSS+`<div class="play-top"><button class="back" id="eBack">←</button><span class="ttitle">✍️ Lyric Lab</span><button class="rchip sm" id="swCleanBtn" style="margin-left:auto;flex:none">Clean view</button><button class="rchip sm" id="swLibBtn" style="flex:none">🎵 My songs</button></div>
   <div class="panel">
     ${tkbBadge()}
     <input class="sw-title" id="swTitle" value="${swEsc(song.title)}" aria-label="Song title" autocomplete="off">
@@ -5145,6 +5322,7 @@ function swCtlMove(secId){const c=$("#swCtl");if(!c)return;const song=swSong();s
 function swWire(D,song){
   $("#eBack").onclick=()=>{swStopPlay();swRecStop();SW.lib=true;swDraw();window.scrollTo(0,0);};
   if($("#swLibBtn"))$("#swLibBtn").onclick=()=>{swStopPlay();swRecStop();SW.lib=true;swDraw();window.scrollTo(0,0);};
+  if($("#swCleanBtn"))$("#swCleanBtn").onclick=()=>{swStopPlay();swSetView("clean");swDraw();window.scrollTo(0,0);};
   const T=$("#swTitle");T.oninput=()=>{song.title=T.value;swSave();};
   view.querySelectorAll(".sw-sec").forEach(el=>{const sec=song.sections.find(x=>x.id===el.dataset.sec);
     el.querySelector(".sw-tag").onchange=e=>{sec.tag=e.target.value;sec.same=null;if(!sec.lines.length)sec.lines=Array.from({length:SW_LINES},()=>swLine());swSave();swDraw();};
@@ -5178,10 +5356,7 @@ function swWire(D,song){
   swLoopWire();tkbWire();swGuideWire();if($("#swRecB"))$("#swRecB").onclick=()=>{if(JAM&&JAM.on){if(!JAM.rec)swJamRec();else swJamStop();return;}SW.recNote="";swRecTake();};
   if($("#swJam"))$("#swJam").onclick=swJamStart;
   if($("#swRecClk"))$("#swRecClk").onclick=()=>{const D3=swData();D3.recClick=D3.recClick===false;swSave();swDraw();};
-  view.querySelectorAll("[data-nbar]").forEach(b=>b.onclick=()=>{const sg=swSong(),d=+b.dataset.nbar*240/(sg.bpm||90);(SW.lastRec||[]).forEach(r=>{const m=sg.takeMeta&&sg.takeMeta[swTakeKey(sg,r.tag,r.tn)];if(m&&m.at)Object.keys(m.at).forEach(li=>{m.at[li]=Math.max(0,+(m.at[li]+d).toFixed(4));});});swSave();swDraw();const h=$("#swHear");if(h)h.click();});
-  view.querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{const d=+b.dataset.nudge*0.02,sg=swSong();(SW.lastRec||[]).forEach(r=>{const m=sg.takeMeta&&sg.takeMeta[swTakeKey(sg,r.tag,r.tn)];if(m&&m.at)Object.keys(m.at).forEach(k=>{m.at[k]=+Math.max(0,m.at[k]+d).toFixed(4);});});
-    save("mjk-swlatfix",+((+load("mjk-swlatfix",0)||0)+d).toFixed(3));SW.nudgeMs=Math.round(((SW.nudgeMs||0)/1000+d)*1000);swSave();swStopPlay();swDraw();const h=$("#swHear");if(h)h.click();});
-  if($("#swHear"))$("#swHear").onclick=()=>{const m=swMix();if(!(m.vox>0.05)){m.vox=0.8;swMixApply();}if(SW.stopT){SW.loopOn=false;swStopPlay();}swPlayMain();};if($("#swThrow"))$("#swThrow").onclick=swThrowLast;
+  swRecNoteWire(D,song);
   view.querySelectorAll("[data-mix]").forEach(r=>{const k=r.dataset.mix;r.oninput=()=>{const m=swMix();m[k]=r.value/100;if(k==="clk")D.click=m.clk>0;const l=r.nextElementSibling;if(l)l.textContent=+r.value?r.value+"%":"off";swMixApply();};r.onchange=()=>swSave();});
   
   if($("#swBounce"))$("#swBounce").onclick=swBounce;if($("#swToSt"))$("#swToSt").onclick=swToStudio;swBncPaint();swLoopMark();if($("#swMelB"))$("#swMelB").onclick=swMelToggle;if($("#swRevB"))$("#swRevB").onclick=()=>{swStopPlay();RV.cache={};renderReview();};if(SW.mshow)swRecMark();

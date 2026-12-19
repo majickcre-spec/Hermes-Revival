@@ -108,7 +108,7 @@ export async function profilePage(ctx, base, seed = {}, name = "Travis", query =
 
 export function song(id, title, lines, extra = {}) {
   return Object.assign({ id, title, topic: "", bpm: 92, key: { root: 4, minor: false }, prog: {}, setup: true, at: Date.now(),
-    sections: [{ id: id + "v", tag: "Verse", same: null, lines: lines.map((t) => ({ t })) }], mel: {}, sung: {}, rhymeAll: "free", rhyme: {} }, extra);
+    sections: [{ id: id + "v", tag: "Verse", same: null, lines: lines.map((t) => ({ t })) }], mel: {}, sung: {}, rhymeAll: "free", rhyme: {}, view: "classic" }, extra);
 }
 export const SWKEY = "music-t1-set:mjk-sw";
 

@@ -1998,7 +1998,7 @@ export async function run() {
 
   await S.test("Jam: chords + groove loop and nothing records until ● Record (warm-up is never kept); Stop before Record keeps nothing; review shows rounds cut on the 1 with waveforms; slide, keep, save as takes or make a melody; lyrics never touched", async () => {
     const ctx = await fresh(); const pg = await profilePage(ctx, url, {});
-    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); renderIdeaLab(); await w(700);
+    const r = await pg.evaluate(async () => { const w = (ms) => new Promise((z) => setTimeout(z, ms)); renderIdeaLab(); await w(700); swSetView("classic"); /* Jam lives in 🧰 All tools */
       const D = swData(), song = swSong(); song.setup = true; song.bpm = 160; if (!song.sections.length) song.sections.push(swSec("Verse")); const sec = song.sections[0];
       ["What if there is only one", "I feel so alone", "I can't tell", "the way I do"].forEach((x, i) => { sec.lines[i] = sec.lines[i] || swLine(); sec.lines[i].t = x; });
       song.mel[sec.tag] = swCand(song, sec.tag, 1); song.prog = {}; song.prog[sec.tag] = 1; song.takes = { [sec.tag]: 1 }; D.acc = "block"; const m = swMix(); m.clk = 0.5; swSave(); swDraw(); SW.active = { s: sec.id, l: 0 }; await w(200);
@@ -2378,7 +2378,7 @@ export async function run() {
       pick("D&B halftime"); out.dnb = R.bpm; let calls = 0; const o = window.htKitStep; window.htKitStep = function () { calls++; return o.apply(this, arguments); };
       R.countIn = 0; document.getElementById("rStart").click(); await w(700); rStop(); window.htKitStep = o; out.kitSteps = calls;
       out.quizClean = RHYTHM_PATTERNS.filter((p) => p.kit).map((p) => p.id).sort().join() === "ht_dnb,ht_trap,vf_boombap,vf_trap" && RHYTHM_PATTERNS.filter((p) => p.kit).every((p) => p.id.startsWith("ht_") || p.vfOnly);/* the quiz pool is !p.kit: only the halftime kits and the Rap & Flow-only kits are kits */
-      renderIdeaLab(); await w(700); const s = swSong(); if (!s.setup) { s.setup = true; } s.bpm = 90; s.sections = s.sections || []; const before = JSON.stringify(s.sections); swSave(); swDraw(); await w(200);
+      renderIdeaLab(); await w(700); swSetView("classic"); /* the groove picker lives in 🧰 All tools */ const s = swSong(); if (!s.setup) { s.setup = true; } s.bpm = 90; s.sections = s.sections || []; const before = JSON.stringify(s.sections); swSave(); swDraw(); await w(200);
       document.getElementById("bkSet").open = true; [...document.querySelectorAll("[data-bkg]")].find((x) => x.dataset.bkg === "ht_trap").click(); await w(200);
       document.getElementById("bkGo").click(); await w(300); out.song = swSong().bpm; out.drums = R.bpm; out.words = JSON.stringify(swSong().sections) === before; bkStop(); return out; });
     assert(r.trap === 140 && r.dnb === 172 && r.lanes === 3 && r.felt === 4 && r.kitSteps > 5 && r.quizClean, "Metronome Flow halftime " + JSON.stringify(r));
@@ -3157,6 +3157,61 @@ export async function run() {
     await pg.locator(".sw-mlist").scrollIntoViewIfNeeded(); await pg.screenshot({ path: `/tmp/aud/pick-${vp.width}.png` });
     const over = await pg.evaluate(() => [...document.querySelectorAll(".sw-mlist *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!over, "Pick list runs off the edge");
     await ctx.close(); }
+  });
+
+  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; Lock the rhythm underlines a fighting word; 🔁 loops a line then the section then off; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
+    const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takeMeta: { x: { at: { 0: 1 } } } }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "cv1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Ups and Downs").first().click(); await pg.waitForTimeout(900); }
+    assert(await pg.locator("#lcv").isVisible(), "the song should open in the clean view");
+    for (const id of ["#swPlay", "#lcLoop", "#swRecB", "#lcSet"]) assert(await pg.locator(id).isVisible(), id + " should be in the player row");
+    assert((await pg.locator("#lcv .lc-tab").count()) >= 10, "genre tabs");
+    const txt0 = await pg.locator("#lcv").innerText(); assert(/bar 2/.test(txt0) && (await pg.locator("#lcv .rl").first().innerText()) === "A", "bar labels + rhyme letters: " + txt0.slice(0, 200));
+    assert((await pg.locator("#lcv .lc-sy span.st").count()) > 0, "stressed notes should show amber");
+    await pg.screenshot({ path: "/tmp/aud/lc-390.png" });
+    /* Soulful: the words' stress picks the beats */
+    await pg.locator('[data-cad="soul"]').click(); await pg.waitForTimeout(800);
+    const fit = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { cad: sg.cad, g: sg.genre, ns: swLineNotes(sg, sec.tag, 1, sec.lines[1].t).map((n) => [n.step, n.len, n.strong]) }; });
+    assert(fit.cad === "soul" && fit.g === "Singer-songwriter", "tab sets the cadence + genre: " + JSON.stringify(fit));
+    assert(fit.ns.length === 5 && fit.ns[2][2] && fit.ns[4][2] && fit.ns[2][0] % 4 === 0 && fit.ns[4][0] % 4 === 0 && fit.ns[2][1] > fit.ns[1][1], "RIGHT and WRONG should be long and on the beat: " + JSON.stringify(fit.ns));
+    await pg.screenshot({ path: "/tmp/aud/lc-soul-390.png" });
+    /* edit one line */
+    await pg.locator("#lcv .lc-ln").nth(1).click(); await pg.waitForTimeout(500);
+    assert((await pg.locator("#lcv .lc-in").count()) === 1 && /rhyme with/.test(await pg.locator("#lcv .lc-ln.ed").innerText()), "only that line opens for editing, with its rhyme partner");
+    await pg.locator("#lcv .lc-in").fill("I've been right and I've been wrong"); await pg.waitForTimeout(300);
+    assert(/7 syl/.test(await pg.locator("#lcv .lc-ln.ed .lc-cnt").innerText()), "count follows the typing: " + await pg.locator("#lcv .lc-ln.ed .lc-cnt").innerText());
+    await pg.screenshot({ path: "/tmp/aud/lc-edit-390.png" });
+    await pg.keyboard.press("Enter"); await pg.waitForTimeout(500);
+    assert(await pg.evaluate(() => SW.lcEdit && SW.lcEdit.l === 2), "Enter moves to the next line");
+    await pg.locator("#lcv .lc-shb").first().click(); await pg.waitForTimeout(400);
+    /* lock the rhythm: the pocket stays put and a fighting word is underlined */
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-sheet-390.png" });
+    await pg.locator('[data-lcr="lock"]').click(); await pg.waitForTimeout(200); await pg.locator("#lcShX").click(); await pg.waitForTimeout(500);
+    assert((await pg.locator("#lcv .lc-sy span.bad").count()) > 0, "locked rhythm should underline at least one word fighting the beat");
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcr="fit"]').click(); await pg.locator("#lcShX").click(); await pg.waitForTimeout(400);
+    /* loop: line → section → off */
+    await pg.locator("#lcv .lc-ln").nth(0).click(); await pg.waitForTimeout(300); await pg.locator("#lcv .lc-shb").first().click(); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { SW.active = { s: swSong().sections[0].id, l: 1 }; });
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); let L = await pg.evaluate(() => [...(swLoopKeys() || [])].length);
+    assert(L === 1 && /🔁/.test(await pg.locator("#lcv").innerText()), "first tap loops the line: " + L);
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => [...(swLoopKeys() || [])].length); assert(L === 4, "second tap loops the section: " + L);
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => (swLoopKeys() ? swLoopKeys().size : 0)); assert(L === 0, "third tap turns the loop off: " + L);
+    /* play: syllables light up gold in time */
+    await pg.locator("#swPlay").click(); let lit = 0; for (let k = 0; k < 40 && !lit; k++) { await pg.waitForTimeout(150); lit = await pg.locator("#lcv .lc-sy span.now").count(); }
+    assert(lit === 1, "a syllable should light up while it plays"); await pg.screenshot({ path: "/tmp/aud/lc-play-390.png" });
+    await pg.locator("#swPlay").click(); await pg.waitForTimeout(300);
+    /* everything else is still there: All tools → full view → Clean view */
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator("#lcAll").click(); await pg.waitForTimeout(700);
+    assert(!(await pg.locator("#lcv").count()) && (await pg.locator(".sw-t").count()) >= 4, "All tools opens the full Lyric Lab");
+    await pg.locator("#swCleanBtn").click(); await pg.waitForTimeout(600); assert(await pg.locator("#lcv").isVisible(), "Clean view comes back");
+    /* saved, and nothing else in the song changed */
+    await pg.reload(); await pg.waitForTimeout(900); await pg.locator("#profiles .pcard").first().click().catch(() => {}); await pg.waitForTimeout(500);
+    const kept = await pg.evaluate(() => { const D = swData(), sg = D.songs.find((x) => x.id === "cv1"); return { l: sg.sections[0].lines.map((x) => x.t), cad: sg.cad, tm: JSON.stringify(sg.takeMeta), rh: sg.rhyme.Verse, bpm: sg.bpm }; });
+    assert(kept.l[1] === "I've been right and I've been wrong" && kept.l.length >= 4 && kept.l[0] === "I've been holding on" && kept.cad === "soul" && kept.tm === '{"x":{"at":{"0":1}}}' && kept.rh === "AABA" && kept.bpm === 120, "kept after reload: " + JSON.stringify(kept));
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
   await S.test("REAL TAPS: Lyric Lab bars per line belongs to each song (Dec 17) — ⚙ Settings → Each line is 2 bars changes only the song you're on (its lines get twice the time, so delivery is half as fast); the other song keeps 1 bar; songs without their own keep the old shared setting; kept after reload", async () => {
