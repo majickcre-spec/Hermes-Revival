@@ -3185,7 +3185,7 @@ export async function run() {
     await ctx.close(); }
   });
 
-  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
+  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;
     await fakeApi(ctx, "travis"); let sent = [];
@@ -3207,10 +3207,14 @@ export async function run() {
     await pg.locator('[data-cad="soul"]').click(); await pg.waitForTimeout(800);
     const fit = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { cad: sg.cad, g: sg.genre, ns: swLineNotes(sg, sec.tag, 1, sec.lines[1].t).map((n) => [n.step, n.len, n.strong]) }; });
     assert(fit.cad === "soul" && fit.g === "Singer-songwriter", "tab sets the cadence + genre: " + JSON.stringify(fit));
-    assert(fit.ns.length === 5 && fit.ns[2][2] && fit.ns[4][2] && fit.ns[2][0] % 4 === 0 && fit.ns[4][0] % 4 === 0 && fit.ns[2][1] > fit.ns[1][1], "RIGHT and WRONG should be long and on the beat: " + JSON.stringify(fit.ns));
+    assert(fit.ns.length === 5 && fit.ns[2][2] && fit.ns[4][2] && fit.ns[2][0] % 8 === 0 && fit.ns[4][0] % 4 === 0 && ![0, 1, 3].some((i) => fit.ns[i][0] % 8 === 0), "RIGHT should land on beat 1 or 3, WRONG on a beat, and the weak words off the strong beats: " + JSON.stringify(fit.ns));
     await pg.screenshot({ path: "/tmp/aud/lc-soul-390.png" });
     /* words split where a singer breaks them */
-    assert(/hold\s*-\s*ing/.test(await pg.locator("#lcv .lc-ln").nth(0).innerText()) && /ev\s*-\s*ery/.test(await pg.locator("#lcv .lc-ln").nth(2).innerText()), "hold-ing and ev-ery: " + await pg.locator("#lcv .lc-ln").nth(0).innerText());
+    const syTxt = (n) => pg.locator("#lcv .lc-ln").nth(n).evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll("i.bc").forEach((x) => x.remove()); return c.textContent; });
+    assert(/hold\s*-\s*ing/.test(await syTxt(0)) && /ev\s*-\s*ery/.test(await syTxt(2)), "hold-ing and ev-ery: " + await syTxt(0));
+    /* amber = beat 1 or 3, and every syllable shows its count */
+    const beats = await pg.evaluate(() => ({ st: [...document.querySelectorAll("#lcv .lc-sy span.st i.bc")].map((x) => x.textContent), all: document.querySelectorAll("#lcv .lc-sy span[data-k]").length, lab: document.querySelectorAll("#lcv .lc-sy span[data-k] i.bc").length }));
+    assert(beats.st.length > 0 && beats.st.every((x) => x === "1" || x === "3") && beats.lab === beats.all, "amber only on beats 1 and 3, a count under every syllable: " + JSON.stringify(beats));
     assert(await pg.evaluate(() => swLineSyl("I'm still holdin on").map((x) => x.x).join("|")) === "I'm|still|hold|in|on", "the sung holdin splits hold-in");
     /* Melodic house: each line stretched over 2 bars, nothing quicker than a quarter note, the line resolves */
     await pg.locator('[data-cad="house"]').scrollIntoViewIfNeeded(); await pg.locator('[data-cad="house"]').click(); await pg.waitForTimeout(700);
