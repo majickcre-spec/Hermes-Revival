@@ -1896,6 +1896,22 @@ export async function run() {
     }
   });
 
+  await S.test("🎙️ REAL TAPS: vocal exercises hear the raw mic (Dec 20) — Karaoke's Speakers choice (echo cancel) no longer carries into the warm-ups and scales, where it swallowed held notes that matched the reference; Karaoke still uses it; a breathy held note still gives a pitch", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"] }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); localStorage.setItem("mjk-micaec", "true"); }
+      navigator.mediaDevices.getUserMedia = async () => { await new Promise((r) => setTimeout(r, 200)); const c = ac(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(d); o.start(); return d.stream; }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    await pg.locator("button", { hasText: /^Vocal training$/ }).first().click(); await pg.waitForTimeout(500); await pg.locator("#searchResults .card").filter({ has: pg.locator("h3", { hasText: /^Vocal Training$/ }) }).click(); await pg.waitForTimeout(1000);
+    await pg.locator("#tGrid .card").filter({ hasText: "Daily Warm-Up" }).first().click(); await pg.waitForTimeout(1500);
+    assert(await pg.evaluate(() => window.MIC_AEC_ON === false), "vocal training should open the mic without echo cancel even with Karaoke on Speakers");
+    const hz = await pg.evaluate(async () => { for (let k = 0; k < 30; k++) { await new Promise((r) => setTimeout(r, 50)); const m = voxPitch(true); if (m > 0) return 440 * Math.pow(2, (m - 69) / 12); } return -1; });
+    assert(Math.abs(hz - 880) < 15, "a held A5 is heard: " + hz);
+    for (let k = 0; k < 4 && !(await pg.locator("#home").isVisible()); k++) { await pg.locator("#eBack").first().click().catch(() => {}); await pg.waitForTimeout(700); }
+    { const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Karaoke"); await pg.waitForTimeout(450); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Karaoke$/ }) }).first().click(); await pg.waitForTimeout(1500); }
+    assert(await pg.evaluate(() => window.__aecForce === true), "Karaoke keeps its own Speakers setting");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: ⓘ How it works (Dec 19) — Intervals opens with a short how-to panel the first time; folding it is remembered next time; on a sideways phone it starts folded so the instrument keeps the room; screens with their own how-to don't get a second one", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
