@@ -3196,6 +3196,8 @@ export async function run() {
     assert(r.every((x, i) => x === r[i % 2]), "odd lines start together and even lines start together: " + JSON.stringify(r));
     const lab = await pg.evaluate(() => [...document.querySelectorAll("#lcv .lc-ln")].map((el) => (el.querySelector(".lc-sy span[data-k='0'] i.bc") || {}).textContent));
     assert(lab.every((x, i) => x === lab[i % 2]), "the beat under each line's first word matches: " + JSON.stringify(lab));
+    const rul = await pg.evaluate(() => [...document.querySelectorAll("#lcv .lc-ln")].map((el) => { const c = [...el.querySelectorAll(".lc-rul i")]; return { n: c.length, txt: c.map((x) => x.textContent).join(""), lit: c.filter((x) => x.classList.contains("on")).length }; }));
+    assert(rul.every((r) => r.n === 8 && r.txt === "1&2&3&4&" && r.lit >= 4), "every line shows all the beats 1 & 2 & 3 & 4 &, lit where syllables start: " + JSON.stringify(rul));
     await pg.screenshot({ path: "/tmp/aud/lc-pocket-390.png" });
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
