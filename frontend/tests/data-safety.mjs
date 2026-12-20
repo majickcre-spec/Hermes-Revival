@@ -3211,6 +3211,7 @@ export async function run() {
     await pg.screenshot({ path: "/tmp/aud/lc-soul-390.png" });
     /* words split where a singer breaks them */
     assert(/hold\s*-\s*ing/.test(await pg.locator("#lcv .lc-ln").nth(0).innerText()) && /ev\s*-\s*ery/.test(await pg.locator("#lcv .lc-ln").nth(2).innerText()), "hold-ing and ev-ery: " + await pg.locator("#lcv .lc-ln").nth(0).innerText());
+    assert(await pg.evaluate(() => swLineSyl("I'm still holdin on").map((x) => x.x).join("|")) === "I'm|still|hold|in|on", "the sung holdin splits hold-in");
     /* Melodic house: each line stretched over 2 bars, nothing quicker than a quarter note, the line resolves */
     await pg.locator('[data-cad="house"]').scrollIntoViewIfNeeded(); await pg.locator('[data-cad="house"]').click(); await pg.waitForTimeout(700);
     const hs = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0], K = swKey(sg); return { steps: swSteps(), bars: sg.bars, lines: [0, 1, 2, 3].map((li) => swLineNotes(sg, sec.tag, li, sec.lines[li].t).map((n) => [n.step, n.len, n.midi % 12])), root: (K.root + 12) % 12 }; });
