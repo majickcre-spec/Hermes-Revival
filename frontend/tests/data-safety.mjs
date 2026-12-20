@@ -1816,7 +1816,7 @@ export async function run() {
       const ctx = await b.newContext({ viewport: vp, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }, { id: "ustar1", name: "Star", mode: "kid" }])); localStorage.setItem("music-t1-pk-goal", "160"); } });
       const who = async (n) => { await pg.locator("#profiles").getByText(n, { exact: true }).first().click(); await pg.waitForTimeout(700); };
-      const bar = () => pg.locator("#fsBar").innerText(); const next = async () => { await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900); };
+      const bar = () => pg.locator("#fsBar").innerText(); const next = async () => { await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900); if (await pg.locator("#fsTurnGo").isVisible().catch(() => false)) { await pg.locator("#fsTurnGo").click(); await pg.waitForTimeout(900); } };
       const tag = vp.width + ": ";
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await who("Star");
       const hero = await pg.locator("#fsHeroGo").innerText();
@@ -1835,6 +1835,7 @@ export async function run() {
       await next(); assert(/range/i.test(await pg.locator("#view .ttitle").innerText()), tag + "vocal step should find her range first: " + await pg.locator("#view .ttitle").innerText());
       await next(); assert(/Pick your melody/i.test(await pg.locator("#view .ttitle").innerText()), tag + "she should pick a melody first");
       await pg.locator("[data-pm=ode]").click(); await pg.waitForTimeout(1200);
+      if (await pg.locator("#fsTurnGo").isVisible().catch(() => false)) { await pg.locator("#fsTurnGo").click(); await pg.waitForTimeout(1200); }
       const mel = await pg.evaluate(() => ({ mode: PK.mode, id: PK.melId, hand: PK.mHand, pm: fsPmel() }));
       assert(mel.mode === "melody" && mel.id === "ode" && mel.hand === "R" && mel.pm.hand === "R", tag + "melody step wrong " + JSON.stringify(mel));
       /* a reload mid-class picks up where she was */
@@ -1855,11 +1856,11 @@ export async function run() {
     }
   });
 
-  await S.test("REAL TAPS: Sample Class (Dec 18) — a staff/parent player sees 🎓 Sample Class on home; 12 minutes, same 7 steps on the real screens (breathe → C scale → intervals → note ID → vocal → Ode to Joy right hand, no picker → Lyric Lab); bar shows 🎓; survives reload; finishing logs to its own list, not the class count, melody or beans; Star's class untouched; module card in search", async () => {
+  await S.test("REAL TAPS: Sample Class (Dec 18) — a staff/parent player sees 🎓 Sample Class on home; 12 minutes, same 7 steps on the real screens (breathe → C scale → intervals → note ID → vocal → Ode to Joy right hand, no picker → Lyric Lab); bar shows 🎓; survives reload; finishing logs to its own list, not the class count, melody or beans; Star's class untouched; module card in search; the breath pattern is written on screen and chimes on every change; the music stops when you move to scales; an upright phone is asked to turn sideways first", async () => {
     for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1366, height: 768 }]) {
       const ctx = await b.newContext({ viewport: vp, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
       await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t9", name: "Sky", mode: "adult" }])); } });
-      const tag = vp.width + ": "; const bar = () => pg.locator("#fsBar").innerText(); const next = async () => { await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900); };
+      const tag = vp.width + ": "; const bar = () => pg.locator("#fsBar").innerText(); const next = async () => { await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900); if (await pg.locator("#fsTurnGo").isVisible().catch(() => false)) { await pg.locator("#fsTurnGo").click(); await pg.waitForTimeout(900); } };
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(700);
       const hero = await pg.locator("#fsHeroGo").innerText(); assert(/Sample Class/.test(hero) && /12 min/.test(hero), tag + "home card: " + hero);
       if (vp.width === 390) await pg.screenshot({ path: "/tmp/aud/sc-home-390.png" });
@@ -1869,7 +1870,12 @@ export async function run() {
       await pg.locator("#fsGo").click(); await pg.waitForTimeout(1200);
       assert(/🎓 1\/7/.test(await bar()) && /1:2\d|1:30/.test(await bar()), tag + "bar should show the sample and 1:30: " + await bar());
       await pg.screenshot({ path: `/tmp/aud/sc-breathe-${vp.width}.png` });
-      await next(); assert(await pg.evaluate(() => PK.mode === "scales") && /2:00|1:5\d/.test(await bar()), tag + "C scale 2 min: " + await bar());
+      assert(/Settle in/.test(await pg.locator("#fsPat").innerText()), tag + "the breath pattern should be written on screen: " + await pg.locator("#fsPat").innerText().catch(() => ""));
+      await pg.locator("#fsbNext").click(); await pg.waitForTimeout(900);
+      assert(await pg.evaluate(() => !FS.nat && !MED.master), tag + "the breathing music should stop when you move on");
+      if (vp.width === 390) { assert(/Turn your phone sideways/.test(await pg.locator("#view").innerText()), tag + "on an upright phone, the piano step asks you to turn it sideways"); await pg.screenshot({ path: "/tmp/aud/sc-turn-390.png" }); await pg.locator("#fsTurnGo").click(); await pg.waitForTimeout(900); }
+      else assert(!(await pg.locator("#fsTurnGo").count()), tag + "no turn-sideways card when the screen is already wide");
+      assert(await pg.evaluate(() => PK.mode === "scales") && /2:00|1:5\d/.test(await bar()), tag + "C scale 2 min: " + await bar());
       await next(); await next(); assert(/Level 1: C · D · E/.test(await pg.locator("#view").innerText()), tag + "note ID step");
       await next(); assert(/range/i.test(await pg.locator("#view .ttitle").innerText()), tag + "vocal step finds range first");
       await next(); const mel = await pg.evaluate(() => ({ mode: PK.mode, id: PK.melId, hand: PK.mHand, pm: fsPmel() }));
@@ -1888,6 +1894,26 @@ export async function run() {
       assert(await pg.locator("#searchResults .card").filter({ hasText: "Sample Class" }).count() > 0, tag + "module card should be findable");
       assert(!errs.length, tag + errs.join(" | ")); await ctx.close();
     }
+  });
+
+  await S.test("REAL TAPS: ⓘ How it works (Dec 19) — Intervals opens with a short how-to panel the first time; folding it is remembered next time; on a sideways phone it starts folded so the instrument keeps the room; screens with their own how-to don't get a second one", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); } });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+    const toLevel1 = async () => { await pg.locator("#home button").filter({ hasText: /^Ear training$/ }).first().click(); await pg.waitForTimeout(400); await pg.locator("#home .card").filter({ hasText: "Interval Trainer" }).first().click(); await pg.waitForTimeout(700); await pg.locator("#lvls > *").first().click(); await pg.waitForTimeout(800); };
+    await toLevel1();
+    const h = pg.locator("#view .mjk-howto"); assert((await h.count()) === 1 && (await h.evaluate((d) => d.open)), "Intervals should open with the how-to panel");
+    assert(/interval/i.test(await h.innerText()) && /7 of 10/.test(await h.innerText()), "it explains intervals and the pass mark: " + await h.innerText());
+    await pg.screenshot({ path: "/tmp/aud/howto-iv-390.png" });
+    await pg.locator("#view .mjk-howto summary").click(); await pg.waitForTimeout(300);
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(500); await toLevel1();
+    assert(!(await pg.locator("#view .mjk-howto").evaluate((d) => d.open)), "folding it is remembered");
+    assert((await pg.locator("#view .mjk-howto").count()) === 1, "only one panel");
+    /* sideways phone: Note ID starts folded */
+    await pg.locator("#eBack").click(); await pg.waitForTimeout(400); await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(300);
+    await pg.locator("#home button").filter({ hasText: /^Ear training$/ }).first().click(); await pg.waitForTimeout(400); await pg.locator("#home .card").filter({ hasText: "Note ID" }).first().click(); await pg.waitForTimeout(900);
+    assert((await pg.locator("#view .mjk-howto").count()) === 1 && !(await pg.locator("#view .mjk-howto").evaluate((d) => d.open)), "on a sideways phone the panel starts folded");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
   await S.test("REAL TAPS: Note ID sound + key (Dec 18) — ⚙ Settings holds Sound (🎹 Grand piano / 🎸 Guitar) and Key (C G D A E F Bb Eb); the note plays on the real piano or guitar samples; in G, Level 1 is G · A · B, Level 3 is the G scale (F#), in Bb names use flats; a round in G passes; choices are kept", async () => {
