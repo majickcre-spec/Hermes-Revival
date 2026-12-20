@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="285b245dbc4f";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
+<!doctype html><html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>window.__MJK_API__="";window.__MJK_ENV__="production";window.__MJK_FULLPAGE__=true;window.__MJK_BUILD__="3320d7912f9e";try{var q=new URLSearchParams(location.search);if(q.get("for"))window.__MJK_FOR__=q.get("for");if(q.get("focus"))window.__MJK_FOCUS__=q.get("focus");}catch(e){}</script></head><body><title>Majick Music University</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='58' fill='%230b0a12'/%3E%3Ccircle cx='60' cy='60' r='50' fill='none' stroke='%2334e0c6' stroke-width='6'/%3E%3Cpath d='M28 60h8l5-19 7 38 6-29 7 44 6-33 6 19h8' fill='none' stroke='%23f3eefc' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M60 17C61 23 62 24 68 25 62 26 61 27 60 33 59 27 58 26 52 25 58 24 59 23 60 17Z' fill='%23f4b740'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5096,7 +5096,7 @@ var SW_CADP={soul:{st:0,g:2,lg:2,rest:4,tail:1,lo:5,hi:8},rnb:{st:0,g:2,lg:2,res
   pop:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:6,hi:9},rock:{st:0,g:2,lg:2,rest:2,tail:1,beat:1,lo:5,hi:8},alt:{st:2,g:2,lg:2,rest:2,tail:1,off:1,lo:5,hi:8},reggae:{st:2,g:2,lg:2,rest:2,tail:0,off:1,lo:5,hi:8},
   hiphop:{st:0,g:1,lg:1,rest:2,back:1,lo:8,hi:14},funk:{st:0,g:1,lg:2,rest:2,back:1,lo:7,hi:12},edm:{st:0,g:2,lg:1,rest:0,beat:1,lo:6,hi:8},
   /* Dec 19: melodic house — every line stretched over 2 bars: quarter-note syllables, half-note stresses on the beat, a long held last word, air before the next line */
-  house:{st:0,g:2,lg:2,rest:4,tail:1,beat:1,bars:2,mel:"house",lo:4,hi:7}};
+  house:{st:0,g:2,lg:2,rest:4,tail:1,beat:1,bars:2,mel:"house",nohalf:1,lo:4,hi:7}};
 function swCadKey(song){const k=song&&song.cad;return k&&SW_CADP[k]?k:"mel";}
 /* word stress: 1 = stressed, 0.5 = secondary, 0 = weak */
 var SWS={db:null,ld:false};
@@ -5109,15 +5109,27 @@ function swWordStress(w,k){const c=(w||"").toLowerCase().replace(/[’]/g,"'").r
   const pi=Math.max(0,a.indexOf(1)),p=Math.round(pi*(k-1)/Math.max(1,a.length-1));return Array.from({length:k},(_,i)=>i===p?1:0);}
 function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
 /* the rhythm for n syllables in a genre: fit = long notes and beats follow the words' stress; lock = the genre's own alternating pocket */
+/* Dec 19: place the words on the grid so stressed syllables land on beats 1 and 3 (then 2 and 4), weak syllables stay off them,
+   and weak syllables flow on to the next note instead of being held — the best placement over every grid spot (dynamic programming) */
+function swCadDP(n,S,g,steps,endLim){const P=[];for(let x=0;x+g<=endLim+0.001;x+=g)P.push(+x.toFixed(3));const m=P.length;if(m<n||!n)return null;
+  const sc=(i,x)=>{const r=((x%8)+8)%8,k=r<0.01||r>7.99?2:Math.abs(r-4)<0.01?1:0;return S[i]?(k===2?-3:k===1?-1.5:0):(k===2?1.5:k===1?0.3:0);};
+  const INF=1e9,dp=[],bk=[];for(let i=0;i<n;i++){dp.push(new Array(m).fill(INF));bk.push(new Array(m).fill(-1));}
+  for(let j=0;j<m;j++)dp[0][j]=sc(0,P[j])+0.12*j;
+  for(let i=1;i<n;i++)for(let j=i;j<m;j++)for(let q=i-1;q<j;q++){if(dp[i-1][q]>=INF)continue;const gap=(P[j]-P[q])/g,pen=S[i-1]?Math.max(0,gap-3)*0.4:(gap-1)*0.7,v=dp[i-1][q]+pen+sc(i,P[j]);if(v<dp[i][j]){dp[i][j]=v;bk[i][j]=q;}}
+  let bj=-1,bv=INF;for(let j=n-1;j<m;j++)if(dp[n-1][j]<bv){bv=dp[n-1][j];bj=j;}if(bj<0)return null;
+  const pos=new Array(n);for(let i=n-1,j=bj;i>=0;i--){pos[i]=P[j];j=bk[i][j];}return {pos:pos,cost:bv};}
 function swCadFit(n,str,ck,steps,lock){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math.max(1,Math.round(steps/16)),B=4*b;
   const S=lock?str.map((_,i)=>(n-1-i)%2===0?1:0):str.map(s=>s>=1?1:0);
   /* first try to keep the long notes: give up the air at the end before shortening stressed notes, then go to a faster grid, then squeeze */
   let g=P0.g*b,lg=P0.lg,rest=P0.rest*b,st0=P0.st*b,ok=false;const tot=(G,L)=>S.reduce((a,s)=>a+(s?L:1),0)*G;
   for(const G of [g,g/2,g/4].filter(x=>x>=0.5)){for(const L of lg>1?[lg,1]:[1]){for(const R of [rest,Math.min(rest,2*b),0]){for(const S0 of st0?[st0,0]:[0]){if(tot(G,L)<=steps-S0-R){g=G;lg=L;rest=R;st0=S0;ok=true;break;}}if(ok)break;}if(ok)break;}if(ok)break;}
   let d=S.map(s=>(s?lg:1)*g),T=d.reduce((a,x)=>a+x,0);if(T>steps){const f=steps/T;d=d.map(x=>x*f);T=steps;st0=0;rest=0;}
+  if(!lock&&!P0.back&&!P0.off){let best=null;[[g,steps-rest,0],[g,steps-Math.min(rest,2*b),0.8],[g,steps,1.6]].concat(g>=1&&!P0.nohalf?[[g/2,steps-rest,2.2],[g/2,steps,3]]:[]).forEach(([G,E,pen])=>{const r=swCadDP(n,S,G,steps,E);if(r&&(!best||r.cost+pen<best.c)){best={c:r.cost+pen,pos:r.pos,g:G};}});
+    const pos=best&&best.pos;if(best)g=best.g;
+    if(pos){const endT=steps-rest;return pos.map((o,i)=>{const nx=i<n-1?pos[i+1]:(P0.tail?Math.max(o+g,endT):o+(S[i]?lg:1)*g);return {step:+o.toFixed(3),len:Math.max(0.5,+Math.min(steps,nx)-o).toFixed?+(Math.max(0.5,Math.min(steps,nx)-o)).toFixed(3):0.5,strong:!!S[i]};});}}
   let st=P0.back?Math.max(0,steps-rest-T):st0;if(st+T>steps)st=Math.max(0,steps-T);
   /* on-the-beat genres (and fitted words): try each start on the grid inside the first beat and keep the one that lands the most stressed syllables on a beat */
-  if(!lock&&!P0.back&&!P0.off){let best=st,bs=-1;for(let o=0;o<B&&o+T<=steps-(P0.tail?0:0);o+=g){if(o>st0+B)break;let t=o,sc=0;for(let i=0;i<n;i++){const onb=Math.abs(t%B)<0.01;if(S[i]&&onb)sc+=2;else if(!S[i]&&onb&&i>0)sc-=0.5;t+=d[i];}if(o+T>steps-rest+0.01)sc-=3;sc-=o*0.01;if(sc>bs){bs=sc;best=o;}}st=best;}
+  if(!lock&&!P0.back&&!P0.off){let best=st,bs=-1e9;const B2=2*B;for(let o=0;o<B2&&o+T<=steps;o+=g){let t=o,sc=0;for(let i=0;i<n;i++){const r=((t%B2)+B2)%B2,on13=Math.abs(r)<0.01,on24=Math.abs(r-B)<0.01;if(S[i])sc+=on13?3:on24?1.5:0;else sc-=on13?1.5:on24?0.3:0;t+=d[i];}if(o+T>steps-rest+0.01)sc-=2;sc-=o*0.02;if(sc>bs){bs=sc;best=o;}}st=best;}
   const on=[];let t=st;d.forEach(x=>{on.push(t);t+=x;});
   if(!lock&&!P0.back&&!P0.off){for(let i=0;i<n;i++){if(!S[i])continue;const r=on[i]%B;if(r<0.01||r>B-0.01)continue;const dl=B-r,lim=steps-Math.min(rest,b),end=on[n-1]+d[n-1]+dl,cut=Math.max(0,end-lim);if(dl<=g+0.01&&(cut===0||d[n-1]-cut>=g-0.01)&&!(cut>0&&i===n-1&&d[n-1]-cut<g)){for(let j=i;j<n;j++)on[j]+=dl;if(i>0)d[i-1]+=dl;d[n-1]-=cut;}}}
   if(P0.tail&&!P0.back&&n){const endT=steps-rest,e=on[n-1]+d[n-1];if(e<endT)d[n-1]=endT-on[n-1];}
@@ -5142,8 +5154,8 @@ const LC_CSS='<style>#lcv{max-width:720px;margin:0 auto;padding:2px 2px 140px}#l
  '#lcv .sw-line{background:none;border:0;border-left:3px solid transparent;border-radius:10px;margin:2px 0;padding:9px 12px;cursor:text;box-shadow:none}#lcv .sw-line.pl,#lcv .sw-line.ed{background:#1b2028;border-left-color:#4ea1ff}#lcv .sw-line.lp{border-left-color:#4ea1ff;box-shadow:none}#lcv .sw-line.recOn{border-left-color:#e5484d;box-shadow:none}'+
  '#lcv .lc-lb{display:flex;gap:8px;align-items:center;font:600 11px ui-monospace,Menlo,monospace;color:#5a616d;margin-bottom:3px}#lcv .lc-lb .ok{color:#5fd3a0}#lcv .lc-lb .lg{color:#ff7b6b}#lcv .lc-lb .sh{color:#5a616d}'+
  '#lcv .rl{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:5px;background:#2b2440;color:#b68cff;font:700 11px ui-monospace,Menlo,monospace}'+
- '#lcv .lc-sy{font-size:21px;line-height:1.55;min-height:1.4em;color:#aeb5c0;letter-spacing:-.005em;overflow-wrap:anywhere}#lcv .lc-sy span{display:inline-block;padding:1px 2px;border-radius:4px}'+
- '#lcv .lc-sy span.st{color:#f0b429;font-weight:700;background:#2b2209;box-shadow:inset 0 -2px 0 #6b5410}#lcv .lc-sy span.bad{text-decoration:underline wavy #ff7b6b;text-underline-offset:5px;text-decoration-thickness:1.5px}'+
+ '#lcv .lc-sy{font-size:21px;line-height:1.55;min-height:1.4em;color:#aeb5c0;letter-spacing:-.005em;overflow-wrap:anywhere}#lcv .lc-sy span{display:inline-block;padding:1px 2px;border-radius:4px;position:relative;vertical-align:top}#lcv .lc-sy{line-height:1.9}#lcv .lc-sy span[data-k]{padding-bottom:14px}#lcv .lc-sy i.bc{position:absolute;left:0;right:0;bottom:-1px;text-align:center;font:700 10px/1 ui-monospace,Menlo,monospace;font-style:normal;color:#5a616d;letter-spacing:0}#lcv .lc-sy span.st i.bc{color:#c9a03a}#lcv .lc-sy span.wb{color:#e8cf8a}#lcv .lc-sy span.wb i.bc{color:#8c7a4a}#lcv .lc-sy span.now i.bc{color:#140e00}'+
+ '#lcv .lc-sy span.st{color:#f0b429;font-weight:700;background:#2b2209;box-shadow:inset 0 -2px 0 #6b5410}#lcv .lc-sy span.bad{text-decoration:underline wavy #ff7b6b;text-underline-offset:4px;text-decoration-thickness:1.5px}'+
  '#lcv .lc-sy span.now{background:#f0b429;color:#140e00;box-shadow:none}#lcv .lc-sy .hy{color:#4b525d;padding:0}#lcv .lc-sy span.over{color:#ff7b6b;text-decoration:line-through}#lcv .lc-empty{color:#3f4650;font-style:italic;font-size:16px}'+
  '#lcv .lc-in{width:100%;padding:10px;border:1px solid #4ea1ff;border-radius:9px;background:#0c0e11;color:#e8eaed;font:400 17px system-ui;outline:none}'+
  '#lcv .lc-pv{margin-top:7px;padding:7px 9px;border-radius:8px;background:#101317;border:1px dashed #2a3039;font-size:19px}'+
@@ -5161,11 +5173,15 @@ const LC_CSS='<style>#lcv{max-width:720px;margin:0 auto;padding:2px 2px 140px}#l
  '#lcSheet .lc-hint{color:#767d8a;font-size:12.5px;margin-top:6px;line-height:1.4}#lcSheet .lc-big{width:100%;padding:13px;border-radius:11px;border:1px solid #2c323b;background:#0e1013;color:#e8eaed;font:700 14px system-ui;cursor:pointer;margin-top:6px;text-align:left}</style>';
 function swLcRange(song){const P=SW_CADP[swCadKey(song)];if(P)return [P.lo,P.hi];const m=song.mel&&Object.values(song.mel)[0];return [SW_SYL_LO,SW_SYL_HI];}
 /* the syllables of a line as spans: amber = long/strong note, wavy red = a stressed word on a weak note (or a weak one stuck on a long note when the rhythm is locked) */
-function swLcSylHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)return "";let ns=swLineNotes(song,sec.tag,li,t);if(!ns.length)ns=swPracNotes(song,sec,li,t);const nb=swBars(),B=4*nb,cad=swCadKey(song)!=="mel";
-  const minL=ns.length?Math.min.apply(null,ns.map(x=>x.len)):1;let h="";
-  sy.forEach((s,k)=>{const nt=ns[k],strong=nt?(nt.strong!=null?nt.strong:(nt.len>=Math.max(2*minL,2*nb)-0.01||Math.abs(nt.step%B)<0.01&&nt.len>minL)):false;
-    const bad=nt&&((s.s>=1&&!strong&&n>1)||(cad&&song.cadLock&&strong&&s.s===0&&n>1));
-    const sep=k===0?"":(s.k>0?'<span class="hy">-</span>':' ');h+=sep+'<span data-k="'+k+'" class="'+(nt?"":"over ")+(strong?"st ":"")+(bad?"bad":"")+'">'+swEsc(s.x)+'</span>';});
+/* Dec 19: amber = the syllable lands on beat 1 or 3 (the strong beats), light gold = beat 2 or 4, plain = between beats.
+   The small count under each syllable shows exactly where it lands (1 e & a 2 …). Wavy red = a word you'd stress that falls between the beats. */
+function swLcBeat(step){const q=((step%16)+16)%16,b=Math.floor(q/4)+1,f=q-Math.floor(q/4)*4,nf=Math.round(f);
+  if(nf===4)return {lab:String(b%4+1),k:(b%4+1)%2?"s":"w"};return nf===0?{lab:String(b),k:b%2?"s":"w"}:{lab:nf===2?"&":nf===1?"e":"a",k:"o"};}
+function swLcSylHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)return "";let ns=swLineNotes(song,sec.tag,li,t);if(!ns.length)ns=swPracNotes(song,sec,li,t);const cad=swCadKey(song)!=="mel";let h="";
+  sy.forEach((s,k)=>{const nt=ns[k],bt=nt?swLcBeat(nt.step):null,strong=!!(bt&&bt.k==="s"),onb=!!(bt&&bt.k!=="o");
+    const bad=nt&&n>1&&((s.s>=1&&!onb)||(cad&&song.cadLock&&strong&&s.s===0&&nt.len>=4));
+    const sep=k===0?"":(s.k>0?'<span class="hy">-</span>':' ');
+    h+=sep+'<span data-k="'+k+'" class="'+(nt?"":"over ")+(strong?"st ":onb?"wb ":"")+(bad?"bad":"")+'">'+swEsc(s.x)+(bt?'<i class="bc">'+bt.lab+'</i>':'')+'</span>';});
   return h;}
 function swLcCount(song,n){const r=swLcRange(song);return {cls:n>r[1]?"lg":n<r[0]?"sh":"ok",txt:n+" syl"+(n>r[1]?" · long":"")};}
 function swLcPartner(song,sec,li){const sch=swScheme(song,sec);if(!sch||sch==="free")return null;const L=sch.length,blk=Math.floor(li/L),me=sch[li%L];for(let j=blk*L;j<li;j++)if(sch[j%L]===me)return j;return null;}
@@ -10058,7 +10074,7 @@ var HOWTO=[
  [/^🎭 Sing in a style/,"styles",["Each style teaches how that genre is sung — tone, phrasing and rhythm.","Pick a style, listen to the example, then sing it back."]],
  [/^🎶 Scale Runs/,"scaleruns",["Sing each run up and down, matching the notes you hear.","Breathe between runs; the next run starts on the note shown."]],
  [/^🎤 Karaoke/,"karaoke",["Pick a song and a singer, then tap <b>Start</b>. The words light up as you sing.","You're scored on pitch and timing; the leaderboard keeps every singer's best.","Cast to the TV for a party — the phone is your mic."]],
- [/Lyric Lab/,"lyriclab",["Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables are the long, strong notes.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
+ [/Lyric Lab/,"lyriclab",["Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables land on beat 1 or 3 — the strong beats; the small numbers show the count.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
  [/^🎛️ Sampler/,"sampler",["Tap a pad to play its sound. Record, upload or slice your own sounds onto the pads.","Program a 16-step beat and save it as a kit."]],
  [/^🎙 Sound Catcher/,"soundcatcher",["Record any sound around you, trim it, add effects.","Save it as a sample for the Sampler and your songs."]],
  [/^🎛️ Studio/,"studio",["Put your song together: lay clips on the timeline, mix the levels, and bounce it.","Clips you make in the rest of the app show up here."]],
