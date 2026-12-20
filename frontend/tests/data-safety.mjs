@@ -5210,6 +5210,36 @@ await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    const mf = await pg.evaluate(() => RHYTHM_PATTERNS.filter((m) => !m.vfOnly).map((m) => m.name));
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Inner Clock"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(600);
+    const basic = await pg.locator("[data-rmp]").allTextContents();
+    await pg.locator("[data-rmcat='groove']").click(); await pg.waitForTimeout(300);
+    const groove = await pg.locator("[data-rmp]").allTextContents();
+    const ic = basic.concat(groove).map((x) => x.trim());
+    for (const n of mf) assert(ic.includes(n), "Metronome Flow rhythm missing in Inner Clock: " + n);
+    const order = ic.filter((n) => mf.includes(n)); assert(JSON.stringify(order) === JSON.stringify(mf), "order should match Metronome Flow: " + order.join(" | "));
+    assert(basic.some((x) => /Charleston/.test(x)) && basic.some((x) => /6\/8 sway/.test(x)), "Charleston and 6/8 sway should stay");
+    assert(await pg.evaluate(() => RM_PATS.some((p) => p.id === "pulse" && p.name === "Quarter notes")), "the old 'pulse' pick should now be Quarter notes (saved picks keep working)");
+    await pg.locator("[data-rmcat='basic']").click(); await pg.waitForTimeout(300);
+    await pg.locator("[data-rmp]", { hasText: "Quarter notes" }).click(); await pg.waitForTimeout(300);
+    await pg.locator("button:visible").filter({ hasText: "Settings" }).first().click().catch(() => {}); await pg.waitForTimeout(400);
+    await pg.locator("[data-rmcin='0']").click(); await pg.waitForTimeout(400);
+    await pg.locator("button:visible").filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => /rhythmmind.*cfg/.test(x)); return k && JSON.parse(localStorage.getItem(k)).cin === 0; }), "Count-in None should be saved");
+    assert(/right away/.test(await pg.locator("#rmPhase").innerText()), "banner should say it starts right away");
+    await pg.locator("#rmStart").click(); await pg.waitForTimeout(250);
+    const ph = await pg.locator("#rmPhase").innerText(); assert(!/count/i.test(ph), "no count-in bar expected, banner said: " + ph);
+    await pg.waitForFunction(() => /Silent/.test(document.getElementById("rmPhase").textContent), null, { timeout: 4500 });   // listen bar (3 s at 80 BPM) then silent — no extra count bar
+    await pg.locator("#rmStart").click(); await pg.waitForTimeout(300);
+    await pg.screenshot({ path: "/tmp/ic-nocin.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — straight 16ths all count, incl. the last note of the bar and a first note 40 ms early; F/J keys and MIDI pads tap; every tap makes a sound by default", async () => {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
@@ -5223,7 +5253,7 @@ await S.test("REAL TAPS: ⏱ Inner Clock counts every tap (Dec 11 eve) — strai
     assert(/Every tap/.test(await pg.locator("[data-rmding].sel").first().textContent()), "Tap sound should default to Every tap");
     await pg.evaluate(() => { const c = window.click; window.__tapSnd = 0; window.click = function (t) { try { if (Math.abs(t - AC.currentTime) < 0.02) window.__tapSnd++; } catch (e) {} return c.apply(this, arguments); }; });
     assert((await pg.locator("#rmSeq .rmStep").count()) === 8, "Steady pulse should show 8 big pads (8th notes)");
-    await pg.setViewportSize({ width: 390, height: 844 }); await pg.locator("[data-rmp]", { hasText: "Eighths" }).click(); await pg.waitForTimeout(300);
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.locator("[data-rmp]", { hasText: "Eighth notes" }).click(); await pg.waitForTimeout(300);
     const bx = await pg.locator("#rmSeq .rmStep").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.width)]; }));
     assert(bx.length === 8 && new Set(bx.map((x) => x[0])).size === 2 && bx.every((x) => x[1] >= 90 && x[2] >= 70), "on a phone, 8th-note rhythms should be 2 rows of 4 big pads: " + JSON.stringify(bx));
     await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(200);

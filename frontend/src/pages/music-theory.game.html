@@ -18119,13 +18119,17 @@ const RM_PATS=[
  {id:"six",name:"6/8 sway",tip:"triple feel — count 1-2-3 4-5-6",div:3,pat:"X..X..X..X.."}
 ];
 /* Dec 11: every Metronome Flow rhythm and groove too. Kit grooves (halftime) play the real kit in the listen bar; you tap the kick and snare. */
-RM_PATS.forEach(function(p){p.cat="basic";p.bars=1;});
+RM_PATS.forEach(function(p){p.cat="basic";p.bars=1;});var mfN=0;
 RHYTHM_PATTERNS.forEach(function(m){if(m.vfOnly)return;var div=m.div,bars=m.bars||1,n=4*div*bars,hits=m.kit?m.kit.kick.concat(m.kit.snare):m.active,pat="";for(var i=0;i<n;i++)pat+=hits.indexOf(i)>=0?"X":".";
-  if(RM_PATS.some(function(x){return x.pat===pat&&x.div===div;}))return;
-  RM_PATS.push({id:"m_"+m.id,name:m.name,tip:m.kit?"listen to the kit, then tap the kick and snare":"count: "+m.say.replace(/\s+/g," "),div:div,bars:bars,pat:pat,cat:(m.kit||/^g_/.test(m.id))?"groove":"basic",src:m.kit?m:null});});
+  var cat=(m.kit||/^g_/.test(m.id))?"groove":"basic",tip=m.kit?"listen to the kit, then tap the kick and snare":"count: "+m.say.replace(/\s+/g," ");
+  /* Dec 20: the same list, names and order as Metronome Flow. A rhythm Inner Clock already had keeps its id (so saved picks and bests stay) but takes Metronome Flow's name and place. */
+  var have=RM_PATS.find(function(x){return x.pat===pat&&x.div===div&&x.mf==null;});
+  if(have){have.name=m.name;have.cat=cat;have.mf=mfN++;if(have.src==null)have.src=m.kit?m:null;return;}
+  RM_PATS.push({id:"m_"+m.id,name:m.name,tip:tip,div:div,bars:bars,pat:pat,cat:cat,src:m.kit?m:null,mf:mfN++});});
+RM_PATS.sort(function(a,b){return (a.mf==null?1e3:a.mf)-(b.mf==null?1e3:b.mf);});
 RM_PATS.forEach(function(p){p.cpb=p.pat.length;});
 function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);medStop();home.hidden=true;view.hidden=false;window.scrollTo(0,0);
-  const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4,ding:2},load(mk("rhythmmind","cfg"),{}));
+  const cfg=Object.assign({bpm:80,patId:"pulse",rounds:4,ding:2,cin:1},load(mk("rhythmmind","cfg"),{}));
   /* a ding when a tap is on time (green: bright, yellow: soft), on the click bus so the Click volume applies */
   /* Tap sound (Dec 11): 2 = every tap plays the pattern's own sound (the click it played, the snare in a kit groove) so you hear yourself playing it, 1 = a ding only when on time, 0 = off */
   const tapSnd=()=>{try{const t=ac().currentTime;if(P().src){const k=P().src.kit;if(k&&k.snare&&k.snare.length){htKitStep({kit:{kick:[],snare:[0],hat:[],kit:k.kit}},0,t,1);return;}}click(t,"beat");}catch(e){}};
@@ -18174,8 +18178,9 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
       '<div class="rrow2"><span class="rlab">Rounds</span><span class="rchips tight">'+[4,8,16,32,0].map(n=>'<button class="rchip sm'+(cfg.rounds===n?" sel":"")+'" data-rmr="'+n+'">'+(n?n:"∞ Endless")+'</button>').join("")+'</span></div>'+
       (navigator.requestMIDIAccess?'<div class="rrow2"><span class="rlab">MIDI pads</span><span class="rchips tight"><button class="rchip sm" id="rmMidi">'+(midiAcc?"✓ Connected":"Connect")+'</button></span></div>':'')+
       '<div class="rrow2"><span class="rlab">Tap sound</span><span class="rchips tight">'+[[2,"Every tap"],[1,"On time"],[0,"Off"]].map(d=>'<button class="rchip sm'+(cfg.ding===d[0]?" sel":"")+'" data-rmding="'+d[0]+'">'+d[1]+'</button>').join("")+'</span></div>'+
+      '<div class="rrow2"><span class="rlab">Count-in</span><span class="rchips tight">'+[[1,"1-bar count-in"],[0,"No count-in"]].map(d=>'<button class="rchip sm'+(cfg.cin===d[0]?" sel":"")+'" data-rmcin="'+d[0]+'">'+d[1]+'</button>').join("")+'</span></div>'+
       clickVolRow("rmClickV",CLICK_VOL)+
-      '<div class="rbanner" id="rmPhase" style="margin:10px 0">Press Start — one bar of count-in, then listen</div>'+
+      '<div class="rbanner" id="rmPhase" style="margin:10px 0">'+(cfg.cin?'Press Start — one bar of count-in, then listen':'Press Start — the rhythm starts right away, then listen')+'</div>'+
       '<div class="actions"><button class="btn" id="rmTap" style="font-size:1.3rem;padding:22px;touch-action:manipulation;user-select:none;-webkit-user-select:none">TAP</button></div>'+
       (matchMedia("(pointer:fine)").matches?'<p class="small muted" style="text-align:center;margin:-4px 0 10px">Any key taps too (try F and J), or connect MIDI pads in ⚙ Settings</p>':'')+
       '<div class="actions"><button class="btn ghost" id="rmStart">▶ Start</button></div>'+
@@ -18185,6 +18190,7 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     view.querySelectorAll("[data-rmr]").forEach(b=>{b.onclick=()=>{cfg.rounds=+b.dataset.rmr;saveCfg();draw();};});
     const mb=$("#rmMidi");if(mb)mb.onclick=()=>midiConnect(false);if(midiAcc)midiHook();
     view.querySelectorAll("[data-rmding]").forEach(b=>{b.onclick=()=>{cfg.ding=+b.dataset.rmding;saveCfg();draw();};});
+    view.querySelectorAll("[data-rmcin]").forEach(b=>{b.onclick=()=>{if(running)stopR();cfg.cin=+b.dataset.rmcin;saveCfg();draw();};});
     view.querySelectorAll("[data-rmcat]").forEach(b=>{b.onclick=()=>{if(P().cat===b.dataset.rmcat)return;if(running)stopR();cfg.patId=RM_PATS.find(x=>x.cat===b.dataset.rmcat).id;saveCfg();draw();};});
     const bp=$("#rmBpm"),setB=v=>{cfg.bpm=Math.max(50,Math.min(140,v));bp.value=cfg.bpm;$("#rmBpmV").textContent=cfg.bpm;saveCfg();};
     bp.oninput=()=>{if(running)return;setB(+bp.value);};
@@ -18202,7 +18208,7 @@ function renderRhythmMind(fromRhythm){if(toneRAF)cancelAnimationFrame(toneRAF);m
     ding(cls);const fl=$("#rmTap");if(fl){fl.classList.remove("g","yel","miss");void fl.offsetWidth;fl.classList.add(cls);setTimeout(()=>fl.classList.remove(cls),180);}
     if(best&&cls!=="miss"){const c=view.querySelector('[data-rmc="'+best.ic+'"]');if(c){c.classList.add(cls);setTimeout(()=>c.classList.remove(cls),220);}}}
   function startR(){unlockAudio();const p=P();if(CLICK_VOL<=0.001||APPVOL<=0.02){const el=$("#rmScore");if(el)el.innerHTML=APPVOL<=0.02?"🔇 The app volume is at 0 — open the ♩ pill (bottom-left) and raise App vol.":"🔇 Click volume is off — slide the 🥁 Click row up so you can hear the rhythm.";return;}
-    running=true;runId++;cell=0;taps=[];expect=[];results=[];visQ=[];roundsDone=0;phase="count";const sc0=$("#rmScore");if(sc0)sc0.innerHTML="Tap every lit step while it&rsquo;s silent — green means on time.";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
+    running=true;runId++;cell=cfg.cin===0?p.cpb:0;taps=[];expect=[];results=[];visQ=[];roundsDone=0;phase=cfg.cin===0?"audible":"count";const sc0=$("#rmScore");if(sc0)sc0.innerHTML="Tap every lit step while it&rsquo;s silent — green means on time.";nextT=ac().currentTime+0.3;t0=nextT;$("#rmStart").textContent="■ Stop";
     schID=setInterval(sched,25);raf=requestAnimationFrame(frameR);}
   function stopR(byUser){if(byUser&&running){scoreRound();running=false;if(results.length)showFinal();}running=false;const ph0=$("#rmPhase");if(ph0)ph0.textContent="Done — press Start to go again";if(schID){clearInterval(schID);schID=null;}if(raf)cancelAnimationFrame(raf);light(-1);const b=$("#rmStart");if(b)b.textContent="▶ Start";}
   function sched(){const a=ac(),p=P(),cpb=p.cpb,cellDur=(60/cfg.bpm)/p.div,totalBars=cfg.rounds?1+cfg.rounds*2:Infinity;

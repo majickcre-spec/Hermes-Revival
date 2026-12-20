@@ -30,7 +30,7 @@ const FEATURES = [
   ["Lyric Lab", /^(sw[A-Z]|SW$|renderIdeaLab|ll[A-Z]|IDEAS)/, ["Lyric Lab long lines", "Two players on one phone", "two windows open", "Lyric Lab track map", "Lyric Lab rap flow", "Lyric Lab tidy", "Word painting", "Does it sing the way you say it", "Ideas stays tidy", "fills the whole bar", "cadence under each line", "Chords switched off stays off", "Line takes: Hear toggles", "Listen → 🎤 Repeat"]],
   ["Metronome", /^(r[A-Z][a-z]|R$|renderRhythm|MET$|met[A-Z])/, ["Halftime"]],
   ["Power Breath", /^(pb[A-Z]|PB$|PB_|renderPowerBreath)/, ["Power Breath (Dec 11)", "past 4 breaths"]],
-  ["Inner Clock", /^(renderRhythmMind|RM_PATS)/, ["Inner Clock (Dec 11)", "Inner Clock counts every tap"]],
+  ["Inner Clock", /^(renderRhythmMind|RM_PATS)/, ["Inner Clock (Dec 11)", "Inner Clock counts every tap", "Inner Clock has Metronome Flow's rhythms"]],
   ["Journeys", /^(jf|JF$|renderJourney|medBinaural|medStop|jHzAt|jPlanFor|bgKeep|bgRoute)/, ["Sleep Drift plays from a prepared file", "Majick Sleep — gentle bed", "Brainwave Journey settings (Dec 10)"]],
   ["Music class & Sample Class", /^(fs[A-Z]|FS_|renderFocusSession|renderSampleClass|renderFsDone|renderFsBreathe|renderFsMelPick)/, ["Sample Class (Dec 18)", "Star's Music Class (45 min)"]],
   ["Lyric Lab clean view", /^(swClean|swLc|swCad|swWordStress|swLineSyl|swStressLoad|swViewOf|swSetView|swAddSecWire|swRecNoteWire|SW_CAD|LC_CSS)/, ["Lyric Lab clean view (Dec 19)", "keeps one pocket per section", "Jam: chords + groove", "Halftime: Trap"]],
