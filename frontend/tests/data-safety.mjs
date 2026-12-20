@@ -3185,6 +3185,21 @@ export async function run() {
     await ctx.close(); }
   });
 
+  await S.test("REAL TAPS: Lyric Lab keeps one pocket per section (Dec 20) — on a genre tab, every line of a section starts where the section's first line starts (odd and even lines each), so the melody doesn't shift part way through; e.g. 'Yeah searching for my worth' no longer jumps to beat 1", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
+    const s0 = song("pk1", "Ups and Downs", ["I've been holdin on", "I've been right and wrong", "and every time I rise", "call me dough phenom", "I've been planted on the earth", "Yeah searching for my worth", "who has made me ready for", "soul and body rebirth"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, cad: "soul" }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "pk1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Ups and Downs").first().click(); await pg.waitForTimeout(900); }
+    const r = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return sec.lines.map((l, li) => swLineNotes(sg, sec.tag, li, l.t)[0].step); });
+    assert(r.every((x, i) => x === r[i % 2]), "odd lines start together and even lines start together: " + JSON.stringify(r));
+    const lab = await pg.evaluate(() => [...document.querySelectorAll("#lcv .lc-ln")].map((el) => (el.querySelector(".lc-sy span[data-k='0'] i.bc") || {}).textContent));
+    assert(lab.every((x, i) => x === lab[i % 2]), "the beat under each line's first word matches: " + JSON.stringify(lab));
+    await pg.screenshot({ path: "/tmp/aud/lc-pocket-390.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Words | Notes switches to a piano roll with each syllable in its note; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;

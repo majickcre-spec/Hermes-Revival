@@ -5111,20 +5111,20 @@ function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").spli
 /* the rhythm for n syllables in a genre: fit = long notes and beats follow the words' stress; lock = the genre's own alternating pocket */
 /* Dec 19: place the words on the grid so stressed syllables land on beats 1 and 3 (then 2 and 4), weak syllables stay off them,
    and weak syllables flow on to the next note instead of being held — the best placement over every grid spot (dynamic programming) */
-function swCadDP(n,S,g,steps,endLim){const P=[];for(let x=0;x+g<=endLim+0.001;x+=g)P.push(+x.toFixed(3));const m=P.length;if(m<n||!n)return null;
+function swCadDP(n,S,g,steps,endLim,anchor){const P=[];for(let x=0;x+g<=endLim+0.001;x+=g)P.push(+x.toFixed(3));const m=P.length;if(m<n||!n)return null;
   const sc=(i,x)=>{const r=((x%8)+8)%8,k=r<0.01||r>7.99?2:Math.abs(r-4)<0.01?1:0;return S[i]?(k===2?-3:k===1?-1.5:0):(k===2?1.5:k===1?0.3:0);};
   const INF=1e9,dp=[],bk=[];for(let i=0;i<n;i++){dp.push(new Array(m).fill(INF));bk.push(new Array(m).fill(-1));}
-  for(let j=0;j<m;j++)dp[0][j]=sc(0,P[j])+0.12*j;
+  for(let j=0;j<m;j++)dp[0][j]=anchor!=null&&Math.abs(P[j]-anchor)>0.01?INF:sc(0,P[j])+0.12*j;
   for(let i=1;i<n;i++)for(let j=i;j<m;j++)for(let q=i-1;q<j;q++){if(dp[i-1][q]>=INF)continue;const gap=(P[j]-P[q])/g,pen=S[i-1]?Math.max(0,gap-3)*0.4:(gap-1)*0.7,v=dp[i-1][q]+pen+sc(i,P[j]);if(v<dp[i][j]){dp[i][j]=v;bk[i][j]=q;}}
   let bj=-1,bv=INF;for(let j=n-1;j<m;j++)if(dp[n-1][j]<bv){bv=dp[n-1][j];bj=j;}if(bj<0)return null;
   const pos=new Array(n);for(let i=n-1,j=bj;i>=0;i--){pos[i]=P[j];j=bk[i][j];}return {pos:pos,cost:bv};}
-function swCadFit(n,str,ck,steps,lock){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math.max(1,Math.round(steps/16)),B=4*b;
+function swCadFit(n,str,ck,steps,lock,anchor){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math.max(1,Math.round(steps/16)),B=4*b;
   const S=lock?str.map((_,i)=>(n-1-i)%2===0?1:0):str.map(s=>s>=1?1:0);
   /* first try to keep the long notes: give up the air at the end before shortening stressed notes, then go to a faster grid, then squeeze */
   let g=P0.g*b,lg=P0.lg,rest=P0.rest*b,st0=P0.st*b,ok=false;const tot=(G,L)=>S.reduce((a,s)=>a+(s?L:1),0)*G;
   for(const G of [g,g/2,g/4].filter(x=>x>=0.5)){for(const L of lg>1?[lg,1]:[1]){for(const R of [rest,Math.min(rest,2*b),0]){for(const S0 of st0?[st0,0]:[0]){if(tot(G,L)<=steps-S0-R){g=G;lg=L;rest=R;st0=S0;ok=true;break;}}if(ok)break;}if(ok)break;}if(ok)break;}
   let d=S.map(s=>(s?lg:1)*g),T=d.reduce((a,x)=>a+x,0);if(T>steps){const f=steps/T;d=d.map(x=>x*f);T=steps;st0=0;rest=0;}
-  if(!lock&&!P0.back&&!P0.off){let best=null;[[g,steps-rest,0],[g,steps-Math.min(rest,2*b),0.8],[g,steps,1.6]].concat(g>=1&&!P0.nohalf?[[g/2,steps-rest,2.2],[g/2,steps,3]]:[]).forEach(([G,E,pen])=>{const r=swCadDP(n,S,G,steps,E);if(r&&(!best||r.cost+pen<best.c)){best={c:r.cost+pen,pos:r.pos,g:G};}});
+  if(!lock&&!P0.back&&!P0.off){let best=null;[[g,steps-rest,0],[g,steps-Math.min(rest,2*b),0.8],[g,steps,1.6]].concat(g>=1&&!P0.nohalf?[[g/2,steps-rest,2.2],[g/2,steps,3]]:[]).forEach(([G,E,pen])=>{const r=(anchor!=null?swCadDP(n,S,G,steps,E,anchor):null)||swCadDP(n,S,G,steps,E);if(r&&anchor!=null&&Math.abs(r.pos[0]-anchor)>0.01)pen+=6;if(r&&(!best||r.cost+pen<best.c)){best={c:r.cost+pen,pos:r.pos,g:G};}});
     const pos=best&&best.pos;if(best)g=best.g;
     if(pos){const endT=steps-rest;return pos.map((o,i)=>{const nx=i<n-1?pos[i+1]:(P0.tail?Math.max(o+g,endT):o+(S[i]?lg:1)*g);return {step:+o.toFixed(3),len:Math.max(0.5,+Math.min(steps,nx)-o).toFixed?+(Math.max(0.5,Math.min(steps,nx)-o)).toFixed(3):0.5,strong:!!S[i]};});}}
   let st=P0.back?Math.max(0,steps-rest-T):st0;if(st+T>steps)st=Math.max(0,steps-T);
@@ -5134,7 +5134,10 @@ function swCadFit(n,str,ck,steps,lock){const P0=SW_CADP[ck]||SW_CADP.soul,b=Math
   if(!lock&&!P0.back&&!P0.off){for(let i=0;i<n;i++){if(!S[i])continue;const r=on[i]%B;if(r<0.01||r>B-0.01)continue;const dl=B-r,lim=steps-Math.min(rest,b),end=on[n-1]+d[n-1]+dl,cut=Math.max(0,end-lim);if(dl<=g+0.01&&(cut===0||d[n-1]-cut>=g-0.01)&&!(cut>0&&i===n-1&&d[n-1]-cut<g)){for(let j=i;j<n;j++)on[j]+=dl;if(i>0)d[i-1]+=dl;d[n-1]-=cut;}}}
   if(P0.tail&&!P0.back&&n){const endT=steps-rest,e=on[n-1]+d[n-1];if(e<endT)d[n-1]=endT-on[n-1];}
   return on.map((o,i)=>({step:+o.toFixed(3),len:Math.max(0.5,+d[i].toFixed(3)),strong:!!S[i]}));}
-function swCadNotes(song,tag,li,text){const sy=swLineSyl(text),n=sy.length;if(!n)return [];const ck=swCadKey(song),fit=swCadFit(n,sy.map(x=>x.s),ck,swSteps(),!!song.cadLock);
+/* Dec 20: lines in a section keep one pocket — every line starts where the section's first line (same position, odd or even) starts, so the melody doesn't shift part way through the section */
+function swCadAnchor(song,tag,li,ck,steps,lock){const sec0=song.sections.find(x=>x.tag===tag&&!swTarget(song,x));if(!sec0)return null;const L=sec0.lines;let r=-1;for(let j=li%2;j<L.length;j+=2)if(llSylN(L[j].t)){r=j;break;}if(r<0||r===li)return null;
+  const sy0=swLineSyl(L[r].t),f0=swCadFit(sy0.length,sy0.map(x=>x.s),ck,steps,lock);return f0.length?f0[0].step:null;}
+function swCadNotes(song,tag,li,text){const sy=swLineSyl(text),n=sy.length;if(!n)return [];const ck=swCadKey(song),steps=swSteps(),fit=swCadFit(n,sy.map(x=>x.s),ck,steps,!!song.cadLock,swCadAnchor(song,tag,li,ck,steps,!!song.cadLock));
   const mel=swLineNotes0(song,tag,li,text),K=swKey(song),rt=(K.root+12)%12,root=60+rt-(rt>6?12:0),sc=K.minor?[0,3,7,10,12]:[0,4,7,9,12];
   if((SW_CADP[ck]||{}).mel==="house"&&!mel.length){const P=K.minor?[0,3,5,7,10,12,15]:[0,2,4,7,9,12,14],pk=fit.reduce((a,f,i)=>f.strong?i:a,Math.floor(n/2)),base=li%2?1:2;
     return fit.map((f,i)=>{let d=i===n-1?(li%2?0:3):i<=pk?base+Math.round((i/Math.max(1,pk))*(f.strong?3:2)):Math.max(0,base+3-Math.round(((i-pk)/Math.max(1,n-1-pk))*3));return {midi:root+P[Math.min(P.length-1,d)],step:f.step,len:f.len,strong:f.strong};});}
