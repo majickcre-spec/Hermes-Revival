@@ -3185,10 +3185,15 @@ export async function run() {
     await ctx.close(); }
   });
 
-  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 loops a line then the section then off; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
+  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines with amber stressed notes and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT and WRONG on the beat; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
-    const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takeMeta: { x: { at: { 0: 1 } } } }); delete s0.view;
-    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "cv1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;
+    await fakeApi(ctx, "travis"); let sent = [];
+    await ctx.route(FAKE_API + "/api/lyric-lines", async (r) => { const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: h, body: "" });
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ on: true }) });
+      const bd = JSON.parse(r.request().postData() || "{}"); sent.push(bd); const lines = bd.mode === "fit" ? ["I have been right, I've been wrong", "been right and been so wrong"] : ["I keep on turning all along", "the night is cold and long", "we sing the same old song"];
+      return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: JSON.stringify({ lines }) }); });
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "cv1" } }, "Trav"); pg.on("pageerror", (e) => errs.push(e.message));
     const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
     await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
     if (!(await pg.locator("#lcv").count())) { await pg.getByText("Ups and Downs").first().click(); await pg.waitForTimeout(900); }
@@ -3231,10 +3236,31 @@ export async function run() {
     /* loop: line → section → off */
     await pg.locator("#lcv .lc-ln").nth(0).click(); await pg.waitForTimeout(300); await pg.locator("#lcv .lc-shb").first().click(); await pg.waitForTimeout(300);
     await pg.evaluate(() => { SW.active = { s: swSong().sections[0].id, l: 1 }; });
-    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); let L = await pg.evaluate(() => [...(swLoopKeys() || [])].length);
-    assert(L === 1 && /🔁/.test(await pg.locator("#lcv").innerText()), "first tap loops the line: " + L);
-    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => [...(swLoopKeys() || [])].length); assert(L === 4, "second tap loops the section: " + L);
-    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => (swLoopKeys() ? swLoopKeys().size : 0)); assert(L === 0, "third tap turns the loop off: " + L);
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); assert(await pg.locator("#lcv .lc-loopch").isVisible(), "🔁 opens the loop length choices");
+    await pg.locator('[data-lcloop="2"]').click(); await pg.waitForTimeout(300); let L = await pg.evaluate(() => [...(swLoopKeys() || [])].length);
+    assert(L === 2 && /🔁/.test(await pg.locator("#lcv").innerText()), "2 lines loops two lines: " + L);
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-loop-390.png" }); await pg.locator('[data-lcloop="sec"]').click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => [...(swLoopKeys() || [])].length); assert(L === 4, "Section loops the section: " + L);
+    await pg.locator("#lcLoop").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcloop="off"]').click(); await pg.waitForTimeout(300); L = await pg.evaluate(() => (swLoopKeys() ? swLoopKeys().size : 0)); assert(L === 0, "Off turns the loop off: " + L);
+    /* swing: off-beat syllables land late */
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcsw="0.333"]').click(); await pg.locator("#lcShX").click(); await pg.waitForTimeout(400);
+    const swg = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { sw: sg.swing, steps: [0, 1, 2, 3].flatMap((li) => swLineNotes(sg, sec.tag, li, sec.lines[li].t).map((n) => n.step)) }; });
+    assert(swg.sw > 0.3 && swg.steps.some((x) => Math.abs((x % 4) - 2.667) < 0.01), "heavy swing pushes the off-beats late: " + JSON.stringify(swg));
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcsw="0"]').click(); await pg.locator("#lcShX").click(); await pg.waitForTimeout(400);
+    /* takes: the line shows it has one; 🗑 deletes it (two taps) */
+    assert(/🎤 take/.test(await pg.locator("#lcv .lc-ln").nth(0).innerText()), "a line with a take says so");
+    await pg.locator("#lcv .lc-ln").nth(0).click(); await pg.waitForTimeout(400); await pg.locator("[data-lctk]").click(); await pg.waitForTimeout(200);
+    assert(/Tap again/.test(await pg.locator("[data-lctk]").innerText()), "delete asks to tap again"); await pg.locator("[data-lctk]").click(); await pg.waitForTimeout(800);
+    assert(await pg.evaluate(() => !(swSong().takes || {}).Verse && !swSong().takeMeta["cv1:Verse"]), "the take is deleted"); assert(!/🎤 take/.test(await pg.locator("#lcv .lc-ln").nth(0).innerText()), "and the line no longer says so");
+    /* ✨ Ideas and 🎯 Fit: three choices, Use swaps the line, ↩ Undo puts it back */
+    await pg.locator("#lcv .lc-ln").nth(3).click(); await pg.waitForTimeout(400); await pg.locator('[data-lcai="next"]').click(); await pg.waitForTimeout(800);
+    assert((await pg.locator("#lcv .lc-idea").count()) === 3 && sent[0].mode === "next" && sent[0].rhyme === "on" && sent[0].li === 3, "ideas: 3 choices, rhyming with the partner line: " + JSON.stringify(sent[0] || {}).slice(0, 200));
+    await pg.screenshot({ path: "/tmp/aud/lc-ideas-390.png" });
+    const before = await pg.evaluate(() => swSong().sections[0].lines[3].t); await pg.locator("[data-lcuse]").first().click(); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => swSong().sections[0].lines[3].t) === "I keep on turning all along", "Use swaps the line"); await pg.locator("[data-lcundo]").click(); await pg.waitForTimeout(300);
+    assert(await pg.evaluate(() => swSong().sections[0].lines[3].t) === before, "Undo puts it back");
+    await pg.locator('[data-lcai="fit"]').click(); await pg.waitForTimeout(800); const fb = sent[sent.length - 1];
+    assert(fb.mode === "fit" && fb.current === before && /DUM/.test(fb.pattern) && (await pg.locator("#lcv .lc-idea").count()) === 2, "fit sends your line + the beat's pattern: " + JSON.stringify(fb).slice(0, 200));
+    await pg.locator("#lcv .lc-shb").first().click(); await pg.waitForTimeout(400);
     /* play: syllables light up gold in time */
     await pg.locator("#swPlay").click(); let lit = 0; for (let k = 0; k < 40 && !lit; k++) { await pg.waitForTimeout(150); lit = await pg.locator("#lcv .lc-sy span.now").count(); }
     assert(lit === 1, "a syllable should light up while it plays"); await pg.screenshot({ path: "/tmp/aud/lc-play-390.png" });
