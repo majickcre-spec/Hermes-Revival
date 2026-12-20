@@ -3185,7 +3185,7 @@ export async function run() {
     await ctx.close(); }
   });
 
-  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
+  await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Words | Notes switches to a piano roll with each syllable in its note; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;
     await fakeApi(ctx, "travis"); let sent = [];
@@ -3224,6 +3224,16 @@ export async function run() {
     assert(hs.lines[1][hs.lines[1].length - 1][2] === hs.root, "an even line comes home to the root: " + JSON.stringify(hs.lines[1]));
     await pg.screenshot({ path: "/tmp/aud/lc-house-390.png" });
     await pg.locator('[data-cad="soul"]').scrollIntoViewIfNeeded(); await pg.locator('[data-cad="soul"]').click(); await pg.waitForTimeout(500);
+    /* Notes view: each line as a piano roll with the syllables inside their notes */
+    await pg.locator('[data-lcview="notes"]').click(); await pg.waitForTimeout(600);
+    const roll = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0], steps = swSteps(); return [0, 1, 2, 3].map((li) => { const el = document.querySelectorAll("#lcv .lc-ln")[li], bars = [...el.querySelectorAll(".lc-roll .nb")], ns = swLineNotes(sg, sec.tag, li, sec.lines[li].t), sy = swLineSyl(sec.lines[li].t);
+      return { n: bars.length, syl: sy.length, txt: bars.map((b) => b.textContent.replace(/^-/, "")).join("|"), want: sy.map((x) => x.x).join("|"), left: bars.map((b, k) => Math.abs(parseFloat(b.style.left) - (100 * ns[k].step) / steps) < 0.01).every(Boolean), hi: bars.map((b, k) => [parseFloat(b.style.top), ns[k].midi]) }; }); });
+    assert(roll.every((r) => r.n === r.syl && r.txt === r.want && r.left), "every syllable sits in its note bar at its beat: " + JSON.stringify(roll).slice(0, 400));
+    assert(roll.every((r) => r.hi.every((a, i) => r.hi.every((b) => (a[1] > b[1] ? a[0] < b[0] : true)))), "higher notes sit higher");
+    await pg.screenshot({ path: "/tmp/aud/lc-notes-390.png" });
+    await pg.locator("#swPlay").click(); let litN = 0; for (let k = 0; k < 40 && !litN; k++) { await pg.waitForTimeout(150); litN = await pg.locator("#lcv .lc-roll .nb.now").count(); }
+    assert(litN === 1, "the playing note lights up in the roll"); await pg.locator("#swPlay").click(); await pg.waitForTimeout(300);
+    await pg.locator('[data-lcview="words"]').click(); await pg.waitForTimeout(500); assert(!(await pg.locator("#lcv .lc-roll").count()), "Words brings the lyric view back");
     /* edit one line */
     await pg.locator("#lcv .lc-ln").nth(1).click(); await pg.waitForTimeout(500);
     assert((await pg.locator("#lcv .lc-in").count()) === 1 && /rhyme with/.test(await pg.locator("#lcv .lc-ln.ed").innerText()), "only that line opens for editing, with its rhyme partner");
