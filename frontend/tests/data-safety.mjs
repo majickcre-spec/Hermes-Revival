@@ -1856,6 +1856,18 @@ export async function run() {
     }
   });
 
+  await S.test("REAL TAPS: Sample Class breath cues are on and heard (Dec 21) — each breathe in / out chime rings clearly over the ocean + music (≥4 dB over the bed), without touching any setting", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.addInitScript(() => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t9", name: "Sky", mode: "adult" }])); }
+      const oc = AudioNode.prototype.connect; window.__lv = [];
+      AudioNode.prototype.connect = function (t, ...r) { if (t instanceof AudioDestinationNode) { const a = t.context; if (!a.__tap) { a.__tap = a.createAnalyser(); a.__tap.fftSize = 2048; oc.call(a.__tap, t); const buf = new Float32Array(2048); setInterval(() => { a.__tap.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m += v * v; window.__lv.push(10 * Math.log10(m / 2048 + 1e-12)); }, 50); } return oc.call(this, a.__tap, ...r); } return oc.call(this, t, ...r); }; });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(800); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(700);
+    await pg.locator("#fsHeroGo").click(); await pg.waitForTimeout(900); await pg.locator("#fsGo").click(); await pg.waitForTimeout(14000);
+    const r = await pg.evaluate(() => { const L = window.__lv.filter((x) => x > -100).slice(20); const srt = [...L].sort((a, b) => a - b); const bed = srt[Math.floor(srt.length / 2)]; return { bed, top: srt[srt.length - 2], n: L.length }; });
+    assert(r.n > 100, "no sound heard: " + JSON.stringify(r)); assert(r.top - r.bed >= 4, "the breath chime is lost under the music: " + JSON.stringify(r));
+    await pg.locator("#fsbNext").click(); await pg.waitForTimeout(500); assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
   await S.test("REAL TAPS: Sample Class (Dec 18) — a staff/parent player sees 🎓 Sample Class on home; 12 minutes, same 7 steps on the real screens (breathe → C scale → intervals → note ID → vocal → Ode to Joy right hand, no picker → Lyric Lab); bar shows 🎓; survives reload; finishing logs to its own list, not the class count, melody or beans; Star's class untouched; module card in search; the breath pattern is written on screen and chimes on every change; the music stops when you move to scales; an upright phone is asked to turn sideways first", async () => {
     for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1366, height: 768 }]) {
       const ctx = await b.newContext({ viewport: vp, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
