@@ -3293,6 +3293,17 @@ export async function run() {
     await pg.locator('[data-lcr="lock"]').click(); await pg.waitForTimeout(200); await pg.locator("#lcShX").click(); await pg.waitForTimeout(500);
     assert((await pg.locator("#lcv .lc-sy span.bad").count()) > 0, "locked rhythm should underline at least one word fighting the beat");
     await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcr="fit"]').click(); await pg.locator("#lcShX").click(); await pg.waitForTimeout(400);
+    // Dec 21: Melody / Chords on-off right in ⚙ — hear just the instrumental; same switches as All tools → Mix
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300);
+    assert(await pg.locator('[data-lchmel="1"]').getAttribute("class") === "on" && await pg.locator('[data-lchch="1"]').getAttribute("class") === "on", "melody and chords start on");
+    await pg.locator('[data-lchmel="0"]').click(); await pg.waitForTimeout(150); await pg.locator('[data-lchch="0"]').click(); await pg.waitForTimeout(150);
+    await pg.screenshot({ path: "/tmp/aud/lc-sheet-hear-390.png" });
+    assert(await pg.evaluate(() => { const m = swMixHeard(); return swHeard().mel === 0 && swHeard().ch === 0 && !m.mel && !m.ch; }), "Melody/Chords Off should silence those layers");
+    await pg.locator("#lcShX").click(); await pg.waitForTimeout(300);
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300);
+    assert(await pg.locator('[data-lchmel="0"]').getAttribute("class") === "on", "Melody Off should stay picked");
+    await pg.locator('[data-lchmel="1"]').click(); await pg.locator('[data-lchch="1"]').click(); await pg.waitForTimeout(150); await pg.locator("#lcShX").click(); await pg.waitForTimeout(400);
+    assert(await pg.evaluate(() => swHeard().mel === 1 && swHeard().ch === 1), "back on");
     /* loop: line → section → off */
     await pg.locator("#lcv .lc-ln").nth(0).click(); await pg.waitForTimeout(300); await pg.locator("#lcv .lc-shb").first().click(); await pg.waitForTimeout(300);
     await pg.evaluate(() => { SW.active = { s: swSong().sections[0].id, l: 1 }; });

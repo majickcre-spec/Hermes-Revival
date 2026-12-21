@@ -5321,6 +5321,9 @@ function swCleanSheet(D,song){let sh=document.getElementById("lcSheet");if(sh)sh
     '<div class="lc-g"><div class="lc-gl">Tempo · '+(song.bpm||90)+' BPM</div>'+seg([["-4","− 4"],["-1","− 1"],["1","+ 1"],["4","+ 4"]],"","lcbpm")+'</div>'+
     '<div class="lc-g"><div class="lc-gl">Each line is</div>'+seg([[1,"1 bar"],[2,"2 bars (half time)"]],swBars(),"lcbars")+((SW_CADP[swCadKey(song)]||{}).bars?'<div class="lc-hint">Melodic house always stretches a line over 2 bars.</div>':'')+'</div>'+
     '<div class="lc-g"><div class="lc-gl">Swing</div>'+seg([[0,"Straight"],[0.1,"Light"],[0.2,"Medium"],[0.333,"Heavy (triplet)"]],song.swing||0,"lcsw")+'<div class="lc-hint">Match a swung beat: the off-beat syllables land a little late.</div></div>'+
+    /* Dec 21: hear just the instrumental — the same Hear switches as All tools → Mix, so they stay in step everywhere */
+    '<div class="lc-g"><div class="lc-gl">Melody</div>'+seg([[1,"On"],[0,"Off"]],swHeard().mel?1:0,"lchmel")+'</div>'+
+    '<div class="lc-g"><div class="lc-gl">Chords</div>'+seg([[1,"On"],[0,"Off"]],swHeard().ch?1:0,"lchch")+'<div class="lc-hint">Both off = just your backing track.</div></div>'+
     '<div class="lc-g"><div class="lc-gl">Click</div>'+seg([["on","While I sing"],["off","Off"]],D.recClick!==false?"on":"off","lcclk")+'</div>'+
     (act?'<div class="lc-g"><div class="lc-gl">Rhyme scheme · '+swEsc(swSecName(song,act))+'</div>'+seg(SW_RHYMES.map(r=>[r,r==="free"?"Free":r]),swScheme(song,act),"lcsch")+'</div>':'')+
     '<div class="lc-g"><div class="lc-gl">Practice</div><button class="lc-big" id="lcCoach">🎤 Vocal coach'+(act?' · '+swEsc(swSecName(song,act)):'')+'</button></div>'+
@@ -5331,6 +5334,7 @@ function swCleanSheet(D,song){let sh=document.getElementById("lcSheet");if(sh)sh
     sh.querySelectorAll("[data-lcbars]").forEach(b=>b.onclick=()=>{song.bars=+b.dataset.lcbars;swSave();draw();});
     sh.querySelectorAll("[data-lcsw]").forEach(b=>b.onclick=()=>{const v=+b.dataset.lcsw;if(v)song.swing=v;else delete song.swing;swSave();draw();});
     sh.querySelectorAll("[data-lcclk]").forEach(b=>b.onclick=()=>{D.recClick=b.dataset.lcclk==="on";swSave();draw();});
+    [["lchmel","mel"],["lchch","ch"]].forEach(([at,k])=>sh.querySelectorAll("[data-"+at+"]").forEach(b=>b.onclick=()=>{swHeard()[k]=+b.dataset[at]?1:0;swSave();try{swMixApply();}catch(e){}draw();}));
     sh.querySelectorAll("[data-lcsch]").forEach(b=>b.onclick=()=>{if(!song.rhyme)song.rhyme={};song.rhyme[act.tag]=b.dataset.lcsch;swSave();draw();});
     sh.querySelector("#lcCoach").onclick=()=>{close();if(act)swCoach(act);};
     sh.querySelector("#lcCopy").onclick=()=>{const txt=(song.title||"Untitled")+"\n\n"+song.sections.map(s=>"["+swSecName(song,s)+"]\n"+swLinesOf(song,s).map(l=>l.t).filter(Boolean).join("\n")).join("\n\n");try{navigator.clipboard.writeText(txt);sh.querySelector("#lcCopy").textContent="📋 Copied ✓";}catch(e){}};
