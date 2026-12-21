@@ -5210,6 +5210,25 @@ await S.test("REAL TAPS: ⏱ Inner Clock (Dec 11) — step-sequencer pads, taps 
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: 🎸 turning the phone re-draws the guitar on Melodies (Dec 21) — portrait → sideways → portrait, before and while playing, the strum body always matches the neck (never left upright filling the screen)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 740 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); });
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Guitar Melodies"); await pg.waitForTimeout(500);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Guitar Melodies$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    const shape = () => pg.evaluate(() => { const v = (id) => { const e = document.querySelector("#" + id + " svg"); const a = (e.getAttribute("viewBox") || "").split(/\s+/).map(Number); return a[3] > a[2] ? "tall" : "wide"; }; return { hz: fbHoriz(), body: v("fbZone"), neck: v("fbSvgWrap") }; });
+    const want = async (land, tag) => { const r = await shape(); assert(r.hz === land, tag + ": neck direction " + JSON.stringify(r)); assert(r.body === (land ? "tall" : "wide"), tag + ": strum body drawn the wrong way " + JSON.stringify(r)); assert(r.neck === (land ? "wide" : "tall"), tag + ": neck drawn the wrong way " + JSON.stringify(r)); };
+    await want(false, "portrait");
+    await pg.setViewportSize({ width: 852, height: 283 }); await pg.waitForTimeout(1200); await want(true, "turned sideways");
+    await pg.screenshot({ path: "/tmp/gm-turn-land.png" });
+    await pg.locator("#view button:visible").filter({ hasText: /Watch it/ }).first().click(); await pg.waitForTimeout(1500);
+    await pg.setViewportSize({ width: 393, height: 740 }); await pg.waitForTimeout(1200); await want(false, "back to portrait while playing");
+    await pg.setViewportSize({ width: 852, height: 283 }); await pg.waitForTimeout(1200); await want(true, "sideways again while playing");
+    await pg.screenshot({ path: "/tmp/gm-turn-play.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
