@@ -5141,11 +5141,39 @@ function swCadFit(n,str,ck,steps,lock,anchor){const P0=SW_CADP[ck]||SW_CADP.soul
 /* Dec 20: lines in a section keep one pocket — every line starts where the section's first line (same position, odd or even) starts, so the melody doesn't shift part way through the section */
 function swCadAnchor(song,tag,li,ck,steps,lock){const sec0=song.sections.find(x=>x.tag===tag&&!swTarget(song,x));if(!sec0)return null;const L=sec0.lines;let r=-1;for(let j=li%2;j<L.length;j+=2)if(llSylN(L[j].t)){r=j;break;}if(r<0||r===li)return null;
   const sy0=swLineSyl(L[r].t),f0=swCadFit(sy0.length,sy0.map(x=>x.s),ck,steps,lock);return f0.length?f0[0].step:null;}
+/* Dec 21: each genre sings its own melody shape (until you sing or write your own — that always wins, only re-timed).
+   Degrees are steps of the key's scale: 0 root, 2 the 3rd, 4 the 5th, 6 the 7th, 7 the octave; "b7" = the bluesy flat 7th.
+   Odd lines "ask" (end up, unresolved), even lines "answer" (land home). Then the whole line is moved to sit in YOUR range. */
+function swGenreShape(ck,fit,li,minor){const n=fit.length,ask=li%2===0,SC=minor?[0,2,3,5,7,8,10,12,14,15,17]:[0,2,4,5,7,9,11,12,14,16,17],B=-6;
+  /* a = notes for the strong syllables in turn (B = the bluesy ♭7), w = what the weak ones do, ta / tn = how an asking / answering line ends */
+  const G={soul:{a:[2,4,B,4],w:"pass",ta:[4,1],tn:[2,1,0]},rnb:{a:[4,2,B,3],w:"nb",ta:[3,1],tn:[2,1,0]},gospel:{a:[2,4,5,7],w:"pass",ta:[5,4],tn:[2,0]},
+    pop:{a:[4,2,4,5],w:"rep",ta:[2],tn:[1,0]},hiphop:{a:[1],w:"home",ta:[1],tn:[0]},funk:{a:[2,1],w:"home",ta:[2],tn:[0]},rock:{a:[4,3,4,7],w:"home",ta:[3,4],tn:[1,0]},
+    country:{a:[2,4,5,4],w:"pass",ta:[1,2],tn:[1,0]},alt:{a:[4,1,7,4],w:"nb",ta:[1],tn:[4,0]},reggae:{a:[2],w:"alt",ta:[2],tn:[0]},edm:{a:[4,4,7],w:"pass",ta:[4],tn:[2,0]}}[ck]||{a:[2,4],w:"home",ta:[1],tn:[0]};
+  const st=fit.map(f=>!!f.strong),d=new Array(n).fill(null);let k=0;for(let i=0;i<n;i++)if(st[i])d[i]=G.a[k++%G.a.length];
+  const TL=(ask?G.ta:G.tn).length;if(ck==="gospel"||ck==="edm"){const sI=st.map((x,i)=>x&&i<n-TL?i:-1).filter(i=>i>=0);if(sI.length)d[sI[sI.length-1]]=7;else if(n>TL+1)d[n-TL-1]=7;}
+  const val=x=>x===B?6:x,anchors=d.map((x,i)=>x==null?-1:i).filter(i=>i>=0);
+  for(let i=0;i<n;i++){if(d[i]!=null)continue;const pv=[...anchors].reverse().find(a=>a<i),nx=anchors.find(a=>a>i),P=pv!=null?val(d[pv]):null,Q=nx!=null?val(d[nx]):null;
+    if(G.w==="home")d[i]=0;
+    else if(G.w==="rep")d[i]=i&&d[i-1]!=null?val(d[i-1]):(Q!=null?Q:0);
+    else if(G.w==="alt")d[i]=i%2?0:2;
+    else if(G.w==="nb"){const b=P!=null?P:(Q!=null?Q:0);d[i]=(i%2?b+1:b-1);if(d[i]<0)d[i]=1;}
+    else{ /* pass: step from the last strong note toward the next one */
+      if(P==null)d[i]=Math.max(0,(Q||0)-(nx-i));else if(Q==null)d[i]=Math.max(0,P-(i-pv));else{const t=(i-pv)/(nx-pv);d[i]=Math.round(P+(Q-P)*t);}}}
+  const T=ask?G.ta:G.tn;if(n>T.length+1)T.forEach((x,j)=>{d[n-T.length+j]=x;});else d[n-1]=T[T.length-1];
+  return d.map(x=>x===B?10:SC[Math.max(0,Math.min(SC.length-1,x))]);}
+/* move a line's notes (semitones from the key's root) so they sit in the singer's range: the best octave, and any note still too high or low folded by an octave */
+function swRangeSet(){let r=null;try{r=voxRange();}catch(e){}if(r&&isFinite(r.lo)&&isFinite(r.hi)&&r.hi>r.lo)return {lo:r.lo,hi:r.hi};let c=57;try{c=voxCenter();}catch(e){}return {lo:c-7,hi:c+7};}
+function swRangePlace(offs,rootPc){const R=swRangeSet(),mid=(R.lo+R.hi)/2;let best=null,bs=1e9;
+  /* one octave for the whole song (judged on the root–5th span every genre lives in), so lines never jump an octave from one to the next */
+  for(let base=24+rootPc;base<=84;base+=12){const sc=Math.abs(base+4-mid)+(base<R.lo-2?20:0)+(base+7>R.hi+3?6:0);if(sc<bs){bs=sc;best=base;}}
+  return offs.map(o=>{let m=best+o;while(m>R.hi+2&&m-12>=R.lo-2)m-=12;while(m<R.lo-2&&m+12<=R.hi+2)m+=12;return m;});}
 function swCadNotes(song,tag,li,text){const sy=swLineSyl(text),n=sy.length;if(!n)return [];const ck=swCadKey(song),steps=swSteps(),fit=swCadFit(n,sy.map(x=>x.s),ck,steps,!!song.cadLock,swCadAnchor(song,tag,li,ck,steps,!!song.cadLock));
   const mel=swLineNotes0(song,tag,li,text),K=swKey(song),rt=(K.root+12)%12,root=60+rt-(rt>6?12:0),sc=K.minor?[0,3,7,10,12]:[0,4,7,9,12];
   if((SW_CADP[ck]||{}).mel==="house"&&!mel.length){const P=K.minor?[0,3,5,7,10,12,15]:[0,2,4,7,9,12,14],pk=fit.reduce((a,f,i)=>f.strong?i:a,Math.floor(n/2)),base=li%2?1:2;
-    return fit.map((f,i)=>{let d=i===n-1?(li%2?0:3):i<=pk?base+Math.round((i/Math.max(1,pk))*(f.strong?3:2)):Math.max(0,base+3-Math.round(((i-pk)/Math.max(1,n-1-pk))*3));return {midi:root+P[Math.min(P.length-1,d)],step:f.step,len:f.len,strong:f.strong};});}
+    const offs=fit.map((f,i)=>{let d=i===n-1?(li%2?0:3):i<=pk?base+Math.round((i/Math.max(1,pk))*(f.strong?3:2)):Math.max(0,base+3-Math.round(((i-pk)/Math.max(1,n-1-pk))*3));return P[Math.min(P.length-1,d)];}),pl=swRangePlace(offs,rt),v0=(song&&song.vshift)||0;
+    return fit.map((f,i)=>({midi:pl[i]-v0,step:f.step,len:f.len,strong:f.strong}));}
   /* no picked melody: weak syllables on the home note, stressed ones step up to the 3rd or the 5th (no big leaps) */
+  if(!mel.length){const pl=swRangePlace(swGenreShape(ck,fit,li,!!K.minor),rt),v0=(song&&song.vshift)||0;return fit.map((f,i)=>({midi:pl[i]-v0,step:f.step,len:f.len,strong:f.strong}));}
   let kS=0;return fit.map((f,i)=>({midi:mel[i]?mel[i].midi:root+(f.strong?sc[1+((kS++)%2)]:0),step:f.step,len:f.len,strong:f.strong}));}
 function swViewOf(song){const D=swData();return (song&&song.view)||D.view||"clean";}
 function swSetView(v){const D=swData();D.view=v;D.songs.forEach(s=>{delete s.view;});swSave();}

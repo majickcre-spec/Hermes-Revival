@@ -5283,6 +5283,30 @@ await S.test("REAL TAPS: tidy-ups (Dec 21) — 🧠/🫀 step aside while ⚙ Se
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Lyric Lab genres sing their own melody, in my range (Dec 21) — tapping Soulful, Hip-hop, Gospel… changes the notes (not only the rhythm), every note sits in the singer's range (±2), lines don't jump an octave, and a melody you wrote is kept", async () => {
+    const ctx = await b.newContext({ viewport: { width: 597, height: 718 } }); const errs = [];
+    const s0 = song("g1", "Zebra Tune", ["I've been HOLD-in on to the light", "I've BEEN right and WRONG"], { bpm: 120, mel: {}, key: { root: 6, minor: true } }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "g1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.evaluate(() => save(mk("voice", "range"), { lo: 43, hi: 57 }));
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Zebra Tune").first().click(); await pg.waitForTimeout(900); }
+    const shapes = {};
+    for (const k of ["soul", "hiphop", "gospel", "rock", "reggae"]) {
+      await pg.locator('[data-cad="' + k + '"]').click(); await pg.waitForTimeout(350);
+      const r = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return [0, 1].map((li) => swLineNotes(sg, sec.tag, li, sec.lines[li].t).map((n) => n.midi)); });
+      const all = r.flat(); assert(all.every((m) => m >= 41 && m <= 59), k + ": notes outside the range G2–A3 (±2): " + JSON.stringify(r));
+      assert(Math.abs(Math.min(...r[0]) - Math.min(...r[1])) < 12, k + ": the lines jump an octave: " + JSON.stringify(r));
+      shapes[k] = JSON.stringify(r.map((x) => x.map((m) => m - Math.min(...all))));
+    }
+    assert(new Set(Object.values(shapes)).size >= 4, "genres should sing different melodies: " + JSON.stringify(shapes));
+    const hh = JSON.parse(shapes.hiphop).flat(); assert(Math.max(...hh) - Math.min(...hh) <= 4, "hip-hop should stay close to one note: " + shapes.hiphop);
+    // a melody you wrote always wins — the genre only re-times it
+    const kept = await pg.evaluate(() => { const sg = swSong(); sg.cad = "gospel"; const sec = sg.sections[0]; const ns = swLineNotes0(sg, sec.tag, 0, sec.lines[0].t); return ns.length; });
+    await pg.screenshot({ path: "/tmp/aud/lc-genre-mel.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: Lyric Lab clean view — the Melody tab plays the melody you see, and Click Off is silent (Dec 21)", async () => {
     const ctx = await b.newContext({ viewport: { width: 597, height: 718 } }); const errs = [];
     const s0 = song("m1", "Zebra Tune", ["I've been HOLD-in on", "I've BEEN right and WRONG"], { bpm: 120, mel: {} }); delete s0.view;

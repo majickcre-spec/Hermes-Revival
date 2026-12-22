@@ -33,7 +33,7 @@ const FEATURES = [
   ["Inner Clock", /^(renderRhythmMind|RM_PATS)/, ["Inner Clock (Dec 11)", "Inner Clock counts every tap", "Inner Clock has Metronome Flow's rhythms"]],
   ["Journeys", /^(jf|JF$|renderJourney|medBinaural|medStop|jHzAt|jPlanFor|bgKeep|bgRoute)/, ["Sleep Drift plays from a prepared file", "Majick Sleep — gentle bed", "Brainwave Journey settings (Dec 10)"]],
   ["Music class & Sample Class", /^(fs[A-Z]|FS_|renderFocusSession|renderSampleClass|renderFsDone|renderFsBreathe|renderFsMelPick)/, ["Sample Class (Dec 18)", "Sample Class breath cues are on", "Star's Music Class (45 min)"]],
-  ["Lyric Lab clean view", /^(swClean|swLc|swCad|swWordStress|swLineSyl|swStressLoad|swViewOf|swSetView|swAddSecWire|swRecNoteWire|SW_CAD|LC_CSS)/, ["the Melody tab plays the melody you see", "tidy-ups (Dec 21)", "Lyric Lab clean view (Dec 19)", "keeps one pocket per section", "Jam: chords + groove", "Halftime: Trap"]],
+  ["Lyric Lab clean view", /^(swClean|swLc|swCad|swWordStress|swLineSyl|swStressLoad|swViewOf|swSetView|swAddSecWire|swRecNoteWire|SW_CAD|LC_CSS)/, ["genres sing their own melody", "the Melody tab plays the melody you see", "tidy-ups (Dec 21)", "Lyric Lab clean view (Dec 19)", "keeps one pocket per section", "Jam: chords + groove", "Halftime: Trap"]],
   ["How it works panels", /^(HOWTO|howtoMount)$/, ["How it works (Dec 19)", "Note ID sound + key", "Sample Class (Dec 18)"]],
   ["Note ID", /^(renderNoteEar|nid[A-Z]|NID_)/, ["Note ID sound + key", "ear training graduates", "answering then leaving"]],
   ["Piano", /^(pk[A-Z]|PK$|PK_|renderPiano)/, ["Piano chords in every key", "Piano Scales", "Moonlight Sonata"]],
