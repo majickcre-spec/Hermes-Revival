@@ -478,8 +478,8 @@ body.djOn #metFab{display:none!important}
 #homeSearch::placeholder{color:var(--muted)}
 #homeSearch:focus{outline:none;border-color:var(--gold)}
 #home.searching>:not(.hero):not(.homesearch):not(#searchResults){display:none}
-.azbar{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
-.azbar button{min-width:30px;padding:6px 0;flex:1 1 30px;font:inherit;font-weight:700;font-size:.82rem;background:var(--bg);border:1px solid var(--line);color:var(--cream);border-radius:7px;cursor:pointer}
+.azbar{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:4px;margin-top:8px}
+.azbar button{min-width:30px;padding:6px 0;font:inherit;font-weight:700;font-size:.82rem;background:var(--bg);border:1px solid var(--line);color:var(--cream);border-radius:7px;cursor:pointer}
 .azbar button:hover{border-color:var(--gold)}
 .azbar button.sel{background:var(--gold);color:#241800;border-color:var(--gold)}
 .catbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -4482,7 +4482,7 @@ function swData(){var pidNow=(typeof activeId==="function"?activeId():null)||"gu
     /* SAFETY: if this profile's list is missing or has no real songs, pull real songs from anywhere on the device instead of starting blank */
     var D0=SW.data;if(!D0||!Array.isArray(D0.songs)||!D0.songs.some(swReal)){var rec=swRecoverSync();if(rec){var keep=(D0&&Array.isArray(D0.songs))?D0.songs.filter(function(x){return x.setup&&!swReal(x);}):[];SW.data=Object.assign({v:2,voice:"piano",bars:1,syl:true,click:true},rec.v,{songs:rec.songs.concat(keep)});SW.data.cur=rec.songs[0].id;SW.recovered=rec.songs.length;try{save("mjk-sw",SW.data);}catch(e){}}}
     /* state guard: songs that were here at the last save but are gone now, without being deleted here */
-    try{var G=load("mjk-guard",null),now=(SW.data&&SW.data.songs||[]).map(function(x){return x.id;});if(G&&Array.isArray(G.ids)){var miss=G.ids.filter(function(id){return now.indexOf(id)<0;});SW.missing=miss.length;}}catch(e){}}
+    try{var G=load("mjk-guard",null),now=(SW.data&&SW.data.songs||[]).map(function(x){return x.id;});if(G&&Array.isArray(G.ids)){var GX=load("mjk-guardx",[]);if(!Array.isArray(GX))GX=[];var miss=G.ids.filter(function(id){return now.indexOf(id)<0&&GX.indexOf(id)<0;});SW.missing=miss.length;SW.missIds=miss;}}catch(e){}}
   let D=SW.data;if(D&&D.click==null)D.click=true;if(!D||!D.songs||!D.songs.length){const old=swFromOld();D=SW.data={v:2,songs:[old||swNewSong("")],cur:null,voice:"piano",bars:1,syl:true,click:true};D.cur=D.songs[0].id;swSave();}else swFix(D);return D;}
 function swSong(){const D=swData();let s=D.songs.find(x=>x.id===D.cur);if(!s){s=D.songs[0];D.cur=s.id;}return s;}
 /* a song is stamped "newest" only when its content really changed — opening or re-saving an old or empty copy must never make it beat the good one */
@@ -5075,8 +5075,10 @@ function swLongTip(sec,li,el){if(!el.classList.contains("on")){SW.active={s:sec.
   if(w.length>1&&!taken)h+='<button data-lg="split">✂ Split into 2 lines</button>';msg.innerHTML=h+"</div>";
   msg.querySelectorAll("[data-lg]").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{swSnap(song,"Line "+(li+1)+" changed");if(b.dataset.lg==="trim")ln.t=t;else{let acc=0,cut=1;for(let i=0;i<w.length;i++){acc+=llSylN(w[i]);if(acc>=n/2){cut=Math.min(w.length-1,Math.max(1,i+1));break;}}ln.t=w.slice(0,cut).join(" ");sec.lines.splice(li+1,0,swLine(w.slice(cut).join(" ")));}swSave();swDraw();try{swUndoToast();}catch(e){}};});}
 function swGuardBanner(){if(!(SW.missing>0||SW.recovered>0))return;setTimeout(function(){var v=document.getElementById("view");if(!v||v.querySelector("#swGuardB"))return;var d=document.createElement("div");d.id="swGuardB";d.className="panel";d.style.cssText="border:1px solid #f4b740;margin-bottom:10px";
-    d.innerHTML=SW.missing>0?'\u26a0\ufe0f <b>'+SW.missing+' song'+(SW.missing>1?'s':'')+' that were here last time '+(SW.missing>1?'are':'is')+' missing.</b> They may be in a backup. <button class="rchip sm sel" id="swGuardF">\ud83d\udd0e Find and restore</button>':'\u2705 Recovered '+SW.recovered+' song'+(SW.recovered>1?'s':'')+' that weren\u2019t showing.';
-    v.insertBefore(d,v.firstChild);if(!(SW.missing>0))SW.recovered=0;var f=d.querySelector("#swGuardF");if(f)f.onclick=swFindUI;},30);}
+    d.innerHTML=SW.missing>0?'\u26a0\ufe0f <b>'+SW.missing+' song'+(SW.missing>1?'s':'')+' that were here last time '+(SW.missing>1?'are':'is')+' missing.</b> They may be in a backup. <button class="rchip sm sel" id="swGuardF">\ud83d\udd0e Find and restore</button> <button class="rchip sm" id="swGuardX" aria-label="Dismiss" title="Don\u2019t show this again">\u2715</button>':'\u2705 Recovered '+SW.recovered+' song'+(SW.recovered>1?'s':'')+' that weren\u2019t showing.';
+    v.insertBefore(d,v.firstChild);if(!(SW.missing>0))SW.recovered=0;var f=d.querySelector("#swGuardF");if(f)f.onclick=swFindUI;
+    /* Dec 21: ✕ = I know, stop telling me. Those songs stop counting as missing on this profile (Find my songs still finds them). */
+    var x=d.querySelector("#swGuardX");if(x)x.onclick=function(){try{var GX=load("mjk-guardx",[]);if(!Array.isArray(GX))GX=[];(SW.missIds||[]).forEach(function(id){if(GX.indexOf(id)<0)GX.push(id);});save("mjk-guardx",GX);}catch(e){}SW.missing=0;d.remove();};},30);}
 function swFindBar(){setTimeout(function(){var v=document.getElementById("view");if(!v||v.querySelector("#swFindTop"))return;var d=document.createElement("div");d.id="swFindTop";d.style.cssText="display:flex;justify-content:flex-end;margin:0 0 8px";
     d.innerHTML='<button class="rchip sm" id="swFindTopB">\ud83d\udd0e Find my songs</button>';v.insertBefore(d,v.firstChild);d.querySelector("#swFindTopB").onclick=swFindUI;},20);}
 /* iPhone Safari has no scroll anchoring: a redraw made the page jump. Pin what you just tapped (or the first line on
@@ -5109,7 +5111,7 @@ function swWordStress(w,k){const c=(w||"").toLowerCase().replace(/[’]/g,"'").r
   if(!d){let p=0;if(/^(a|be|re|de|un|in|con|com|dis|ex|for|mis|pre|pro|per|sus|em|en)[^aeiouy]/.test(c))p=1;if(/(tion|sion|cian|ical|ity|ic)$/.test(c))p=Math.max(0,k-2);if(/(ee|eer|oon|ese|ique|ette)$/.test(c))p=k-1;p=Math.min(k-1,p);return Array.from({length:k},(_,i)=>i===p?1:0);}
   const a=d.split("").map(x=>x==="1"?1:x==="2"?0.5:0);if(a.length===k)return a;
   const pi=Math.max(0,a.indexOf(1)),p=Math.round(pi*(k-1)/Math.max(1,a.length-1));return Array.from({length:k},(_,i)=>i===p?1:0);}
-function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
+function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:(ps.length>1&&String(x).replace(/^-+|-+$/g,''))||x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
 /* the rhythm for n syllables in a genre: fit = long notes and beats follow the words' stress; lock = the genre's own alternating pocket */
 /* Dec 19: place the words on the grid so stressed syllables land on beats 1 and 3 (then 2 and 4), weak syllables stay off them,
    and weak syllables flow on to the next note instead of being held — the best placement over every grid spot (dynamic programming) */
@@ -19070,7 +19072,9 @@ function brainPanelOpen(o){BRP.open=o;var p=document.getElementById("brainPanel"
 "#brainFab{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147482500;padding:9px 14px;border-radius:999px;border:1px solid rgba(95,224,168,.55);background:rgba(20,14,40,.92);color:#aef0d6;font:800 .9rem system-ui;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.35)}"+
 "#brainFab.on{background:#0f2a22;color:#fff;border-color:#5fe0a8}"+
 "@media (max-height:520px){#brainPanel,#sensPanel{max-height:calc(100vh - 84px)!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}}#brainPanel{position:fixed;left:12px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:2147482500;width:min(340px,calc(100vw - 24px));max-height:min(60vh,calc(100vh - 90px));overflow:auto;background:var(--card,#1a1430);border:1px solid rgba(95,224,168,.4);border-radius:16px;padding:12px;color:var(--cream,#f4ead2);box-shadow:0 10px 30px rgba(0,0,0,.5)}"+
-"body.gated #brainFab,body.gated #brainPanel{display:none!important}";document.head.appendChild(s);
+"body.gated #brainFab,body.gated #brainPanel{display:none!important}"+
+/* Dec 21: they sat over the bottom of every ⚙ sheet (Lyric Lab: the hint and the All tools button) */
+"body:has(#lcSheet) #brainFab,body:has(#lcSheet) #sensFab,body:has(#lsSheet) #brainFab,body:has(#lsSheet) #sensFab,body:has(.czBack.on) #brainFab,body:has(.czBack.on) #sensFab{display:none!important}";document.head.appendChild(s);
   const f=document.createElement("button");f.id="sensFab";f.type="button";f.setAttribute("aria-label","Sensors");document.body.appendChild(f);f.onclick=()=>{unlockAudio();sensPanelOpen(!SENS.open);};
   const bf=document.createElement("button");bf.id="brainFab";bf.type="button";bf.setAttribute("aria-label","Brain Charts");bf.textContent="🧠";document.body.appendChild(bf);
   bf.onclick=()=>{unlockAudio();brainPanelOpen(!BRP.open);};

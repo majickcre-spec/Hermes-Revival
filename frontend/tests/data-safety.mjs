@@ -52,7 +52,12 @@ export async function run() {
     await pg.evaluate((k) => { const d = JSON.parse(localStorage.getItem(k)); d.songs = d.songs.filter((s) => s.id !== "m1"); localStorage.setItem(k, JSON.stringify(d)); }, SWKEY); // outside wipe
     await pg.reload(); await pg.waitForTimeout(300); const c = await pg.$(".pcard:not(.add)"); if (c) await c.click(); await open(pg); await pg.waitForTimeout(150);
     let banner = ""; for (let k = 0; k < 15 && !/missing/i.test(banner); k++) { banner = await pg.evaluate(() => (document.getElementById("swGuardB") || {}).textContent || ""); if (!/missing/i.test(banner)) await pg.waitForTimeout(200); }   /* busy machines: give it up to 3 s */
-    assert(/missing/i.test(banner), "no missing-song warning shown"); await ctx.close();
+    assert(/missing/i.test(banner), "no missing-song warning shown");
+    // Dec 21: ✕ dismisses it for good — gone now, gone after a reload, and the songs that are here stay untouched
+    await pg.locator("#swGuardX").click(); await pg.waitForTimeout(200); assert(!(await pg.locator("#swGuardB").count()), "✕ should close the banner");
+    await pg.reload(); await pg.waitForTimeout(300); const c2 = await pg.$(".pcard:not(.add)"); if (c2) await c2.click(); await open(pg); await pg.waitForTimeout(1200);
+    assert(!(await pg.locator("#swGuardB").count()), "a dismissed banner came back after reload");
+    assert(titles(await disk(pg)).includes("Keep"), "dismissing touched the songs"); await ctx.close();
   });
 
   await S.test("every save writes a backup, and Find my songs can restore from it", async () => {
@@ -5249,6 +5254,32 @@ await S.test("REAL TAPS: 🎸 turning the phone re-draws the guitar on Melodies 
     await pg.setViewportSize({ width: 393, height: 740 }); await pg.waitForTimeout(1200); await want(false, "back to portrait while playing");
     await pg.setViewportSize({ width: 852, height: 283 }); await pg.waitForTimeout(1200); await want(true, "sideways again while playing");
     await pg.screenshot({ path: "/tmp/gm-turn-play.png" });
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
+await S.test("REAL TAPS: tidy-ups (Dec 21) — 🧠/🫀 step aside while ⚙ Settings is open, the A–Z letters are all one size, and a hyphen typed in a word (HOLD-in) shows once, not --in", async () => {
+    const ctx = await b.newContext({ viewport: { width: 597, height: 718 } }); const errs = [];
+    const s0 = song("h1", "Hold Test", ["I've been HOLD-in on"], { bpm: 120, mel: {} }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "h1" } }); pg.on("pageerror", (e) => errs.push(e.message)); await pg.waitForTimeout(500);
+
+    const w = await pg.evaluate(() => [...document.querySelectorAll("#azBar button")].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().width)));
+    assert(w.length > 5 && Math.max(...w) - Math.min(...w) <= 2, "letters should all be one size: " + w.join(","));
+    await pg.screenshot({ path: "/tmp/tidy-home.png" });
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(500);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Hold Test").first().click(); await pg.waitForTimeout(900); }
+    const words = await pg.evaluate(() => { const e = document.querySelector("#lcv [data-k]"); if (!e) return ""; const c = e.parentElement.cloneNode(true); c.querySelectorAll("i.bc").forEach((x) => x.remove()); return c.textContent; });
+    assert(/HOLD-in/.test(words) && !/--/.test(words), "words view should read HOLD-in: " + words);
+    const vis = () => pg.evaluate(() => ["brainFab", "sensFab"].map((id) => { const e = document.getElementById(id); return !!(e && e.offsetParent !== null && getComputedStyle(e).display !== "none"); }));
+    const before = await vis();
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300);
+    assert((await vis()).every((v) => !v), "🧠/🫀 should hide while Settings is open");
+    await pg.screenshot({ path: "/tmp/tidy-sheet.png" });
+    await pg.locator("#lcShX").click(); await pg.waitForTimeout(300);
+    assert(JSON.stringify(await vis()) === JSON.stringify(before), "🧠/🫀 should come back after Settings closes");
+    await pg.locator('[data-lcview="notes"]').click(); await pg.waitForTimeout(500);
+    const roll = await pg.locator(".lc-roll .nb").allTextContents(); assert(roll.length && roll.every((x) => !/^--/.test(x)) && roll.includes("-in"), "Notes view syllables: " + roll.join(" | "));
+    await pg.screenshot({ path: "/tmp/tidy-notes.png" });
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
