@@ -5283,6 +5283,24 @@ await S.test("REAL TAPS: tidy-ups (Dec 21) — 🧠/🫀 step aside while ⚙ Se
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: Lyric Lab clean view — the Melody tab plays the melody you see, and Click Off is silent (Dec 21)", async () => {
+    const ctx = await b.newContext({ viewport: { width: 597, height: 718 } }); const errs = [];
+    const s0 = song("m1", "Zebra Tune", ["I've been HOLD-in on", "I've BEEN right and WRONG"], { bpm: 120, mel: {} }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "m1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.locator("#homeSearch").click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Zebra Tune").first().click(); await pg.waitForTimeout(900); }
+    await pg.locator('[data-cad="mel"]').click(); await pg.waitForTimeout(400);
+    await pg.evaluate(() => { window.__n = {}; window.__c = 0; const o = window.swNote; window.swNote = function (m, t, d, l) { window.__n[l] = (window.__n[l] || 0) + 1; return o.apply(this, arguments); }; const c = window.click; window.click = function () { window.__c++; return c.apply(this, arguments); }; });
+    const play = async () => { await pg.evaluate(() => { window.__n = {}; window.__c = 0; }); await pg.locator("#swPlay").click(); await pg.waitForTimeout(3500); const r = await pg.evaluate(() => ({ n: window.__n, c: window.__c })); await pg.locator("#swPlay").click(); await pg.waitForTimeout(400); return r; };
+    const r1 = await play(); assert((r1.n.mel || 0) >= 3, "Melody tab should play the melody: " + JSON.stringify(r1));
+    assert(r1.c > 0, "click should be on by default: " + JSON.stringify(r1));
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); await pg.locator('[data-lcclk="off"]').click(); await pg.waitForTimeout(150); await pg.locator("#lcShX").click(); await pg.waitForTimeout(300);
+    const r2 = await play(); assert(r2.c === 0, "Click Off should be silent while playing: " + JSON.stringify(r2)); assert((r2.n.mel || 0) >= 3, "melody still plays with the click off");
+    await pg.locator("#lcSet").click(); await pg.waitForTimeout(300); assert(await pg.locator('[data-lcclk="off"]').getAttribute("class") === "on", "Click Off should stay picked"); await pg.locator("#lcShX").click();
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
