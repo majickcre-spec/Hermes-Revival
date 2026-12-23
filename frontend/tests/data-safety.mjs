@@ -721,7 +721,7 @@ export async function run() {
     await pg.locator("#caEye").click(); assert(await pg.locator("#caCode").getAttribute("type") === "password", "👁 again should hide it");
     await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
     assert(tried[0] === "sky\u20141234 ", "the code as typed must be tried first: " + JSON.stringify(tried));
-    assert(/Signed in as/i.test(await pg.locator("#cloudBar").innerText()), "Sky should be signed in after the cleaned retry — tried " + JSON.stringify(tried));
+    assert(/Signed in as/i.test(await pg.locator("#gate").textContent()), "Sky should be signed in after the cleaned retry — tried " + JSON.stringify(tried));
     /* a really wrong code: one try, no retry, a clear message naming who was tried */
     await pg.evaluate(() => acctSwitch()); await pg.waitForTimeout(300); tried.length = 0;
     await pg.locator("#caName").fill("Sky"); await pg.locator("#caCode").fill("nope9999"); await pg.locator("#caGo").click(); await pg.waitForTimeout(900);
@@ -746,16 +746,16 @@ export async function run() {
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(5500);
       const link = pg.locator("#cloudReset");
       if (who !== "travis") { assert((await link.count()) === 0, "Reset a code shown to a non-admin"); await ctx.close(); continue; }
-      await link.click(); await pg.waitForTimeout(200);
+      await pg.evaluate(() => { const d = document.getElementById("acctFold"); if (d && !d.open) d.querySelector("summary").click(); }); await link.click(); await pg.waitForTimeout(200);
       await pg.locator("#rsName").fill("skyy"); await pg.locator("#rsCode").fill("5678"); await pg.locator("#rsSave").click(); await pg.waitForTimeout(600);
       assert(/Accounts like it: sky/.test(await pg.locator("#rsFb").innerText()), "wrong name should list similar accounts");
-      assert(/Signed in as/.test(await pg.locator("#cloudBar").innerText()), "a 404 must not sign the admin out");
+      assert(/Signed in as/.test(await pg.locator("#acctFold").innerText()), "a 404 must not sign the admin out");
       await pg.locator("#rsName").fill("Sky"); await pg.locator("#rsSave").click(); await pg.waitForTimeout(600);
       const done = await pg.locator("#resetForm").innerText(); assert(/sky can sign in/.test(done) && /untouched/.test(done), "reset should confirm: " + done);
       assert(sent.length === 2 && sent[1].code === "5678", "sent: " + JSON.stringify(sent));
       await pg.screenshot({ path: "/tmp/reset-done.png" });
-      for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) { await pg.setViewportSize(vp); await pg.locator("#cloudReset").click(); await pg.waitForTimeout(200); await pg.locator("#resetForm").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/reset-" + vp.width + ".png" });
-        const wide = await pg.evaluate(() => [...document.querySelectorAll("#cloudBar *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width); await pg.locator("#rsCancel").click(); }
+      for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) { await pg.setViewportSize(vp); await pg.evaluate(() => { const d = document.getElementById("acctFold"); if (d && !d.open) d.querySelector("summary").click(); }); await pg.locator("#cloudReset").click(); await pg.waitForTimeout(200); await pg.locator("#resetForm").scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/reset-" + vp.width + ".png" });
+        const wide = await pg.evaluate(() => [...document.querySelectorAll("#cloudBar *, #acctFold *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width); await pg.locator("#rsCancel").click(); }
       assert(!errs.length, errs.join(" | ")); await ctx.close();
     }
   });
@@ -1028,7 +1028,7 @@ export async function run() {
     const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.addInitScript(() => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); });
     await pg.goto(url + "/app.html"); await pg.waitForTimeout(900);
-    await pg.locator("#cloudCode").click(); await pg.locator("#ccOld").fill("9999"); await pg.locator("#ccNew").fill("2468"); await pg.locator("#ccSave").click(); await pg.waitForTimeout(500);
+    await pg.evaluate(() => { const d = document.getElementById("acctFold"); if (d && !d.open) d.querySelector("summary").click(); }); await pg.locator("#cloudCode").click(); await pg.locator("#ccOld").fill("9999"); await pg.locator("#ccNew").fill("2468"); await pg.locator("#ccSave").click(); await pg.waitForTimeout(500);
     const wrong = await pg.locator("#ccFb").innerText(), stillIn = await pg.evaluate(() => !!acctTok());
     await pg.locator("#ccOld").fill("1111"); await pg.locator("#ccSave").click(); await pg.waitForTimeout(500); const ok = await pg.locator("#codeForm").innerText();
     assert(/not right/.test(wrong) && stillIn, "wrong current code: " + JSON.stringify({ wrong, stillIn }));
@@ -3775,7 +3775,7 @@ export async function run() {
       /* 3. 📊 Usage on the players screen, by real taps */
       for (let k = 0; k < 10 && !(await pg.locator("#cloudUsage").count()); k++) await pg.waitForTimeout(300);
       for (const vp of (process.env.QUICK ? [{ width: 390, height: 844 }] : [{ width: 390, height: 844 }, { width: 844, height: 390 }])) {
-        await pg.setViewportSize(vp); await pg.locator("#cloudUsage").click(); await pg.waitForTimeout(800);
+        await pg.setViewportSize(vp); await pg.evaluate(() => { const d = document.getElementById("acctFold"); if (d && !d.open) d.querySelector("summary").click(); }); await pg.locator("#cloudUsage").click(); await pg.waitForTimeout(800);
         const t = await pg.locator("#usBox").innerText(); assert(/devices today/.test(t) && /Interval Trainer/.test(t) && /Coming back/i.test(t), "Usage screen incomplete: " + t.slice(0, 200));
         await pg.screenshot({ path: "/tmp/aud/usage-" + vp.width + ".png", fullPage: false });
         await pg.locator("#eBack").click(); await pg.waitForTimeout(600); assert(await pg.locator("#profiles").count(), "← from Usage didn't return to players"); }
@@ -5325,6 +5325,26 @@ await S.test("REAL TAPS: Lyric Lab clean view — the Melody tab plays the melod
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+await S.test("REAL TAPS: the players screen is just Who's playing?, your card and Switch account (Dec 23) — account links and backup sit in one ⚙ Account & backup button and still work", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1366, height: 768 }]) {
+      const ctx = await b.newContext({ viewport: vp }); await fakeApi(ctx, "travis"); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.addInitScript(() => { if (sessionStorage.getItem("__s")) return; sessionStorage.setItem("__s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Trav" }])); });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(1500);
+      const vis = (sel) => pg.locator(sel).first().isVisible().catch(() => false);
+      assert(!(await vis("#devSave")) && !(await vis("#cloudOut")) && !(await vis("#cloudCode")), "backup and account links should be folded away at " + vp.width);
+      assert(await vis("#acctFold > summary"), "⚙ Account & backup button missing");
+      assert(!(await pg.locator("#gate .eyebrow").filter({ hasText: /Majick Music University/i }).count()), "the second 'Majick Music University' line should be gone");
+      await pg.screenshot({ path: "/tmp/aud/gate-" + vp.width + ".png" });
+      await pg.locator("#acctFold > summary").click(); await pg.waitForTimeout(250);
+      assert(await vis("#devSave") && await vis("#devLoad") && await vis("#cloudOut") && await vis("#cloudCode"), "the fold should show backup and account links");
+      assert(/Signed in as/.test(await pg.locator("#acctFold").innerText()), "signed-in line belongs in the fold");
+      await pg.screenshot({ path: "/tmp/aud/gate-open-" + vp.width + ".png" });
+      const wide = await pg.evaluate(() => [...document.querySelectorAll("#gate *")].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width);
+      await pg.locator("#profiles").getByText("Trav", { exact: true }).first().click(); await pg.waitForTimeout(500); assert(await pg.locator("#home").isVisible(), "tapping Trav should open home");
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
@@ -5775,7 +5795,7 @@ await S.test("REAL TAPS: Scale Runs — Slow pace by default and remembered, a w
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(700);
       await pg.locator("#cloudBtn").click(); await pg.waitForTimeout(300);
       await pg.locator("#caName").fill("Star"); await pg.locator("#caCode").fill("1234"); await pg.locator("#caGo").click(); await pg.waitForTimeout(1200);
-      assert(/Signed in as/i.test(await pg.locator("#cloudBar").innerText()), "Star's sign-in didn't finish (" + vp.width + ")");
+      assert(/Signed in as/i.test(await pg.locator("#gate").textContent()), "Star's sign-in didn't finish (" + vp.width + ")");
       const hit = await search(pg, "Star"); assert((await hit.count()) === 1, "Star can't find Heads after signing in (" + vp.width + ")");
       await hit.first().click(); await pg.waitForTimeout(1500);
       const head = await pg.frameLocator("#hhFrame").locator("body").innerText(); assert(/Heads|Head 1/i.test(head), "Heads didn't open for Star (" + vp.width + "): " + head.slice(0, 80));
