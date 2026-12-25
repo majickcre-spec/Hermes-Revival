@@ -5371,8 +5371,16 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       assert(/C major scale/.test(await pg.locator(".study").innerText()), "★ item should be on the Circle back tab");
       await pg.locator('[data-stab="progress"]').click(); await pg.waitForTimeout(250);
       await pg.locator('details[data-sarea="song"] > summary').click(); await pg.waitForTimeout(150);
-      await pg.locator('[data-sgin="song"]').fill("Finish Ups and Downs verse 2"); await pg.locator('[data-sgadd="song"]').click(); await pg.waitForTimeout(250);
       await pg.screenshot({ path: "/tmp/aud/study-progress-" + vp.width + ".png", fullPage: true });
+      // Goals: common goals (same for everyone; the app checks some itself) and personal goals
+      await pg.evaluate(() => save(mk("voice", "range"), { lo: 43, hi: 57 }));
+      await pg.locator('[data-stab="goals"]').click(); await pg.waitForTimeout(250);
+      const gt = await pg.locator(".study").innerText(); assert(/Common goals/i.test(gt) && /Personal goals/i.test(gt), "Goals tab should have common and personal goals");
+      assert(await pg.locator('[data-scg="vo-range"]').isDisabled() && /✓/.test(await pg.locator('[data-scg="vo-range"]').innerText()), "Find your range should be checked by the app once a range is saved");
+      await pg.locator('[data-scg="gu-f"]').click(); await pg.waitForTimeout(200); assert(/✓/.test(await pg.locator('[data-scg="gu-f"]').innerText()), "a common goal should check off by tap");
+      await pg.locator("#sgArea").selectOption("song"); await pg.locator("#sgText").fill("Finish Ups and Downs verse 2"); await pg.locator("#sgBy").fill("2026-12-31"); await pg.locator("#sgAdd").click(); await pg.waitForTimeout(250);
+      assert(/Finish Ups and Downs verse 2/.test(await pg.locator(".study").innerText()) && /by Dec 31/.test(await pg.locator(".study").innerText()), "personal goal with a date should show");
+      await pg.screenshot({ path: "/tmp/aud/study-goals-" + vp.width + ".png", fullPage: true });
       await pg.locator('[data-stab="history"]').click(); await pg.waitForTimeout(250);
       const hist = await pg.locator(".study").innerText(); assert(/Ear training/.test(hist) && /learned ✓/.test(hist), "History should list today's work: " + hist.slice(0, 300));
       await pg.screenshot({ path: "/tmp/aud/study-history-" + vp.width + ".png", fullPage: true });
@@ -5382,8 +5390,8 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       assert(await pg.locator("#sessChipM").isVisible(), "the study timer chip should show");
       // everything kept after a reload
       await pg.reload(); await pg.waitForTimeout(700); const c = pg.locator("#profiles").getByText("Sky", { exact: true }); if (await c.count()) { await c.first().click(); await pg.waitForTimeout(500); }
-      const kept = await pg.evaluate(() => { const s = studySt(); return { star: Object.keys(s.star).length, learned: Object.keys(s.learned).length, goal: (s.goals.song || []).length, log: studyLog().length }; });
-      assert(kept.star === 1 && kept.learned === 1 && kept.goal === 1 && kept.log >= 2, "study data lost on reload: " + JSON.stringify(kept));
+      const kept = await pg.evaluate(() => { const s = studySt(); return { star: Object.keys(s.star).length, learned: Object.keys(s.learned).length, goal: (s.goals.song || []).length, cg: Object.keys(s.cg || {}).length, log: studyLog().length }; });
+      assert(kept.star === 1 && kept.learned === 1 && kept.goal === 1 && kept.cg === 1 && kept.log >= 2, "study data lost on reload: " + JSON.stringify(kept));
       // Star has her own class, not My Study
       await pg.evaluate(() => { try { finishSession(false); } catch (e) {} }); await pg.locator("#hdrSwitch, .who-chip, #whoBtn").first().click().catch(() => {});
       assert(!errs.length, errs.join(" | ")); await ctx.close();
