@@ -5345,6 +5345,56 @@ await S.test("REAL TAPS: the players screen is just Who's playing?, your card an
     }
   });
 
+await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan across theory, ear, voice, songwriting, piano, guitar and rhythm; open the real screen and come back, mark done, learned, ★ circle back, add a goal — all kept after a reload; Star doesn't get it", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+      const ctx = await b.newContext({ viewport: vp }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }, { id: "t2", name: "Star" }])); });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+      await pg.locator("#studyHeroGo").click(); await pg.waitForTimeout(400);
+      const blocks = await pg.locator(".sty-blk").count(); assert(blocks >= 7, "7 areas expected, got " + blocks);
+      const mins = await pg.evaluate(() => studyPlan().blocks.reduce((n, b) => n + b.min, 0)); assert(mins === 45, "plan should add up to 45 min: " + mins);
+      await pg.screenshot({ path: "/tmp/aud/study-today-" + vp.width + ".png", fullPage: true });
+      // open the real screen for the ear block, then ← comes back to My Study
+      const ear = pg.locator(".sty-blk").filter({ hasText: "Ear training" }).first();
+      await ear.locator("[data-sopen]").click(); await pg.waitForTimeout(800);
+      assert(!(await pg.locator(".study").count()), "Open should go to the real screen");
+      await pg.locator("#eBack").first().click(); await pg.waitForTimeout(600);
+      assert(await pg.locator(".study").count(), "← should come back to My Study");
+      await ear.locator("[data-sdone]").click(); await pg.waitForTimeout(250);
+      assert(/✓ done/.test(await pg.locator(".sty-blk").filter({ hasText: "Ear training" }).first().innerText()), "Mark done should show ✓ done");
+      const g = pg.locator(".sty-blk").filter({ hasText: "Guitar" }).first(); const before = await g.locator(".sty-now").innerText();
+      await g.locator("[data-slearn]").click(); await pg.waitForTimeout(250);
+      const after = await pg.locator(".sty-blk").filter({ hasText: "Guitar" }).first().locator(".sty-now").innerText(); assert(before !== after, "Learned it should move to the next skill: " + before + " → " + after);
+      await pg.locator(".sty-blk").filter({ hasText: "Piano" }).first().locator("[data-sstar]").click(); await pg.waitForTimeout(250);
+      await pg.locator('[data-stab="back"]').click(); await pg.waitForTimeout(250);
+      assert(/C major scale/.test(await pg.locator(".study").innerText()), "★ item should be on the Circle back tab");
+      await pg.locator('[data-stab="progress"]').click(); await pg.waitForTimeout(250);
+      await pg.locator('details[data-sarea="song"] > summary').click(); await pg.waitForTimeout(150);
+      await pg.locator('[data-sgin="song"]').fill("Finish Ups and Downs verse 2"); await pg.locator('[data-sgadd="song"]').click(); await pg.waitForTimeout(250);
+      await pg.screenshot({ path: "/tmp/aud/study-progress-" + vp.width + ".png", fullPage: true });
+      await pg.locator('[data-stab="history"]').click(); await pg.waitForTimeout(250);
+      const hist = await pg.locator(".study").innerText(); assert(/Ear training/.test(hist) && /learned ✓/.test(hist), "History should list today's work: " + hist.slice(0, 300));
+      await pg.screenshot({ path: "/tmp/aud/study-history-" + vp.width + ".png", fullPage: true });
+      const wide = await pg.evaluate(() => [...document.querySelectorAll(".study *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width);
+      // the timer follows you
+      await pg.locator('[data-stab="today"]').click(); await pg.waitForTimeout(200); await pg.locator("#styGo").click(); await pg.waitForTimeout(1300);
+      assert(await pg.locator("#sessChipM").isVisible(), "the study timer chip should show");
+      // everything kept after a reload
+      await pg.reload(); await pg.waitForTimeout(700); const c = pg.locator("#profiles").getByText("Sky", { exact: true }); if (await c.count()) { await c.first().click(); await pg.waitForTimeout(500); }
+      const kept = await pg.evaluate(() => { const s = studySt(); return { star: Object.keys(s.star).length, learned: Object.keys(s.learned).length, goal: (s.goals.song || []).length, log: studyLog().length }; });
+      assert(kept.star === 1 && kept.learned === 1 && kept.goal === 1 && kept.log >= 2, "study data lost on reload: " + JSON.stringify(kept));
+      // Star has her own class, not My Study
+      await pg.evaluate(() => { try { finishSession(false); } catch (e) {} }); await pg.locator("#hdrSwitch, .who-chip, #whoBtn").first().click().catch(() => {});
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+    { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage();
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript(() => { localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t2", name: "Star" }])); });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Star", { exact: true }).first().click(); await pg.waitForTimeout(600);
+      assert(!(await pg.locator("#studyHeroGo").count()), "Star shouldn't get My Study (she has her class)"); await ctx.close(); }
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
