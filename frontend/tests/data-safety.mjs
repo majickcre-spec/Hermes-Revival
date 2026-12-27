@@ -5412,6 +5412,20 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       assert(!(await pg.locator("#studyHeroGo").count()), "Star shouldn't get My Study (she has her class)"); await ctx.close(); }
   });
 
+await S.test("REAL TAPS: Strums on a laptop with the neck hidden (Dec 26) — the strings fill the lane's height instead of a sliver", async () => {
+    for (const vp of [{ width: 1366, height: 768 }, { width: 3440, height: 1270 }, { width: 844, height: 390 }]) {
+      const ctx = await b.newContext({ viewport: vp }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky" }])); localStorage.setItem("mjk-stneck", "false"); });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(400);
+      await pg.locator("#homeSearch").click(); await pg.keyboard.type("Strum Patterns"); await pg.waitForTimeout(500); await pg.locator("#searchResults .card:visible").first().click(); await pg.waitForTimeout(1500);
+      const r = await pg.evaluate(() => { const z = document.querySelector("#fbZone svg").getBoundingClientRect(), hw = document.getElementById("stHwy").getBoundingClientRect(); return { nn: document.getElementById("stNeck").classList.contains("nn"), zh: z.height, hh: hw.height, right: z.right, vw: innerWidth }; });
+      assert(r.nn && r.zh >= r.hh * 0.85 && r.right <= r.vw + 1, "strings should fill the lane height at " + vp.width + ": " + JSON.stringify(r));
+      await pg.screenshot({ path: "/tmp/aud/strum-nn-" + vp.width + ".png" });
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
 await S.test("REAL TAPS: ⏱ Inner Clock has Metronome Flow's rhythms and a no-count-in choice (Dec 20) — same names and order as Metronome Flow (plus Charleston and 6/8 sway), an old saved pick keeps working, and Count-in → None starts the rhythm with no click bar", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
