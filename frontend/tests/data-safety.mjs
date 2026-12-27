@@ -5361,7 +5361,19 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }, { id: "t2", name: "Star" }])); });
       await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
       await pg.locator("#studyHeroGo").click(); await pg.waitForTimeout(400);
+      // Dec 26: the first visit asks what you want to be able to do; your goals weight the 45 minutes
+      assert(/What do you want to be able to do/.test(await pg.locator(".study").innerText()), "first visit should ask for big goals");
+      const even = await pg.evaluate(() => [studyPlan(new Date(2026, 11, 28, 12).getTime()), studyPlan(new Date(2026, 11, 26, 12).getTime())].map((p) => p.blocks.reduce((n, b) => n + b.min, 0)));
+      assert(even[0] === 45 && even[1] === 45, "weekday and weekend plans should both be 45 min: " + even);
+      await pg.locator('[data-saim="songs"]').click(); await pg.waitForTimeout(200);
+      await pg.screenshot({ path: "/tmp/aud/study-aims-" + vp.width + ".png", fullPage: true });
+      assert(await pg.locator("#saSkip").count() && /Build my plan/.test(await pg.locator("#saSave").innerText()), "first visit should offer Build my plan / Skip for now");
+      await pg.locator("#saSave").click(); await pg.waitForTimeout(300);
       const blocks = await pg.locator(".sty-blk").count(); assert(blocks >= 7, "7 areas expected, got " + blocks);
+      assert(/Leaning toward: Write and sing my own songs/.test(await pg.locator(".sty-head").innerText()) || /Circle-back/.test(await pg.locator(".sty-head").innerText()), "header should say what the day leans toward");
+      const wp = await pg.evaluate(() => { const m = {}; studyPlan(new Date(2026, 11, 28, 12).getTime()).blocks.forEach((b) => (m[b.a.id] = b.min)); return m; });
+      const tot = Object.values(wp).reduce((n, x) => n + x, 0); assert(tot === 45, "weighted plan should still be 45 min: " + JSON.stringify(wp));
+      assert(wp.song > wp.rhythm && wp.voice > wp.guitar && Object.values(wp).every((x) => x >= 3), "songwriting and voice should get the most time, every area at least 3 min: " + JSON.stringify(wp));
       const mins = await pg.evaluate(() => studyPlan().blocks.reduce((n, b) => n + b.min, 0)); assert(mins === 45, "plan should add up to 45 min: " + mins);
       await pg.screenshot({ path: "/tmp/aud/study-today-" + vp.width + ".png", fullPage: true });
       // open the real screen for the ear block, then ← comes back to My Study
@@ -5385,6 +5397,13 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       await pg.evaluate(() => save(mk("voice", "range"), { lo: 43, hi: 57 }));
       await pg.locator('[data-stab="goals"]').click(); await pg.waitForTimeout(250);
       const gt = await pg.locator(".study").innerText(); assert(/Common goals/i.test(gt) && /Personal goals/i.test(gt), "Goals tab should have common and personal goals");
+      assert(/My big goals/i.test(gt) && /Write and sing my own songs/.test(gt) && /My path/i.test(gt), "Goals tab should show the big goal and its path");
+      // change big goals: add one in my own words, aimed at piano
+      await pg.locator("#saEdit").click(); await pg.waitForTimeout(250); await pg.locator("#saOwn").fill("Play my song at the open mic"); await pg.locator('[data-saarea="piano"]').click(); await pg.waitForTimeout(200);
+      await pg.locator("#saSave").click(); await pg.waitForTimeout(300);
+      const wp2 = await pg.evaluate(() => { const m = {}; studyPlan(new Date(2026, 11, 28, 12).getTime()).blocks.forEach((b) => (m[b.a.id] = b.min)); return m; });
+      assert(wp2.piano > wp.piano, "adding a piano goal should give piano more time: " + JSON.stringify(wp2));
+      await pg.locator('[data-stab="goals"]').click(); await pg.waitForTimeout(250);
       assert(await pg.locator('[data-scg="vo-range"]').isDisabled() && /✓/.test(await pg.locator('[data-scg="vo-range"]').innerText()), "Find your range should be checked by the app once a range is saved");
       await pg.locator('[data-scg="gu-f"]').click(); await pg.waitForTimeout(200); assert(/✓/.test(await pg.locator('[data-scg="gu-f"]').innerText()), "a common goal should check off by tap");
       await pg.locator("#sgArea").selectOption("song"); await pg.locator("#sgText").fill("Finish Ups and Downs verse 2"); await pg.locator("#sgBy").fill("2026-12-31"); await pg.locator("#sgAdd").click(); await pg.waitForTimeout(250);
@@ -5399,8 +5418,8 @@ await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan acros
       assert(await pg.locator("#sessChipM").isVisible(), "the study timer chip should show");
       // everything kept after a reload
       await pg.reload(); await pg.waitForTimeout(700); const c = pg.locator("#profiles").getByText("Sky", { exact: true }); if (await c.count()) { await c.first().click(); await pg.waitForTimeout(500); }
-      const kept = await pg.evaluate(() => { const s = studySt(); return { star: Object.keys(s.star).length, learned: Object.keys(s.learned).length, goal: (s.goals.song || []).length, cg: Object.keys(s.cg || {}).length, log: studyLog().length }; });
-      assert(kept.star === 1 && kept.learned === 1 && kept.goal === 1 && kept.cg === 1 && kept.log >= 2, "study data lost on reload: " + JSON.stringify(kept));
+      const kept = await pg.evaluate(() => { const s = studySt(); return { star: Object.keys(s.star).length, learned: Object.keys(s.learned).length, goal: (s.goals.song || []).length, cg: Object.keys(s.cg || {}).length, pg: (s.pg || []).length, log: studyLog().length }; });
+      assert(kept.star === 1 && kept.learned === 1 && kept.goal === 1 && kept.cg === 1 && kept.pg === 2 && kept.log >= 2, "study data lost on reload: " + JSON.stringify(kept));
       // Star has her own class, not My Study
       await pg.evaluate(() => { try { finishSession(false); } catch (e) {} }); await pg.locator("#hdrSwitch, .who-chip, #whoBtn").first().click().catch(() => {});
       assert(!errs.length, errs.join(" | ")); await ctx.close();
