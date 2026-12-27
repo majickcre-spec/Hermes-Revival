@@ -5102,7 +5102,12 @@ await S.test("REAL TAPS: Karaoke on Travis's ultrawide (Dec 13) — the melody l
     await pg.locator("#eBack").click(); await pg.waitForTimeout(800); await pg.locator("[data-ke]").first().click(); await pg.waitForTimeout(800);
     await pg.locator("#kkFile").setInputFiles(tf); await pg.waitForTimeout(1000);
     assert(/notes \+ lyrics/.test(await pg.locator("#view").innerText()), "imported melody should say it has lyrics");
-    await pg.locator("#kkGo").click(); await pg.waitForTimeout(1000); await pg.locator("#kkStart").click(); await pg.waitForTimeout(2600);
+    await pg.locator("#kkGo").click(); await pg.waitForTimeout(1000);
+    // Dec 26: the timing buttons answer before you sing too — the offset shows at once
+    await pg.locator('[data-kn="0.2"]').click(); await pg.waitForTimeout(150);
+    assert(/Melody \+0\.2 s/.test(await pg.locator("#kkHint").innerText()), "▶ 0.2s should say the melody moved before singing: " + (await pg.locator("#kkHint").innerText()));
+    await pg.locator('[data-kn="-0.2"]').click(); await pg.waitForTimeout(150);
+    await pg.locator("#kkStart").click(); await pg.waitForTimeout(2600);
     const g = await pg.evaluate(() => { const v = document.querySelector(".kk-vid").getBoundingClientRect(), l = document.getElementById("kkLane").getBoundingClientRect(); return { vb: v.bottom, lt: l.top, lh: l.height, lw: l.width }; });
     assert(g.lt >= g.vb - 1 && g.lh >= 160 && g.lw >= 1500, "lane not under the video / too small " + JSON.stringify(g));
     await pg.waitForTimeout(600); await pg.screenshot({ path: "/tmp/aud/kk-3440.png" });
@@ -5111,6 +5116,10 @@ await S.test("REAL TAPS: Karaoke on Travis's ultrawide (Dec 13) — the melody l
     await pg.locator("#kkSync").click(); await pg.waitForTimeout(150);
     const sy = await pg.evaluate(() => { const so = kkData().songs.find((x) => x.mel); return { off: so.offset, hint: document.getElementById("kkHint").textContent }; });
     assert(/Synced/.test(sy.hint) && Math.abs(sy.off - 1) > 0.01 && Math.abs(sy.off) < 3, "👆 Sync didn't snap the melody " + JSON.stringify(sy));
+    // a karaoke video with a much longer intro: Sync still finds the nearest line start (up to 30 s away)
+    await pg.evaluate(() => { kkData().songs.find((x) => x.mel).offset = -20; }); await pg.locator("#kkSync").click(); await pg.waitForTimeout(150);
+    const sy2 = await pg.evaluate(() => ({ off: kkData().songs.find((x) => x.mel).offset, hint: document.getElementById("kkHint").textContent }));
+    assert(/Synced/.test(sy2.hint) && Math.abs(sy2.off) < 5, "👆 Sync should rescue a big offset " + JSON.stringify(sy2));
     const n0 = await pg.evaluate(() => (window.__cons || []).length);
     await pg.locator("#kkSpk").click(); await pg.waitForTimeout(1200);
     const sp = await pg.evaluate(() => ({ on: load("mjk-micaec", null), lbl: document.getElementById("kkSpk").textContent, last: (window.__cons || []).slice(-1)[0] || "" }));
