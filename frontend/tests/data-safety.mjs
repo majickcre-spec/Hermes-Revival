@@ -4641,6 +4641,10 @@ await S.test("🎤 REAL TAPS: Karaoke tidy (Dec 17) — a long My songs list sta
     await go();
     assert(!(await pg.locator("#kkSongsD").evaluate((d) => d.open)) && /My songs\s*12/.test(await pg.locator("#kkSongsD summary").innerText()), "12 songs should start folded with the count");
     const lb = await pg.locator("#kkLB").innerText(); assert(/All-time best/.test(lb) && /Sky/.test(lb) && /71/.test(lb), "All-time board shows past scores: " + lb);
+    { if (!(await pg.locator("#kkLB > details").evaluate((d) => d.open))) await pg.locator("#kkLB > details > summary").click(); await pg.locator("#kkHistD > summary").click(); await pg.waitForTimeout(300);
+      const h = await pg.locator("#kkHistD").innerText(); assert(/Every song sung\s*2/.test(h) && /Old Song 1/.test(h) && /Old Song 2/.test(h) && /Rain/.test(h) && /average 71/.test(h), "every song sung should list each past score (Dec 28): " + h);
+      const ov = await pg.evaluate(() => [...document.querySelectorAll("#kkHistD *")].some((e) => e.getBoundingClientRect().right > innerWidth + 1)); assert(!ov, "the song history runs off the right edge"); await pg.screenshot({ path: "/tmp/kk-hist.png", fullPage: false });
+      await pg.locator("#kkHistD > summary").click(); }
     /* add from the search box: the find row stays put */
     await pg.locator("#kkQ").fill("Found"); await pg.locator("#kkFind").click(); await pg.waitForSelector("#kkFound .kk-vr", { timeout: 5000 });
     await pg.locator("#kkFound .kk-vr").first().scrollIntoViewIfNeeded(); const y0 = await pg.locator("#kkQ").evaluate((e) => e.getBoundingClientRect().top);
@@ -5682,7 +5686,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); }); await pg.waitForTimeout(400);
     assert(/Paused/.test(await pg.locator("#kkHint").innerText()), "locking should pause: " + await pg.locator("#kkHint").innerText());
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(500); await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
-    const r3 = await pg.locator("#kkRes").innerText(); assert(/song's key/.test(r3) && /Pitch/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
+    const r3 = await pg.locator("#kkRes").innerText(); assert(/no melody file/.test(r3) && /graded on Pitch/.test(r3) && /Pitch/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
     { const rm = r3.match(/Rhythm\s*\n\s*\S+\s*\n\s*(\d+)%/); assert(rm && +rm[1] >= 50, "notes sung on a steady beat should get a real rhythm score (it was stuck at 0%): " + r3.replace(/\n/g, " ").slice(0, 200)); }
     /* the session stops by itself when the video ends (no melody, no set end), and the score card closes with ✕ */
     await pg.locator("#kkStart").click(); await pg.evaluate(() => { const sc = [60, 64, 67]; let i = 0; window.__iv2 = setInterval(() => { i++; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (sc[Math.floor(i / 25) % 3] - 69) / 12) : 0); }, 40); });
