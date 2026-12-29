@@ -5358,6 +5358,73 @@ await S.test("REAL TAPS: the players screen is just Who's playing?, your card an
     }
   });
 
+await S.test("REAL TAPS: 📏 Levels (Dec 29) — My Study offers Find my level: age group, pick areas, checks that climb Level 1→3 (theory and ear questions, a tap-the-beat rhythm check, self-checks), levels show on Today and Progress, learning a level's skills unlocks a level-up test, age sets the daily minutes; all kept after a reload", async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+      const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 500 }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+      await pg.route(/\/api\//, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+      await pg.addInitScript(() => { if (sessionStorage.getItem("s")) return; sessionStorage.setItem("s", "1"); localStorage.setItem("majick-profiles", JSON.stringify([{ id: "t1", name: "Sky", mode: "adult" }])); });
+      await pg.goto(url + "/app.html"); await pg.waitForTimeout(600); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click(); await pg.waitForTimeout(600);
+      await pg.locator("#studyHeroGo").click(); await pg.waitForTimeout(400); await pg.locator("#saSkip").click(); await pg.waitForTimeout(300);
+      assert(await pg.locator(".lv-offer").isVisible(), "Today should offer Find my level");
+      await pg.locator(".lv-offer #lvPlace").click(); await pg.waitForTimeout(300);
+      assert(/Who’s practicing/.test(await pg.locator(".lvp").innerText()), "placement should ask the age group first");
+      await pg.locator('[data-lvage="adult"]').click(); await pg.waitForTimeout(250);
+      for (const id of ["voice", "song", "piano"]) await pg.locator(`[data-lvpick="${id}"]`).click();
+      await pg.screenshot({ path: "/tmp/aud/lv-areas-" + vp.width + ".png" });
+      await pg.locator("#lvGo").click(); await pg.waitForTimeout(300);
+      const ans = async (right) => { const i = await pg.evaluate((r) => { const q = STUDY_TEST.chk.q[STUDY_TEST.qi]; return r ? q.a : (q.a + 1) % q.o.length; }, right); await pg.locator(`[data-lvans="${i}"]`).click(); await pg.waitForTimeout(150); if (await pg.locator("#lvNx").count()) await pg.locator("#lvNx").click(); await pg.waitForTimeout(150); };
+      // theory: pass Level 1, miss Level 2 → Level 2
+      assert(/Music theory · Level 1 check/.test(await pg.locator(".lv-top").innerText()), "theory check first");
+      await pg.screenshot({ path: "/tmp/aud/lv-q-" + vp.width + ".png" });
+      for (let i = 0; i < 4; i++) await ans(true);
+      assert(/Music theory · Level 2 check/.test(await pg.locator(".lv-top").innerText()), "passing Level 1 should climb to the Level 2 check");
+      await ans(false); await ans(false);
+      // ear: miss Level 1 → Level 1
+      assert(/Ear training · Level 1 check/.test(await pg.locator(".lv-top").innerText()), "ear check next: " + await pg.locator(".lv-top").innerText());
+      assert(await pg.locator("#lvPlay").isVisible(), "ear questions have Play again");
+      await ans(false); await ans(false);
+      // guitar (self-check): yes ×3, then Not yet → Level 2
+      assert(/Guitar · Level 1 check · self-check/.test(await pg.locator(".lv-top").innerText()), "guitar self-check: " + await pg.locator(".lv-top").innerText());
+      for (let i = 0; i < 3; i++) await pg.locator('[data-lvans="0"]').click(), await pg.waitForTimeout(120);
+      await pg.locator('[data-lvans="1"]').click(); await pg.waitForTimeout(150);
+      // rhythm: tap on the clicks (taps land on the audio clock's beats), then miss the keep-going check
+      assert(/Drums & rhythm · Level 1 check/.test(await pg.locator(".lv-top").innerText()), "rhythm check last");
+      await pg.locator("#lvPad").click(); await pg.waitForTimeout(100);
+      await pg.evaluate(() => new Promise((res) => { const P = STUDY_TEST.tap, a = ac(); let i = P.c.lead; const go = () => { if (i >= P.c.lead + P.c.beats) return res(); const due = P.t0 + i * P.bt + 0.01; const w = (due - a.currentTime) * 1000; setTimeout(() => { document.getElementById("lvPad").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); i++; go(); }, Math.max(0, w)); }; go(); }));
+      await pg.waitForSelector("#lvTapNext", { timeout: 6000 }); const tr = await pg.locator(".lvp").innerText();
+      assert(/Steady/.test(tr), "on-beat taps should pass: " + tr.replace(/\n/g, " "));
+      await pg.locator("#lvTapNext").click(); await pg.waitForTimeout(200); assert(/Level 2 check/.test(await pg.locator(".lv-top").innerText()), "then the Level 2 rhythm check");
+      await pg.locator("#lvPad").click(); await pg.waitForSelector("#lvTapNext", { timeout: 25000 }); await pg.locator("#lvTapNext").click(); await pg.waitForTimeout(250);
+      const done = await pg.locator(".lvp").innerText(); await pg.screenshot({ path: "/tmp/aud/lv-done-" + vp.width + ".png" });
+      assert(/Your levels/.test(done) && /Music theory\s*Level 2/.test(done) && /Ear training\s*Level 1/.test(done) && /Guitar\s*Level 2/.test(done) && /Drums & rhythm\s*Level 2/.test(done), "placement results: " + done.replace(/\n/g, " | "));
+      await pg.locator("#lvDone").click(); await pg.waitForTimeout(300);
+      assert(!(await pg.locator(".lv-offer").count()), "the offer goes away once placed");
+      const th = await pg.locator(".sty-blk").filter({ hasText: "Music theory" }).first().innerText(); assert(/Level 2/.test(th), "Today shows the level: " + th);
+      assert(/Key signatures|interval names/i.test(th) || !/Notes on the keyboard/.test(th), "theory now starts at Level 2 skills: " + th);
+      await pg.screenshot({ path: "/tmp/aud/lv-today-" + vp.width + ".png", fullPage: true });
+      // learn the rest of theory Level 2 → the level-up test unlocks → pass it → Level 3
+      await pg.locator('[data-stab="progress"]').click(); await pg.waitForTimeout(250);
+      assert(/Retake placement/.test(await pg.locator(".study").innerText()) && /Adult · 45 min a day/.test(await pg.locator(".study").innerText()), "Progress shows Retake and the age group");
+      await pg.locator('details[data-sarea="theory"] > summary').click(); await pg.waitForTimeout(150);
+      assert(/more skills? to learn, then the Level 2 test unlocks/.test(await pg.locator('details[data-sarea="theory"]').innerText()), "Progress says what unlocks the test");
+      for (let k = 0; k < 8; k++) { const nxt = pg.locator('details[data-sarea="theory"] .sty-sk.now [data-stog]'); if (!(await nxt.count()) || await pg.locator('details[data-sarea="theory"] [data-lvup]').count()) break; await nxt.click(); await pg.waitForTimeout(150); }
+      await pg.screenshot({ path: "/tmp/aud/lv-progress-" + vp.width + ".png", fullPage: true });
+      await pg.locator('details[data-sarea="theory"] [data-lvup]').click(); await pg.waitForTimeout(250);
+      assert(/Level-up test/i.test(await pg.locator(".ttitle").first().innerText()) && /Level 2 check/.test(await pg.locator(".lv-top").innerText()), "the level-up test checks Level 2");
+      for (let i = 0; i < 4; i++) await ans(true);
+      assert(/Level up/.test(await pg.locator(".lvp").innerText()) && /Level 3/.test(await pg.locator(".lvp").innerText()), "passing should level up: " + await pg.locator(".lvp").innerText());
+      await pg.locator("#lvDone").click(); await pg.waitForTimeout(250);
+      // age sets the daily minutes; kept after reload
+      const mins = await pg.evaluate(() => { const x = studySt(), out = {}; for (const g of ["kid", "teen", "adult"]) { x.age = g; studySave(x); out[g] = [studyMin(), studyPlan(new Date(2026, 11, 28, 12).getTime()).blocks.reduce((n, b) => n + b.min, 0), studyPlan(new Date(2026, 11, 26, 12).getTime()).blocks.reduce((n, b) => n + b.min, 0)]; } x.age = "adult"; studySave(x); return out; });
+      assert(JSON.stringify(mins) === JSON.stringify({ kid: [20, 20, 20], teen: [30, 30, 30], adult: [45, 45, 45] }), "kid 20 / teen 30 / adult 45 minutes: " + JSON.stringify(mins));
+      await pg.reload(); await pg.waitForTimeout(700); await pg.locator("#profiles").getByText("Sky", { exact: true }).first().click().catch(() => {}); await pg.waitForTimeout(500);
+      await pg.locator("#studyHeroGo").click(); await pg.waitForTimeout(400);
+      assert(/Level 3/.test(await pg.locator(".sty-blk").filter({ hasText: "Music theory" }).first().innerText()), "levels kept after a reload");
+      const wide = await pg.evaluate(() => [...document.querySelectorAll(".study *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length); assert(!wide, "runs off the right edge at " + vp.width);
+      assert(!errs.length, errs.join(" | ")); await ctx.close();
+    }
+  });
+
 await S.test("REAL TAPS: 📚 My Study (Dec 25) — a 45-minute daily plan across theory, ear, voice, songwriting, piano, guitar and rhythm; open the real screen and come back, mark done, learned, ★ circle back, add a goal — all kept after a reload; Star doesn't get it", async () => {
     for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
       const ctx = await b.newContext({ viewport: vp }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
