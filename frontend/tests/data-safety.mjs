@@ -980,6 +980,27 @@ export async function run() {
     await ctx.close();
   });
 
+  await S.test("🎤 Karaoke scoring with a melody file (Jan 1 2027): singing every word reads ~100% sung (gaps between words bridged), a singer 0.4 s behind the file is lined up and still scores well, rhythm rewards consistent timing and drops for sloppy timing, and the same take scores the same every time", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage();
+    await pg.goto(url + "/app.html"); await pg.waitForTimeout(600);
+    const r = await pg.evaluate(() => { let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      /* a made-up melody: 120 bpm, words of ⅛ to ½ note with small gaps, phrases with 2 s breaks */
+      const notes = []; let t = 4; const sc = [60, 62, 64, 65, 67, 69]; while (t < 90) { for (let i = 0; i < 8; i++) { const d = [0.25, 0.25, 0.5, 0.5, 1][Math.floor(rnd() * 5)]; notes.push({ t, d: d * 0.85, m: sc[Math.floor(rnd() * 6)] }); t += d; } t += 2; }
+      const mel = { notes, lines: [] };
+      const take = (o) => { const fr = []; for (let x = 0; x < 95; x += 1 / 60) { const n = notes.find((q) => x - o.lag - q.jit >= q.t && x - o.lag - q.jit < q.t + q.d + 0.05); let s = false, m = -1;
+          if (n) { const into = x - o.lag - n.jit - n.t; if (into > 0.04 && !n.skip) { s = true; m = n.m + (rnd() - .5) * .4 + (into < .08 ? -1 : 0); } } fr.push({ t: x, mt: x, s, m }); } return fr; };
+      const run = (o) => { let s2 = 11; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647; notes.forEach((n) => { n.jit = (r2() - .5) * 2 * o.jit; n.skip = r2() > o.sang; }); seed = 5; return kkScoreMel(take(o), mel, 0, 95); };
+      return { onTime: run({ lag: 0, jit: 0.02, sang: 0.97 }), late: run({ lag: 0.4, jit: 0.02, sang: 0.97 }), sloppy: run({ lag: 0, jit: 0.22, sang: 0.97 }), again: run({ lag: 0, jit: 0.02, sang: 0.97 }), half: run({ lag: 0, jit: 0.02, sang: 0.5 }) }; });
+    const P = (x) => JSON.stringify(x.parts);
+    assert(r.onTime.parts.sang >= 90, "singing every word should read about 100% sung, not ~50%: " + P(r.onTime));
+    assert(r.onTime.parts.notes >= 85 && r.onTime.parts.timing >= 80, "on-time, in-tune singing scores high on Melody and Rhythm: " + P(r.onTime));
+    assert(Math.abs(r.late.parts.lag - 0.4) <= 0.06 && r.late.parts.notes >= 80 && r.late.parts.timing >= 75, "a steady 0.4 s delay (video/file offset or mic lag) is lined up, not punished: " + P(r.late));
+    assert(r.sloppy.parts.timing <= r.onTime.parts.timing - 30, "sloppy timing scores clearly lower on Rhythm: " + P(r.sloppy) + " vs " + P(r.onTime));
+    assert(r.again.score === r.onTime.score, "the same take must score the same: " + r.again.score + " vs " + r.onTime.score);
+    assert(r.half.parts.sang <= 75, "singing only some of the words reads lower: " + P(r.half));
+    await ctx.close();
+  });
+
   await S.test("🌙⏰ REAL TAPS: Majick Sleep — gentle bed (soft beat tones + a pad in the journey's own key, E); when the phone alarm pauses our sound the app does NOT grab it back (that cut the alarm off); a tap brings it back; the morning tap ends the night rule; other sessions still keep sound on", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
     await pg.route(/\/sounds\//, (r) => r.fulfill({ status: 404, body: "" }));
@@ -5754,7 +5775,7 @@ await S.test("🎤 REAL TAPS: Karaoke — add singers and a YouTube song, import
     assert(/Paused/.test(await pg.locator("#kkHint").innerText()), "locking should pause: " + await pg.locator("#kkHint").innerText());
     await pg.locator("#kkStart").click(); await pg.waitForTimeout(500); await pg.evaluate(() => { clearInterval(window.__iv2); window.__voice.sing(0); });
     const r3 = await pg.locator("#kkRes").innerText(); assert(/no melody file/.test(r3) && /graded on Pitch/.test(r3) && /Pitch/.test(r3) && +(r3.match(/\n(\d+)\n/) || [])[1] > 40, "voice-only song should be scored on the voice: " + r3);
-    { const rm = r3.match(/Rhythm\s*\n\s*\S+\s*\n\s*(\d+)%/); assert(rm && +rm[1] >= 50, "notes sung on a steady beat should get a real rhythm score (it was stuck at 0%): " + r3.replace(/\n/g, " ").slice(0, 200)); }
+    assert(/needs a melody file/.test(r3) && /sang for \d+:\d\d/.test(r3), "with no melody file there's nothing to time against, so no Rhythm grade (Jan 1 2027): " + r3.replace(/\n/g, " ").slice(0, 240));
     /* the session stops by itself when the video ends (no melody, no set end), and the score card closes with ✕ */
     await pg.locator("#kkStart").click(); await pg.evaluate(() => { const sc = [60, 64, 67]; let i = 0; window.__iv2 = setInterval(() => { i++; window.__voice.sing(i % 25 < 20 ? 440 * Math.pow(2, (sc[Math.floor(i / 25) % 3] - 69) / 12) : 0); }, 40); });
     assert(!(await pg.locator("#kkRes").innerText()).trim(), "starting a new song should clear the last score card");

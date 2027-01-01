@@ -3062,7 +3062,8 @@ function kkScoreVoice(fr,dur){
   var steady=notes.reduce(function(a,n){return a+n.len*Math.max(0,1-Math.max(0,n.spread-60)/120);},0)/tot,longs=notes.filter(function(n){return n.len>=.8;}).length,holds=Math.min(1,longs/Math.max(3,dur/25));
   var rhythm=notes.length>=8?kkRhythmN(notes.map(function(n){return n.t;})):null,sangT=sungN/Math.max(1,fr.length),sang=Math.min(1,sangT/.55);
   var rawS=.25*key+.35*pitch+.2*(rhythm==null?pitch:rhythm)+.2*sang,cover=sangT<.35?Math.sqrt(sangT/.35):1,score=Math.round(100*Math.pow(Math.max(0,rawS),.7)*cover);
-  return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100),pitch:Math.round(pitch*100),rhythm:rhythm==null?null:Math.round(rhythm*100)}};}
+  var vo=kkVoiced(fr),vN=vo.filter(Boolean).length,dtF=fr.length>1?(fr[fr.length-1].t-fr[0].t)/(fr.length-1):1/30;
+  return {score:score,parts:{key:Math.round(key*100),steady:Math.round(steady*100),holds:Math.round(holds*100),sang:Math.round(sangT*100),heard:Math.round(100*vN/Math.max(1,fr.length)),secs:vN*dtF,pitch:Math.round(pitch*100),rhythm:rhythm==null?null:Math.round(rhythm*100)}};}
 
 /* how tightly note starts sit on one steady beat grid (8ths, 0.2–0.75 s apart), judged 20 s at a time (hop 10 s) and averaged.
    Dec 10: it used to fit ONE grid to the whole song with a 2.5 ms step — over 3 minutes a tempo between steps drifted a whole beat,
@@ -3078,20 +3079,38 @@ function kkRhythmN(on){return kkGridFit(on,2.4,.72);}/* tuned on simulated singi
 /* real note starts only: singing after a gap, or a jump of more than 1½ semitones that holds — vibrato, scoops and consonants used to count as new notes, landed randomly and pinned rhythm at 0% */
 function kkOnsets(fr){var on=[],lastOn=-9,prevV=false,lastT=-9,cur=0,pend=0;fr.forEach(function(f){var v=f.s&&f.m>0;if(v){if(!prevV||f.t-lastT>.1){if(f.t-lastOn>.12){on.push(f.t);lastOn=f.t;}cur=f.m;pend=0;}else if(Math.abs(f.m-cur)>1.5){cur=f.m;pend=f.t;}else if(pend&&f.t-pend>=.15){if(pend-lastOn>.12){on.push(pend);lastOn=pend;}pend=0;}lastT=f.t;}prevV=v;});return on;}
 function kkRhythm(on){if(on.length<8)return null;return kkGridFit(on,1.4,.7);/* base = what random note starts would reach by chance */}
-function kkScoreMel(fr,mel,a,b){var ns=mel.notes.filter(function(n){return n.t>=a-.05&&n.t+n.d<=b+.05;});if(!ns.length)return null;var W=0,H=0,offs=[],hitN=0;
-  ns.forEach(function(n){var w=n.gold?2:1;W+=w;var win=fr.filter(function(f){return f.mt>=n.t+Math.min(.06,n.d*.2)&&f.mt<n.t+n.d-Math.min(.06,n.d*.2);});if(!win.length)return;
-    var sang=win.filter(function(f){return f.s;});if(n.free||n.rap){if(sang.length>=win.length*.4){H+=w;hitN++;}return;}
-    var inT=sang.filter(function(f){return f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(inT.length>=win.length*.35){H+=w;hitN++;var first=fr.find(function(f){return f.mt>=n.t-.25&&f.s&&f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(first)offs.push(Math.abs(first.mt-n.t));}});
-  offs.sort(function(x,y){return x-y;});var mo=offs.length?offs[offs.length>>1]:.5,timing=Math.max(0,Math.min(1,1-(mo-.08)/.35)),pitch=W?H/W:0;
-  return {score:Math.round(100*(.75*pitch+.25*timing)),parts:{notes:Math.round(pitch*100),timing:Math.round(timing*100),hit:hitN,of:ns.length,ms:Math.round(mo*1000)}};}
+/* Jan 1 2027 rebuild. Travis: "we sang 100% of the time and it says we didn't; rhythm is way better than it shows; it's not consistent."
+   - Melody file: your singing is first lined up with the file (best shift within ±0.75 s), so a video/file offset or the mic's own delay
+     no longer reads as wrong notes. Rhythm = how consistently your notes start against the file after that shift.
+   - "Sang" with a melody file = share of the file's note time you were singing, with short gaps between words bridged. */
+function kkVoiced(fr){var on=fr.map(function(f){return !!(f.s&&f.m>0);}),out=on.slice(),last=-1;for(var i=0;i<fr.length;i++){if(on[i]){if(last>=0&&i-last>1&&fr[i].t-fr[last].t<=.35)for(var k=last+1;k<i;k++)out[k]=true;last=i;}}return out;}
+function kkScoreMel(fr,mel,a,b){var ns=mel.notes.filter(function(n){return n.t>=a-.05&&n.t+n.d<=b+.05;});if(!ns.length)return null;
+  var F=fr.filter(function(f){return f.mt!=null;}).slice().sort(function(x,y){return x.mt-y.mt;}),MT=F.map(function(f){return f.mt;});
+  var lo=function(t){var l=0,h=MT.length;while(l<h){var m=(l+h)>>1;if(MT[m]<t)l=m+1;else h=m;}return l;};
+  var win=function(t0,t1){var out=[];for(var k=lo(t0);k<F.length&&MT[k]<t1;k++)out.push(F[k]);return out;};
+  var judge=function(L,full){var W=0,H=0,hitN=0,offs=[];ns.forEach(function(n){var w=n.gold?2:1;W+=w;var e=Math.min(.06,n.d*.2),wn=win(n.t+L+e,n.t+L+n.d-e);if(!wn.length)return;
+      var sang=wn.filter(function(f){return f.s;});if(n.free||n.rap){if(sang.length>=wn.length*.4){H+=w;hitN++;}return;}
+      var inT=sang.filter(function(f){return f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(inT.length>=wn.length*.35){H+=w;hitN++;if(full){var near=win(n.t+L-.3,n.t+L+Math.min(n.d,.5));var first=near.find(function(f){return f.s&&f.m>0&&Math.abs(kkFold(f.m,n.m))<=1;});if(first)offs.push(first.mt-L-n.t);}}});
+    return {W:W,H:H,hitN:hitN,offs:offs};};
+  /* find the shift that fits best; keep 0 unless a shift clearly helps (no luck-fitting) */
+  var base=judge(0),bL=0,bH=base.H;for(var L=-.75;L<=.751;L+=.05){if(Math.abs(L)<.01)continue;var r=judge(L);if(r.H>bH+Math.max(1,base.W*.03)||(r.H>bH&&Math.abs(L)<Math.abs(bL))){bH=r.H;bL=L;}}
+  bL=Math.round(bL*100)/100;var R=judge(bL,true),pitch=R.W?R.H/R.W:0;
+  /* rhythm: consistency of your note starts (how far each sits from your own typical start), 40 ms = full marks, 200 ms = none */
+  var o=R.offs.slice().sort(function(x,y){return x-y;}),med=o.length?o[o.length>>1]:0,dev=o.map(function(x){return Math.abs(x-med);}).sort(function(x,y){return x-y;}),md=dev.length?dev[dev.length>>1]:.3;
+  var timing=o.length>=4?Math.max(0,Math.min(1,1-(md-.04)/.16)):null;
+  /* sang: share of the file's note time you were singing (gaps under ⅓ s between words bridged) */
+  var vo=kkVoiced(F),nt=0,st=0;ns.forEach(function(n){for(var k=lo(n.t+bL);k<F.length&&MT[k]<n.t+bL+n.d;k++){nt++;if(vo[k])st++;}});
+  return {score:Math.round(100*(timing==null?pitch:.75*pitch+.25*timing)),parts:{notes:Math.round(pitch*100),timing:timing==null?null:Math.round(timing*100),hit:R.hitN,of:ns.length,ms:Math.round(md*1000),lag:bL,sang:nt?Math.round(100*st/nt):0}};}
 /* the report card: Melody · Pitch · Rhythm, then Overall */
-function kkCard(R,voice){var g=function(v){return v==null?"–":kkGrade(v);},M=R?R.parts.notes:null,P=voice.parts.pitch||0,Rh=R?R.parts.timing:voice.parts.rhythm;
-  /* Dec 28: the overall only counts the grades we really have — no melody file, no Melody grade (it used to stand in "in the song's key"); no rhythm read, no Rhythm grade */
+function kkCard(R,voice){var g=function(v){return v==null?"–":kkGrade(v);},M=R?R.parts.notes:null,P=voice.parts.pitch||0,Rh=R?R.parts.timing:null;
+  /* only the grades we can really measure count. Without a melody file there's nothing to check timing against, so no Rhythm grade (Jan 1 2027: guessing a beat from your own notes marked good, syncopated singing as 7%) */
   var W=[[M,.45],[P,.25],[Rh,.3]].filter(function(x){return x[0]!=null;}),sw=W.reduce(function(a,x){return a+x[1];},0),raw=sw?W.reduce(function(a,x){return a+x[0]*x[1];},0)/sw:0;
-  var sg=(voice.parts.sang||0)/100,cover=!R&&sg<.35?Math.sqrt(sg/.35):1,ov=voice.score===0&&!R?0:Math.round(raw*cover);
+  var heard=voice.parts.heard!=null?voice.parts.heard:(voice.parts.sang||0),cover=!R&&heard<20?Math.sqrt(heard/20):1,ov=voice.score===0&&!R?0:Math.round(raw*cover);
   var tile=function(ic,nm,v,sub){return '<div class="kk-gt"><small>'+ic+' '+nm+'</small><b>'+g(v)+'</b><span>'+(v==null?"":v+"%")+'</span><em>'+sub+'</em></div>';};
-  return {score:ov,html:'<div class="kk-gr">'+tile("🎼","Melody",M,R?R.parts.hit+"/"+R.parts.of+" notes":"no melody file")+tile("🎯","Pitch",P,"in tune &amp; steady")+tile("🥁","Rhythm",Rh,R?"on the beat":Rh==null?"sing more to rate":"steady beat")+'</div>'+
-    '<div class="site-note" style="margin-top:6px">🎤 sang '+voice.parts.sang+'% of the time'+(R?"":" · graded on Pitch"+(Rh==null?"":" and Rhythm")+" only")+'</div>'};}
+  var note=R?'🎤 sang '+R.parts.sang+'% of the words'+(Math.abs(R.parts.lag)>=.2?' · your singing and the melody file were '+Math.abs(R.parts.lag).toFixed(1)+' s apart, so I lined them up first':''):'🎤 sang for '+kkMmss(voice.parts.secs||0)+' · graded on Pitch only · load a melody file to grade Melody and Rhythm';
+  return {score:ov,html:'<div class="kk-gr">'+tile("🎼","Melody",M,R?R.parts.hit+"/"+R.parts.of+" notes":"no melody file")+tile("🎯","Pitch",P,"in tune &amp; steady")+tile("🥁","Rhythm",Rh,R?(Rh==null?"sing more to rate":"on time, every time"):"needs a melody file")+'</div>'+
+    '<div class="site-note" style="margin-top:6px">'+note+'</div>'};}
+function kkMmss(s){s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 function kkGrade(s){return s>=90?"S":s>=80?"A":s>=65?"B":s>=50?"C":"D";}
 /* ---- screens ---- */
 function kkCss(){return '<style>.kkPh{display:none}@media (max-width:700px),(max-height:500px),(hover:none),(pointer:coarse){.kkPC{display:none!important}.kkPh{display:inline-flex!important}.kk-acts #kkStart,.kk-acts .kkPh{white-space:nowrap;flex:0 0 auto}body.kkBig .kk-acts{flex-wrap:wrap!important;row-gap:6px}body.kkBig:not(.kkMetOn) #kkSide .kk-meter,body.kkBig:not(.kkMetOn) #kkLy{display:none!important}}.kk-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.kk-r .rlab{min-width:70px}.kk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.kk-sg{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-weight:700}.kk-sg.on{border-color:var(--gold);background:rgba(244,183,64,.15)}.kk-sg button{background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:0 0 0 4px}'+
@@ -3430,8 +3449,8 @@ function renderKkSing(s){voxScreen();kkRootOff();var D=kkData(),S=kkSingers(),wh
       if(span<8){$("#kkRes").innerHTML='<div class="site-note" style="text-align:center">That was too short to score — sing at least a few lines.</div>';return;}
       /* no score for a run that ended while you were away, or with hardly any singing in it (Dec 14: a run cut off by leaving the screen got a 51) — nothing goes on the leaderboard */
       if(document.hidden&&(!p.ext||p.carol)){hint.textContent="Stopped while you were away — tap ▶ Sing again.";return;}
-      if((voice.parts.sang||0)<(wentAway?20:5)){$("#kkRes").innerHTML='<div class="site-note" style="text-align:center">Not scored — you sang '+(voice.parts.sang||0)+'% of the time. Sing more of the song for a score.</div>';hint.textContent="Tap ▶ Sing again for another go.";return;}
-      var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R,why:{m:R?R.parts.notes:null,p:voice.parts.pitch,r:R?R.parts.timing:voice.parts.rhythm,sang:voice.parts.sang,ms:R?R.parts.ms:null}});/* the breakdown is kept so a low score can be looked into later */if(D.results.length>300)D.results.splice(0,D.results.length-300);kkSave();/* Dec 17: saved right away — before, it was only saved when someone tapped Next, so a reload lost it */
+      var hd=voice.parts.heard!=null?voice.parts.heard:(voice.parts.sang||0);if(hd<(wentAway?20:5)){$("#kkRes").innerHTML='<div class="site-note" style="text-align:center">Not scored — I only heard you for '+kkMmss(voice.parts.secs||0)+'. Sing more of the song for a score.</div>';hint.textContent="Tap ▶ Sing again for another go.";return;}
+      var sc=res.score,gr=kkGrade(sc);D.results.push({name:me.name,pid:me.pid||null,song:s.title,score:sc,t:Date.now(),mel:!!R,why:{m:R?R.parts.notes:null,p:voice.parts.pitch,r:R?R.parts.timing:null,sang:R?R.parts.sang:(voice.parts.heard!=null?voice.parts.heard:voice.parts.sang),ms:R?R.parts.ms:null}});/* the breakdown is kept so a low score can be looked into later */if(D.results.length>300)D.results.splice(0,D.results.length-300);kkSave();/* Dec 17: saved right away — before, it was only saved when someone tapped Next, so a reload lost it */
       var bean=0;if(me.pid&&me.pid===activeId())bean=earn("karaoke",gr==="S"?10:gr==="A"?8:gr==="B"?6:gr==="C"?3:1,40);
       var best=D.results.filter(function(r){return r.name===me.name&&r.song===s.title;}).reduce(function(m,r){return Math.max(m,r.score);},0);
       /* the turn only moves on when you tap "Next's turn" — "Sing again" is the same singer, so a retry never lands on the next person's name */var nxI=((D.turn||0)+1)%S.length,nx=S[nxI];
