@@ -3304,7 +3304,7 @@ export async function run() {
     const r = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { t: sec.lines[0].t, n: swLineNotes(sg, sec.tag, 0, sec.lines[0].t).map((n) => n.step), syl: swLineSyl(sec.lines[0].t).length }; });
     assert(r.syl === 5, "the marks never count as words: " + r.syl);
     assert(r.n[2] - r.n[1] >= 4 + (base[2].step - base[1].step), "Space before + adds a beat of quiet before the word: " + JSON.stringify({ r, base }));
-    assert(/\d/.test(await pg.locator("#lcv .lc-ln.ed .lc-tm .grp i").first().innerText()), "shows how many beats");
+    assert(/^[\d¼½¾]+$/.test(await pg.locator("#lcv .lc-ln.ed .lc-tm .grp i").first().innerText()), "shows how many beats");
     await pg.screenshot({ path: "/tmp/aud/lc-taphold-390.png" });
     await tapBtn("hear"); await pg.waitForTimeout(400);
     assert(await pg.evaluate(() => !!SW.stopT), "▶ plays the line with the new timing");
@@ -3316,6 +3316,46 @@ export async function run() {
     await pg.setViewportSize({ width: 1366, height: 768 }); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-taphold-1366.png" });
     const ov = await pg.evaluate(() => [...document.querySelectorAll("#lcv .lc-tm *")].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
     assert(!ov, "nothing runs off the right edge");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
+  await S.test("REAL TAPS: Lyric Lab drag timing (Jan 1 2027) — in Notes view, drag a syllable to any beat, drag its right edge to hold it (later ones slide along), stretch past the end and it spills into the next line, which shows the carried note; Reset timing puts it back; survives a reload", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
+    const s0 = song("dg1", "Drag Test", ["slow down the river", "_", "we keep on rolling home"], { bpm: 100, key: { root: 0, minor: false }, cad: "soul" }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "dg1", lcNotes: true } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Drag Test").first().click(); await pg.waitForTimeout(900); }
+    if (!(await pg.locator("#lcv .lc-rg").count())) { await pg.locator('[data-lcview="notes"]').click(); await pg.waitForTimeout(500); }
+    assert(/Drag a word/.test(await pg.locator("#lcv .lc-dh").first().innerText()), "says how to drag");
+    const N = () => pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { st: swSteps(), a: swLineNotes(sg, sec.tag, 0, sec.lines[0].t).map((n) => ({ s: n.step, l: n.len })) }; });
+    const before = await N();
+    const drag = async (sel, dxSteps, edge) => { const bx = await pg.locator(sel).first().boundingBox(), g = await pg.locator('#lcv .lc-ln[data-l="0"] .lc-rg').boundingBox(), per = g.width / before.st;
+      const x = edge ? bx.x + bx.width - 4 : bx.x + Math.min(10, bx.width / 2), y = bx.y + bx.height / 2;
+      await pg.mouse.move(x, y); await pg.mouse.down(); for (let i = 1; i <= 6; i++) await pg.mouse.move(x + (dxSteps * per * i) / 6, y); await pg.mouse.up(); await pg.waitForTimeout(500); assert(!(await pg.evaluate(() => String(getSelection()))), "dragging doesn't select text on the page"); };
+    // move "the" (k=2) one step later
+    const k2 = before.a[2].s, room = before.a[3].s - 1 - k2;
+    await drag('#lcv .lc-ln[data-l="0"] .nb[data-k="2"]', Math.min(1, room) || -1); 
+    let now = await N(); assert(now.a[2].s !== k2 && now.a[0].s === before.a[0].s, "the dragged syllable moved, the others stayed: " + JSON.stringify([before.a, now.a]));
+    assert(!(await pg.locator("#lcv .lc-ln.ed").count()), "dragging doesn't open the line for typing");
+    // stretch "slow" (k=0) by 4 steps — later syllables slide along
+    const mid = now;
+    await drag('#lcv .lc-ln[data-l="0"] .nb[data-k="0"]', 4, true);
+    now = await N(); assert(now.a[0].l === mid.a[0].l + 4 && now.a[1].s === mid.a[1].s + 4, "stretching holds it and pushes the rest: " + JSON.stringify([mid.a, now.a]));
+    // stretch the last syllable past the end of the line
+    const last = now.a.length - 1; await drag('#lcv .lc-ln[data-l="0"] .nb[data-k="' + last + '"]', 5, true);
+    now = await N(); assert(now.a[last].s + now.a[last].l > now.st, "the last syllable runs past the bar: " + JSON.stringify(now.a));
+    assert(await pg.locator('#lcv .lc-ln[data-l="1"] .nb.gh').count() || await pg.locator('#lcv .lc-ln[data-l="0"] .lc-spill').count(), "the spill shows");
+    await pg.screenshot({ path: "/tmp/aud/lc-drag-390.png" });
+    await pg.reload(); await pg.waitForTimeout(800); { const c = await pg.$(".pcard:not(.add)"); if (c) { await c.click(); await pg.waitForTimeout(800); } }
+    if (!(await pg.locator("#lcv").count())) { await pg.locator("#homeSearch").click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400); await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200); if (!(await pg.locator("#lcv").count())) { await pg.getByText("Drag Test").first().click(); await pg.waitForTimeout(900); } }
+    const after = await N(); assert(JSON.stringify(after.a) === JSON.stringify(now.a), "the timing is still there after a reload");
+    // tapping a note still opens the line with that word picked; Hold + works on dragged timing
+    await pg.locator('#lcv .lc-ln[data-l="2"] .nb[data-k="0"]').first().click(); await pg.waitForTimeout(500);
+    assert(await pg.locator("#lcv .lc-ln.ed .lc-tm .w").count(), "a plain tap still opens the line");
+    await pg.keyboard.press("Escape"); await pg.waitForTimeout(400);
+    await pg.locator('#lcv .lc-ln[data-l="0"] [data-lcrst]').first().click(); await pg.waitForTimeout(500);
+    const reset = await N(); assert(JSON.stringify(reset.a) === JSON.stringify(before.a), "Reset timing puts the genre rhythm back");
+    await pg.setViewportSize({ width: 1366, height: 768 }); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-drag-1366.png" });
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
   await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Words | Notes switches to a piano roll with each syllable in its note; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
