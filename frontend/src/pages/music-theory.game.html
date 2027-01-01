@@ -4711,6 +4711,17 @@ function swMarks(t){const out={hold:[],rest:[],any:false};let pend=0;String(t||"
     const cl=tok.replace(/~/g,""),n=sylSplit(cl).length,b0=out.hold.length;for(let k=0;k<n;k++){out.hold.push(0);out.rest.push(k?0:pend);}if(pend&&n)out.any=true;pend=0;
     tok.replace(/~+/g,(run,p)=>{const pre=tok.slice(0,p).replace(/~/g,"");const k=/[a-z]/i.test(pre)?Math.min(n,Math.max(1,sylSplit(pre).length)):1;if(n){out.hold[b0+k-1]+=run.length;out.any=true;}return run;});});
   return out;}
+/* Jan 1 2027 — tap-to-hold: the buttons write the same ~ and _ marks into the line, so typing and tapping always agree */
+function swMarkEdit(t,k,kind,d){const toks=String(t||"").split(/(\s+)/);let si=0;
+  for(let i=0;i<toks.length;i++){const tok=toks[i];if(!tok||/^\s+$/.test(tok)||/^_+$/.test(tok))continue;const cl=tok.replace(/~/g,""),ps=sylSplit(cl),n=ps.length;
+    if(k<si+n){const j=k-si;
+      if(kind==="rest"){let pi=i-1;while(pi>=0&&/^\s*$/.test(toks[pi]))pi--;const has=pi>=0&&/^_+$/.test(toks[pi]),nv=Math.max(0,Math.min(8,(has?toks[pi].length:0)+d));
+        if(has){if(nv)toks[pi]="_".repeat(nv);else toks.splice(pi,2);}else if(nv)toks.splice(i,0,"_".repeat(nv)," ");return toks.join("");}
+      const H=swMarks(tok).hold;if(ps.join("")!==cl){const tot=Math.max(0,Math.min(8,H.reduce((a,b)=>a+b,0)+d));toks[i]=cl+"~".repeat(tot);return toks.join("");}
+      H[j]=Math.max(0,Math.min(8,(H[j]||0)+d));toks[i]=ps.map((p,q)=>p+"~".repeat(H[q]||0)).join("");return toks.join("");}
+    si+=n;}
+  return t;}
+function swMarkAt(t,k){const M=swMarks(t),sy=swLineSyl(t),s=sy[k];if(!s)return null;return {x:s.x,hold:M.hold[k]||0,rest:M.rest[k-s.k]||0};}
 function swSpillIn(song,tag,li){if(li<1)return 0;const sec=song.sections.find(x=>x.tag===tag&&!swTarget(song,x)&&x.lines[li]);const prev=sec&&sec.lines[li-1];if(!prev||!/[~_]/.test(prev.t||""))return 0;
   const ns=swLineNotes(song,tag,li-1,prev.t);if(!ns.length)return 0;const end=Math.max.apply(null,ns.map(n=>n.step+n.len));return Math.max(0,Math.min(swSteps(),end-swSteps()));}
 function swApplyMarks(song,tag,li,text,r){if(!r.length)return r;const M=swMarks(text),cin=swSpillIn(song,tag,li);if(!M.any&&!cin)return r;
@@ -5259,7 +5270,8 @@ const LC_CSS='<style>#lcv{max-width:720px;margin:0 auto;padding:2px 2px 140px}#l
  '#lcv .lc-sy span.st{color:#f0b429;font-weight:700;background:#2b2209;box-shadow:inset 0 -2px 0 #6b5410}#lcv .lc-sy span.bad{text-decoration:underline wavy #ff7b6b;text-underline-offset:4px;text-decoration-thickness:1.5px}'+
  '#lcv .lc-sy span.now{background:#f0b429;color:#140e00;box-shadow:none}#lcv .lc-sy .hy{color:#4b525d;padding:0}#lcv .lc-sy span.over{color:#ff7b6b;text-decoration:line-through}#lcv .lc-empty{color:#3f4650;font-style:italic;font-size:16px}'+
  '#lcv .lc-in{width:100%;padding:10px;border:1px solid #4ea1ff;border-radius:9px;background:#0c0e11;color:#e8eaed;font:400 17px system-ui;outline:none}'+
- '#lcv .lc-pv{margin-top:7px;padding:7px 9px;border-radius:8px;background:#101317;border:1px dashed #2a3039;font-size:19px}'+
+ '#lcv .lc-tm{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 2px;font:600 14px system-ui;color:#aeb5c0}#lcv .lc-tm:empty{display:none}#lcv .lc-tm .hint{color:#6b7380;font-weight:500;font-size:13px}#lcv .lc-tm .w{color:#f0b429;font-weight:800;margin-right:4px}#lcv .lc-tm .grp{display:flex;align-items:center;gap:4px;background:#101317;border:1px solid #262b33;border-radius:999px;padding:3px 4px 3px 12px}#lcv .lc-tm .grp button{width:40px;height:40px;border-radius:999px;border:0;background:#19222e;color:#e8eaed;font:800 20px system-ui;cursor:pointer}#lcv .lc-tm .grp button:active{background:#4ea1ff;color:#07111c}#lcv .lc-tm .grp i{font-style:normal;min-width:18px;text-align:center;color:#e8eaed}#lcv .lc-tm .hr{width:44px;height:44px;border-radius:999px;border:0;background:#4ea1ff;color:#07111c;font:800 16px system-ui;cursor:pointer}#lcv .lc-pv span[data-k]{cursor:pointer}#lcv .lc-pv span.sel{outline:2px solid #4ea1ff;outline-offset:1px}'+
+'#lcv .lc-pv{margin-top:7px;padding:7px 9px;border-radius:8px;background:#101317;border:1px dashed #2a3039;font-size:19px}'+
  '#lcv .lc-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:7px;font:600 11px ui-monospace,Menlo,monospace;color:#5a616d}#lcv .lc-row .ok{color:#5fd3a0}#lcv .lc-row .lg{color:#ff7b6b}'+
  '#lcv .lc-rhy{color:#b68cff}#lcv .lc-rhy b{color:#d8c6ff}#lcv .lc-rb{padding:7px 11px;border:1px solid #3b3350;background:#1d1a26;color:#b68cff;border-radius:8px;font:600 12px system-ui;cursor:pointer}'+
  '#lcv .lc-pool{margin-top:8px;padding:9px;border:1px solid #2f2a3d;border-radius:9px;background:#14121a;display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto;font:600 11px system-ui;color:#8d84a8}'+
@@ -5307,7 +5319,7 @@ function swLcLine(song,sec,li,ln,gi,ed,lk){const t=(ln.t||"").trim(),sch=swSchem
   if(!ed){const roll=t&&swData().lcNotes?swLcRollHTML(song,sec,li,t):"";return '<div class="sw-line lc-ln'+(lk&&lk.has(key)?' lp':'')+'" data-s="'+sec.id+'" data-l="'+li+'">'+lb+(t&&!roll?swLcRuler(song,sec,li,t):'')+(roll||'<div class="lc-sy'+(t?'':' lc-empty')+'">'+(t?swLcSylHTML(song,sec,li,t):'tap to write')+'</div>')+'</div>';}
   const pj=swLcPartner(song,sec,li),pw=pj!=null?swLcLast((swLinesOf(song,sec)[pj]||{}).t):"";
   return '<div class="sw-line lc-ln ed" data-s="'+sec.id+'" data-l="'+li+'">'+lb+'<input class="lc-in" value="'+swEsc(ln.t||"")+'" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="next" aria-label="Line '+(li+1)+'">'+
-    '<div class="lc-sy lc-pv">'+(t?swLcSylHTML(song,sec,li,t):'')+'</div><div class="lc-row"><span class="lc-cnt '+c.cls+'">'+(t?c.txt:"")+'</span>'+(pj!=null?'<span class="lc-rhy">rhyme with <b>'+swEsc(pw||"—")+'</b></span>':'')+
+    '<div class="lc-sy lc-pv">'+(t?swLcSylHTML(song,sec,li,t):'')+'</div><div class="lc-tm"></div><div class="lc-row"><span class="lc-cnt '+c.cls+'">'+(t?c.txt:"")+'</span>'+(pj!=null?'<span class="lc-rhy">rhyme with <b>'+swEsc(pw||"—")+'</b></span>':'')+
     '<button class="lc-rb" data-lcrh="1">🔎 Rhymes</button><button class="lc-rb" data-lcai="next">✨ Ideas</button>'+(t?'<button class="lc-rb" data-lcai="fit">🎯 Fit the beat</button>':'')+
     (swLineCur(song,swTT(song,sec),li)?'<button class="lc-rb lc-del" data-lctk="1">🗑 Delete take</button>':'')+'</div><div class="lc-poolw"></div></div>';}
 function swCleanDraw(D,song){swStressLoad();const ck=swCadKey(song),lk=swLoopKeys(),ed=SW.lcEdit,A=swAllLines(song),gi={};A.forEach((x,i)=>gi[x.key]=i);const act=SW.active;
@@ -5356,11 +5368,20 @@ function swCleanWire(D,song){
   swAddSecWire(song);swRecNoteWire(D,song);
   view.querySelectorAll("[data-lcsec]").forEach(b=>b.onclick=()=>{SW.active={s:b.dataset.lcsec,l:0};SW.lcEdit=null;swDraw();});
   view.querySelectorAll("[data-lcaddl]").forEach(b=>b.onclick=()=>{const sec=song.sections.find(x=>x.id===b.dataset.lcaddl);if(!sec)return;sec.lines.push(swLine());SW.active={s:sec.id,l:sec.lines.length-1};SW.lcEdit={s:sec.id,l:sec.lines.length-1};swSave();swDraw();});
-  view.querySelectorAll("#lcv .lc-ln:not(.ed)").forEach(el=>el.onclick=()=>{if(SW.vrec)return;SW.active={s:el.dataset.s,l:+el.dataset.l};SW.lcEdit={s:el.dataset.s,l:+el.dataset.l};swDraw();});
+  view.querySelectorAll("#lcv .lc-ln:not(.ed)").forEach(el=>el.onclick=(e)=>{if(SW.vrec)return;const wk=e&&e.target&&e.target.closest&&e.target.closest("[data-k]");SW.lcSel=wk?+wk.dataset.k:null;SW.active={s:el.dataset.s,l:+el.dataset.l};SW.lcEdit={s:el.dataset.s,l:+el.dataset.l};swDraw();});
   const ed=view.querySelector("#lcv .lc-ln.ed");if(ed){const sec=song.sections.find(x=>x.id===ed.dataset.s),li=+ed.dataset.l,ls=swLinesOf(song,sec),inp=ed.querySelector(".lc-in");
     const upd=()=>{const t=inp.value.trim(),n=llSylN(t),c=swLcCount(song,n);ed.querySelector(".lc-pv").innerHTML=t?swLcSylHTML(song,sec,li,t):"";const cn=ed.querySelector(".lc-cnt");cn.className="lc-cnt "+c.cls;cn.textContent=t?c.txt:"";
-      const lb=ed.querySelector(".lc-lb b");if(lb){lb.className=c.cls;lb.textContent=c.txt;}};
+      const lb=ed.querySelector(".lc-lb b");if(lb){lb.className=c.cls;lb.textContent=c.txt;}tmDraw();};
+    const tmDraw=()=>{const box=ed.querySelector(".lc-tm"),t=inp.value,sy=swLineSyl(t);if(!box)return;let k=SW.lcSel;if(k!=null&&k>=sy.length)k=SW.lcSel=null;
+      if(!sy.length){box.innerHTML="";return;}
+      const m=k!=null?swMarkAt(t,k):null;
+      box.innerHTML=m?'<span class="w">“'+swEsc(m.x)+'”</span><span class="grp">Space before<button data-lctm="rest:-1" aria-label="Less space">−</button><i>'+m.rest+'</i><button data-lctm="rest:1" aria-label="More space">+</button></span><span class="grp">Hold<button data-lctm="hold:-1" aria-label="Shorter">−</button><i>'+m.hold+'</i><button data-lctm="hold:1" aria-label="Longer">+</button></span><button class="hr" data-lctm="hear" aria-label="Hear this line">▶</button>':'<span class="hint">Tap a word to hold it longer or add space before it</span>';
+      ed.querySelectorAll(".lc-pv span[data-k]").forEach(sp=>{sp.classList.toggle("sel",+sp.dataset.k===k);sp.onmousedown=e=>e.preventDefault();sp.ontouchstart=()=>{SW._lcKeep=true;};sp.onclick=()=>{SW._lcKeep=false;SW.lcSel=+sp.dataset.k;tmDraw();};});
+      box.querySelectorAll("button").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.ontouchstart=()=>{SW._lcKeep=true;};b.onclick=()=>{SW._lcKeep=false;const v=b.dataset.lctm;
+        if(v==="hear"){swStopPlay();unlockAudio();const ns=swLineNotes(song,sec.tag,li,inp.value),sp=ns.some(n=>n.step+n.len>swSteps());swPlaySecs([sec],{pick:(s2,l2)=>s2.id===sec.id&&(l2===li||(sp&&l2===li+1)),noLead:true});return;}
+        const [kind,d]=v.split(":");const nt=swMarkEdit(inp.value,SW.lcSel,kind,+d);if(nt===inp.value)return;inp.value=nt;ls[li].t=nt;swSave();upd();};});};
     inp.oninput=()=>{if(/[\r\n]/.test(inp.value))inp.value=inp.value.replace(/[\r\n]+/g," ");ls[li].t=inp.value;swSave();upd();};
+    tmDraw();
     inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(li===ls.length-1&&!swTarget(song,sec))ls.push(swLine());if(li+1<ls.length){SW.active={s:sec.id,l:li+1};SW.lcEdit={s:sec.id,l:li+1};}else SW.lcEdit=null;swSave();swDraw();}
       else if(e.key==="Escape"){SW.lcEdit=null;swDraw();}};
     inp.onblur=()=>{setTimeout(()=>{const a=document.activeElement;if(!SW.lcEdit||!ed.isConnected)return;if(a&&ed.contains(a))return;if(SW._lcKeep){SW._lcKeep=false;return;}SW.lcEdit=null;swDraw();},180);};
@@ -10200,7 +10221,7 @@ var HOWTO=[
  [/^🎭 Sing in a style/,"styles",["Each style teaches how that genre is sung — tone, phrasing and rhythm.","Pick a style, listen to the example, then sing it back."]],
  [/^🎶 Scale Runs/,"scaleruns",["Sing each run up and down, matching the notes you hear.","Breathe between runs; the next run starts on the note shown."]],
  [/^🎤 Karaoke/,"karaoke",["Pick a song and a singer, then tap <b>Start</b>. The words light up as you sing.","You're scored on pitch and timing; the leaderboard keeps every singer's best.","Cast to the TV for a party — the phone is your mic."]],
- [/Lyric Lab/,"lyriclab",["<b>Your own timing:</b> type <b>~</b> after a syllable to hold it a beat longer (<b>hold~~</b> holds two more), <b>_</b> for a one-beat rest, and a line of just <b>_</b> for a bar of music with no words. A line that runs long spills into the next one.","Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables land on beat 1 or 3 — the strong beats; the small numbers show the count.","<b>Words | Notes</b> switches to a piano roll: each syllable sits in its note — higher = higher pitch, longer = held longer.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
+ [/Lyric Lab/,"lyriclab",["<b>Your own timing:</b> tap a word, then <b>Hold +</b> to stretch it or <b>Space before +</b> for a beat of quiet before it. Or type <b>~</b> after a syllable to hold it a beat longer (<b>hold~~</b> holds two more), <b>_</b> for a one-beat rest, and a line of just <b>_</b> for a bar of music with no words. A line that runs long spills into the next one.","Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables land on beat 1 or 3 — the strong beats; the small numbers show the count.","<b>Words | Notes</b> switches to a piano roll: each syllable sits in its note — higher = higher pitch, longer = held longer.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
  [/^🎛️ Sampler/,"sampler",["Tap a pad to play its sound. Record, upload or slice your own sounds onto the pads.","Program a 16-step beat and save it as a kit."]],
  [/^🎙 Sound Catcher/,"soundcatcher",["Record any sound around you, trim it, add effects.","Save it as a sample for the Sampler and your songs."]],
  [/^🎛️ Studio/,"studio",["Put your song together: lay clips on the timeline, mix the levels, and bounce it.","Clips you make in the rest of the app show up here."]],

@@ -3280,6 +3280,44 @@ export async function run() {
     assert(how, "How it works explains ~ and _");
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
+  await S.test("REAL TAPS: Lyric Lab tap-to-hold (Jan 1 2027) — tap a line, tap a word, Hold + stretches it a beat, Space before + adds a beat of quiet before it, − takes it back; no typing marks", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
+    const s0 = song("th1", "Hold Test", ["slow down the river", "we keep on rolling home"], { bpm: 100, key: { root: 0, minor: false }, cad: "soul" }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "th1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Hold Test").first().click(); await pg.waitForTimeout(900); }
+    const base = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return swLineNotes(sg, sec.tag, 0, sec.lines[0].t).map((n) => ({ step: n.step, len: n.len })); });
+    await pg.locator('#lcv .lc-ln[data-l="0"] .lc-sy span[data-k="0"]').first().tap(); await pg.waitForTimeout(500);
+    assert(await pg.locator("#lcv .lc-ln.ed .lc-tm .w").count(), "tapping a word opens the line with that word picked");
+    const tapBtn = (v) => pg.locator('#lcv .lc-ln.ed [data-lctm="' + v + '"]').first().tap().then(() => pg.waitForTimeout(250));
+    await tapBtn("hold:1"); await tapBtn("hold:1");
+    let st = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { t: sec.lines[0].t, n: swLineNotes(sg, sec.tag, 0, sec.lines[0].t).map((n) => ({ step: n.step, len: n.len })), inp: document.querySelector("#lcv .lc-ln.ed .lc-in").value }; });
+    assert(st.n[0].len === base[0].len + 8 && st.n[1].step === base[1].step + 8, "Hold + twice stretches the first word two beats: " + JSON.stringify(st));
+    assert(st.inp === st.t, "the line box shows the same words");
+    await tapBtn("hold:-1");
+    st = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return swLineNotes(sg, sec.tag, 0, sec.lines[0].t)[0].len; });
+    assert(st === base[0].len + 4, "Hold − takes a beat back");
+    await pg.locator('#lcv .lc-ln.ed .lc-pv span[data-k="2"]').first().tap(); await pg.waitForTimeout(250);
+    assert(/the/.test(await pg.locator("#lcv .lc-ln.ed .lc-tm .w").innerText()), "tapping another word picks it");
+    await tapBtn("rest:1");
+    const r = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; return { t: sec.lines[0].t, n: swLineNotes(sg, sec.tag, 0, sec.lines[0].t).map((n) => n.step), syl: swLineSyl(sec.lines[0].t).length }; });
+    assert(r.syl === 5, "the marks never count as words: " + r.syl);
+    assert(r.n[2] - r.n[1] >= 4 + (base[2].step - base[1].step), "Space before + adds a beat of quiet before the word: " + JSON.stringify({ r, base }));
+    assert(/\d/.test(await pg.locator("#lcv .lc-ln.ed .lc-tm .grp i").first().innerText()), "shows how many beats");
+    await pg.screenshot({ path: "/tmp/aud/lc-taphold-390.png" });
+    await tapBtn("hear"); await pg.waitForTimeout(400);
+    assert(await pg.evaluate(() => !!SW.stopT), "▶ plays the line with the new timing");
+    await pg.evaluate(() => swStopPlay());
+    await tapBtn("rest:-1"); await tapBtn("rest:-1");
+    const back = await pg.evaluate(() => swSong().sections[0].lines[0].t);
+    assert(!/_/.test(back), "Space − all the way removes the space: " + back);
+    await pg.setViewportSize({ width: 844, height: 390 }); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-taphold-844.png" });
+    await pg.setViewportSize({ width: 1366, height: 768 }); await pg.waitForTimeout(300); await pg.screenshot({ path: "/tmp/aud/lc-taphold-1366.png" });
+    const ov = await pg.evaluate(() => [...document.querySelectorAll("#lcv .lc-tm *")].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
+    assert(!ov, "nothing runs off the right edge");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
   await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Words | Notes switches to a piano roll with each syllable in its note; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;
