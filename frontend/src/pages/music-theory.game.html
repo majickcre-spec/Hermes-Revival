@@ -4702,7 +4702,21 @@ function swScale(ns,S){const f=swSteps()/(S||16);return ns.map(n=>({midi:n.midi,
 /* Dec 19: swing — the off-beat 8ths (and 16ths) land late like a swung groove; ⚙ → Swing: Straight / Light / Medium / Heavy (triplet) */
 function swSwingNotes(ns,sw){if(!sw||!ns||!ns.length)return ns;const sh=ns.map(n=>{const f=((n.step%4)+4)%4;return Math.abs(f-2)<0.01?2*sw:(Math.abs(f-1)<0.01||Math.abs(f-3)<0.01)?sw:0;});
   return ns.map((n,i)=>{const nx=ns[i+1],cont=nx&&Math.abs(n.step+n.len-nx.step)<0.02,len=Math.max(0.3,n.len+(cont?sh[i+1]-sh[i]:0));return Object.assign({},n,{step:+(n.step+sh[i]).toFixed(3),len:+len.toFixed(3)});});}
-function swLineNotes(song,tag,li,text){const r=swLineNotesR(song,tag,li,text);return song&&song.swing?swSwingNotes(r,song.swing):r;}
+/* Jan 1 2027 — your own timing, typed in the lyric (Travis: "I can't make spaces or hold syllables; it puts everything on 8ths").
+   ~ after a syllable holds it one more beat (hold~~ = two more, hold~ing holds "hold"); _ is a one-beat rest; a line of only _ is an
+   instrumental bar. A line that runs past its bar spills into the next one, and the next line waits for it to finish. */
+function swMarkClean(t){return String(t||"").replace(/~/g,"").replace(/(^|\s)_+(?=\s|$)/g," ");}
+function swMarks(t){const out={hold:[],rest:[],any:false};let pend=0;String(t||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach(tok=>{
+    if(/^_+$/.test(tok)){pend+=tok.length;out.any=true;return;}
+    const cl=tok.replace(/~/g,""),n=sylSplit(cl).length,b0=out.hold.length;for(let k=0;k<n;k++){out.hold.push(0);out.rest.push(k?0:pend);}if(pend&&n)out.any=true;pend=0;
+    tok.replace(/~+/g,(run,p)=>{const pre=tok.slice(0,p).replace(/~/g,"");const k=/[a-z]/i.test(pre)?Math.min(n,Math.max(1,sylSplit(pre).length)):1;if(n){out.hold[b0+k-1]+=run.length;out.any=true;}return run;});});
+  return out;}
+function swSpillIn(song,tag,li){if(li<1)return 0;const sec=song.sections.find(x=>x.tag===tag&&!swTarget(song,x)&&x.lines[li]);const prev=sec&&sec.lines[li-1];if(!prev||!/[~_]/.test(prev.t||""))return 0;
+  const ns=swLineNotes(song,tag,li-1,prev.t);if(!ns.length)return 0;const end=Math.max.apply(null,ns.map(n=>n.step+n.len));return Math.max(0,Math.min(swSteps(),end-swSteps()));}
+function swApplyMarks(song,tag,li,text,r){if(!r.length)return r;const M=swMarks(text),cin=swSpillIn(song,tag,li);if(!M.any&&!cin)return r;
+  const B=4,out=[];let sh=cin?Math.max(0,cin-r[0].step):0;r.forEach((n,i)=>{sh+=(M.rest[i]||0)*B;const h=(M.hold[i]||0)*B,o=Object.assign({},n,{step:n.step+sh,len:n.len+h});if(h)o.held=true;sh+=h;out.push(o);});
+  return out;}
+function swLineNotes(song,tag,li,text){const r=swApplyMarks(song,tag,li,text,swLineNotesR(song,tag,li,swMarkClean(text)));return song&&song.swing?swSwingNotes(r,song.swing):r;}
 function swLineNotesR(song,tag,li,text){if(swCadKey(song)!=="mel"){const o=swCadNotes(song,tag,li,text),v0=(song&&song.vshift)||0;return v0?o.map(n=>Object.assign({},n,{midi:n.midi+v0})):o;}let ns=swLineNotes0(song,tag,li,text);if(!ns.length)return ns;const f=swFindLn(song,tag,li,text),steps=swSteps();
   let rr=null;if(f&&swHowL(f.sec,f.ln)==="rap"){rr=swRapRhythm(ns,f.ln);ns=rr||swRapFlow(ns);}
   const hold=(!rr&&f&&f.ln.hold)||{},prev=f&&li>0?f.sec.lines[li-1]:null,cin=prev&&swCarryOut(prev)?SW_CARRY:0;
@@ -5151,7 +5165,7 @@ function swWordStress(w,k){const c=(w||"").toLowerCase().replace(/[’]/g,"'").r
   if(!d){let p=0;if(/^(a|be|re|de|un|in|con|com|dis|ex|for|mis|pre|pro|per|sus|em|en)[^aeiouy]/.test(c))p=1;if(/(tion|sion|cian|ical|ity|ic)$/.test(c))p=Math.max(0,k-2);if(/(ee|eer|oon|ese|ique|ette)$/.test(c))p=k-1;p=Math.min(k-1,p);return Array.from({length:k},(_,i)=>i===p?1:0);}
   const a=d.split("").map(x=>x==="1"?1:x==="2"?0.5:0);if(a.length===k)return a;
   const pi=Math.max(0,a.indexOf(1)),p=Math.round(pi*(k-1)/Math.max(1,a.length-1));return Array.from({length:k},(_,i)=>i===p?1:0);}
-function swLineSyl(text){const out=[];(text||"").replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:(ps.length>1&&String(x).replace(/^-+|-+$/g,''))||x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
+function swLineSyl(text){const out=[];swMarkClean(text).replace(/\[[^\]]*\]/g," ").split(/\s+/).filter(Boolean).forEach((w,wi)=>{const ps=sylSplit(w),st=swWordStress(w,ps.length);ps.forEach((x,k)=>out.push({x:(ps.length>1&&String(x).replace(/^-+|-+$/g,''))||x,wi:wi,k:k,end:k===ps.length-1,s:st[k]||0}));});return out;}
 /* the rhythm for n syllables in a genre: fit = long notes and beats follow the words' stress; lock = the genre's own alternating pocket */
 /* Dec 19: place the words on the grid so stressed syllables land on beats 1 and 3 (then 2 and 4), weak syllables stay off them,
    and weak syllables flow on to the next note instead of being held — the best placement over every grid spot (dynamic programming) */
@@ -5269,7 +5283,7 @@ function swLcSylHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)retu
     const bad=nt&&n>1&&((s.s>=1&&!onb)||(cad&&song.cadLock&&strong&&s.s===0&&nt.len>=4));
     const sep=k===0?"":(s.k>0?'<span class="hy">-</span>':' ');
     h+=sep+'<span data-k="'+k+'" class="'+(nt?"":"over ")+(strong?"st ":onb?"wb ":"")+(bad?"bad":"")+'">'+swEsc(s.x)+(bt?'<i class="bc">'+bt.lab+'</i>':'')+'</span>';});
-  return h;}
+  return h+swSpillTag(ns.slice(0,n),swSteps());}
 /* Dec 20: Notes view — each line as a piano roll: every syllable written inside its note bar (height = pitch, width = how long it's held,
    left edge = where it lands; numbered beats across the top). Gold = lands on beat 1 or 3, same as the words view. */
 function swLcRollHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)return "";let ns=swLineNotes(song,sec.tag,li,t);if(!ns.length)ns=swPracNotes(song,sec,li,t);if(!ns.length)return "";
@@ -5277,9 +5291,10 @@ function swLcRollHTML(song,sec,li,t){const sy=swLineSyl(t),n=sy.length;if(!n)ret
   const pc=m=>((m%12)+12)%12,pct=x=>(100*x/steps).toFixed(3)+"%";let bg="",lab="",hd="",bars="";
   for(let m=lo;m<=hi;m++){const y=(hi-m)*RH,inK=SC.indexOf(pc(m-K.root))>=0;bg+='<div class="rw" style="top:'+y+'px;height:'+RH+'px;background:'+(inK?"rgba(255,255,255,.035)":"rgba(0,0,0,.22)")+'"></div>';if(ms.indexOf(m)>=0)lab+='<b style="top:'+y+'px;height:'+RH+'px">'+N[pc(m)]+(Math.floor(m/12)-1)+'</b>';}
   for(let st=0;st<steps;st+=2){const isB=st%4===0;if(isB||steps<=16)bg+='<div class="bl'+(st%16===0?' bar':isB?'':' hf')+'" style="left:'+pct(st)+'"></div>';if(isB)hd+='<span class="'+((st/4)%2===0?'s':'')+'" style="left:'+pct(st)+'">'+((st/4)%4+1)+'</span>';else if(steps<=16)hd+='<span class="h" style="left:'+pct(st)+'">+</span>';}
-  sy.forEach((s,k)=>{const nt=ns[k];if(!nt)return;const bt=swLcBeat(nt.step),strong=bt.k==="s",onb=bt.k!=="o",bad=n>1&&((s.s>=1&&!onb)||(cad&&song.cadLock&&strong&&s.s===0&&nt.len>=4));
+  sy.forEach((s,k)=>{const nt=ns[k];if(!nt||nt.step>=steps)return;const bt=swLcBeat(nt.step),strong=bt.k==="s",onb=bt.k!=="o",bad=n>1&&((s.s>=1&&!onb)||(cad&&song.cadLock&&strong&&s.s===0&&nt.len>=4));
     bars+='<div data-k="'+k+'" class="nb'+(strong?' st':'')+(bad?' bad':'')+'" style="left:'+pct(nt.step)+';width:calc('+pct(Math.max(0.5,Math.min(nt.len,steps-nt.step)))+' - 2px);top:'+((hi-nt.midi)*RH+1)+'px;height:'+(RH-2)+'px" title="'+swEsc(s.x)+' · '+N[pc(nt.midi)]+(Math.floor(nt.midi/12)-1)+' · beat '+bt.lab+'">'+swEsc((s.k>0?"-":"")+s.x)+'</div>';});
-  return '<div class="lc-sy lc-roll"><div class="lc-rk"></div><div class="lc-ra"><div class="lc-rh">'+hd+'</div><div class="lc-rg" style="height:'+H+'px">'+bg+bars+'</div></div><div class="lc-rl" style="height:'+H+'px">'+lab+'</div></div>';}
+  return '<div class="lc-sy lc-roll"><div class="lc-rk"></div><div class="lc-ra"><div class="lc-rh">'+hd+'</div><div class="lc-rg" style="height:'+H+'px">'+bg+bars+'</div></div><div class="lc-rl" style="height:'+H+'px">'+lab+'</div></div>'+swSpillTag(ns.slice(0,n),steps);}
+function swSpillTag(ns,steps){return ns.some(x=>x.step+x.len>steps+0.01)?'<div class="lc-spill" style="font:600 12px system-ui;color:#f4b740;margin-top:4px">→ runs into the next line</div>':'';}
 /* Dec 20: every beat of the bar under the line label — 1 & 2 & 3 & 4 & — lit where a syllable starts (gold on 1 and 3), so the empty downbeat shows too */
 function swLcRuler(song,sec,li,t){let ns=swLineNotes(song,sec.tag,li,t);if(!ns.length)ns=swPracNotes(song,sec,li,t);if(!ns.length)return "";const steps=swSteps(),n=llSylN(t),on=new Set();ns.slice(0,n).forEach(x=>on.add(Math.floor((x.step+0.35)/2)));
   let h="";for(let c=0;c<steps/2;c++){const beat=c%2===0,b=(Math.floor(c/2)%4)+1,lit=on.has(c),strong=beat&&b%2===1;h+='<i class="'+(beat?'b ':'')+(lit?'on ':'')+(lit&&strong?'s':'')+'">'+(beat?b:'&amp;')+'</i>';}
@@ -5287,7 +5302,7 @@ function swLcRuler(song,sec,li,t){let ns=swLineNotes(song,sec.tag,li,t);if(!ns.l
 function swLcCount(song,n){const r=swLcRange(song);return {cls:n>r[1]?"lg":n<r[0]?"sh":"ok",txt:n+" syl"+(n>r[1]?" · long":"")};}
 function swLcPartner(song,sec,li){const sch=swScheme(song,sec);if(!sch||sch==="free")return null;const L=sch.length,blk=Math.floor(li/L),me=sch[li%L];for(let j=blk*L;j<li;j++)if(sch[j%L]===me)return j;return null;}
 function swLcLast(t){const w=(t||"").trim().split(/\s+/).filter(Boolean);return w.length?w[w.length-1].toLowerCase().replace(/[^a-z']/g,""):"";}
-function swLcLine(song,sec,li,ln,gi,ed,lk){const t=(ln.t||"").trim(),sch=swScheme(song,sec),let_=sch&&sch!=="free"?sch[li%sch.length]:"",n=llSylN(t),c=swLcCount(song,n),key=sec.id+":"+li;
+function swLcLine(song,sec,li,ln,gi,ed,lk){const t=(ln.t||"").trim(),sch=swScheme(song,sec),let_=sch&&sch!=="free"?sch[li%sch.length]:"",n=llSylN(t),c=/^[_\s]+$/.test(t)?{cls:"ok",txt:"🎵 music only"}:swLcCount(song,n),key=sec.id+":"+li;
   const lb='<div class="lc-lb">'+(let_?'<span class="rl">'+let_+'</span>':'')+'bar '+(gi*swBars()+1)+(t?' · <b class="'+c.cls+'">'+c.txt+'</b>':'')+(lk&&lk.has(key)?' · 🔁':'')+(swLineTakes(song,swTT(song,sec),li).length?' · 🎤 take':'')+'</div>';
   if(!ed){const roll=t&&swData().lcNotes?swLcRollHTML(song,sec,li,t):"";return '<div class="sw-line lc-ln'+(lk&&lk.has(key)?' lp':'')+'" data-s="'+sec.id+'" data-l="'+li+'">'+lb+(t&&!roll?swLcRuler(song,sec,li,t):'')+(roll||'<div class="lc-sy'+(t?'':' lc-empty')+'">'+(t?swLcSylHTML(song,sec,li,t):'tap to write')+'</div>')+'</div>';}
   const pj=swLcPartner(song,sec,li),pw=pj!=null?swLcLast((swLinesOf(song,sec)[pj]||{}).t):"";
@@ -7068,7 +7083,7 @@ function sylSplit(word){var core=(word||"").toLowerCase().replace(/[^a-z']/g,"")
     if(c<=(cuts.length?cuts[cuts.length-1]:0)||c>=core.length)c=Math.min(core.length-1,Math.max((cuts.length?cuts[cuts.length-1]:0)+1,e));cuts.push(c);}
   var parts=[],prev=0;cuts.forEach(function(c){parts.push(word.slice(prev,c));prev=c;});parts.push(word.slice(prev));parts=parts.filter(function(x){return x;});
   return parts.length===n?parts:(function(){var idxs=[],r2=/[aeiouy]+/g,mm;while((mm=r2.exec(core)))idxs.push(mm.index+mm[0].length);var cs=idxs.slice(0,Math.min(n-1,idxs.length)),ps=[],pv=0;cs.forEach(function(c){ps.push(word.slice(pv,c));pv=c;});ps.push(word.slice(pv));return ps.filter(function(x){return x;});})();}
-function lyricSyllables(text){var out=[];(text||"").replace(/\n/g," ").split(/\s+/).filter(Boolean).forEach(function(w){sylSplit(w).forEach(function(s){out.push(s);});});return out;}
+function lyricSyllables(text){var out=[];swMarkClean(text).replace(/\n/g," ").split(/\s+/).filter(Boolean).forEach(function(w){sylSplit(w).forEach(function(s){out.push(s);});});return out;}
 function noteValName(steps){var b=steps/4;if(b>=3.5)return "whole";if(b>=2.5)return "dotted half";if(b>=1.75)return "half";if(b>=1.25)return "dotted ♩";if(b>=0.875)return "quarter";if(b>=0.6)return "dotted ♪";if(b>=0.45)return "eighth";return "16th";}
 function melNote(midi,t,dur,voice){var f=midiToFreq(midi);if(voice!=="piano"&&SF.folder[voice]){if(!sfInstReady(voice))sfLoadInst(voice);if(sfPlayKey(voice,midi,t,dur,0.95))return;voice="keys";}if(voice==="piano"){playTone(f,t,dur);}else if(voice==="voice"){playSustain(f,t,dur,0.9);}else{try{var a=ac();prVoice(a,pianoMaster(a),a.currentTime+t,midi,dur,voice,100);}catch(e){playTone(f,t,dur);}}}
 function playSeqV(notes,beats,bpm,voice){var spb=60/(bpm||96),t=0;for(var i=0;i<notes.length;i++){var b=(beats&&beats[i])?beats[i]:1;melNote(notes[i],t,Math.max(0.12,b*spb*0.9),voice||"piano");t+=b*spb;}}
@@ -10185,7 +10200,7 @@ var HOWTO=[
  [/^🎭 Sing in a style/,"styles",["Each style teaches how that genre is sung — tone, phrasing and rhythm.","Pick a style, listen to the example, then sing it back."]],
  [/^🎶 Scale Runs/,"scaleruns",["Sing each run up and down, matching the notes you hear.","Breathe between runs; the next run starts on the note shown."]],
  [/^🎤 Karaoke/,"karaoke",["Pick a song and a singer, then tap <b>Start</b>. The words light up as you sing.","You're scored on pitch and timing; the leaderboard keeps every singer's best.","Cast to the TV for a party — the phone is your mic."]],
- [/Lyric Lab/,"lyriclab",["Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables land on beat 1 or 3 — the strong beats; the small numbers show the count.","<b>Words | Notes</b> switches to a piano roll: each syllable sits in its note — higher = higher pitch, longer = held longer.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
+ [/Lyric Lab/,"lyriclab",["<b>Your own timing:</b> type <b>~</b> after a syllable to hold it a beat longer (<b>hold~~</b> holds two more), <b>_</b> for a one-beat rest, and a line of just <b>_</b> for a bar of music with no words. A line that runs long spills into the next one.","Pick a genre tab to hear your words in its rhythm. <b>Amber</b> syllables land on beat 1 or 3 — the strong beats; the small numbers show the count.","<b>Words | Notes</b> switches to a piano roll: each syllable sits in its note — higher = higher pitch, longer = held longer.","Tap any line to write or change it. <b>▶</b> plays your lines with the beat, <b>🔁</b> loops a line or section, <b>●</b> records you.","Everything else — melody, chords, your backing track, the vocal coach — is under <b>⚙</b>."]],
  [/^🎛️ Sampler/,"sampler",["Tap a pad to play its sound. Record, upload or slice your own sounds onto the pads.","Program a 16-step beat and save it as a kit."]],
  [/^🎙 Sound Catcher/,"soundcatcher",["Record any sound around you, trim it, add effects.","Save it as a sample for the Sampler and your songs."]],
  [/^🎛️ Studio/,"studio",["Put your song together: lay clips on the timeline, mix the levels, and bounce it.","Clips you make in the rest of the app show up here."]],

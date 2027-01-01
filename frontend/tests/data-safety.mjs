@@ -3256,6 +3256,30 @@ export async function run() {
     assert(!errs.length, errs.join(" | ")); await ctx.close();
   });
 
+  await S.test("REAL TAPS: Lyric Lab your own timing (Jan 1 2027) — on a genre tab, ~ holds a syllable a beat longer, _ rests a beat, a line of just _ is a music-only bar, and a long line spills into the next bar with the next line waiting for it", async () => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
+    const s0 = song("tm1", "Timing Test", ["slow down the river", "slow~ down the river~~~", "_", "we keep on rolling home", "we _ keep on rolling home"], { bpm: 100, key: { root: 0, minor: false }, cad: "soul" }); delete s0.view;
+    const pg = await profilePage(ctx, url, { [SWKEY]: { v: 2, songs: [s0], cur: "tm1" } }); pg.on("pageerror", (e) => errs.push(e.message));
+    const q = pg.locator("#homeSearch"); await q.click(); await pg.keyboard.type("Lyric Lab"); await pg.waitForTimeout(400);
+    await pg.locator("#searchResults .card:visible").filter({ has: pg.locator("h3", { hasText: /^Lyric Lab$/ }) }).first().click(); await pg.waitForTimeout(1200);
+    if (!(await pg.locator("#lcv").count())) { await pg.getByText("Timing Test").first().click(); await pg.waitForTimeout(900); }
+    const r = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0], N = (li) => swLineNotes(sg, sec.tag, li, sec.lines[li].t); return { s0: swLineSyl(sec.lines[0].t).map((x) => x.x).join(" "), steps: swSteps(), a: N(0), b: N(1), c: N(2), d: N(3), e: N(4), syl: swLineSyl(sec.lines[1].t).map((x) => x.x) }; });
+    const swl0 = r.s0; assert(r.syl.join(" ") === swl0, "the marks aren't sung as words: " + r.syl.join(" "));
+    assert(r.b.length === r.a.length, "same number of notes with or without marks");
+    assert(r.b[0].len === r.a[0].len + 4, "slow~ holds a beat longer: " + r.a[0].len + " → " + r.b[0].len);
+    assert(r.b[1].step === r.a[1].step + 4, "the next word waits for the hold");
+    assert(r.b[r.b.length-1].len === r.a[r.a.length-1].len + 12 && r.b[r.b.length-1].step + r.b[r.b.length-1].len > r.steps, "the last syllable holds 3 more beats and runs past the bar");
+    assert(r.c.length === 0, "a line of just _ has no sung notes (music only)");
+    assert(r.e[1].step === r.d[1].step + 4 && r.e[0].step === r.d[0].step, "_ rests one beat before the next word");
+    const spill = await pg.evaluate(() => { const sg = swSong(), sec = sg.sections[0]; sec.lines.splice(2, 1); swSave(); const a = swLineNotes(sg, sec.tag, 1, sec.lines[1].t), b = swLineNotes(sg, sec.tag, 2, sec.lines[2].t), end = Math.max(...a.map((n) => n.step + n.len)) - swSteps(); sec.lines.splice(2, 0, { t: "_" }); swSave(); return { end, start: b[0].step }; });
+    assert(spill.start >= spill.end, "the next line starts after the spilled hold ends: " + JSON.stringify(spill));
+    await pg.locator(".lc-vw button").filter({ hasText: /Notes/ }).first().click().catch(() => {}); await pg.waitForTimeout(500);
+    assert(await pg.locator("#lcv .lc-spill").count() >= 1, "the spilling line says it runs into the next line");
+    await pg.locator("#lcv .lc-spill").first().scrollIntoViewIfNeeded(); await pg.screenshot({ path: "/tmp/aud/lc-timing-390.png" }); await pg.locator(".lc-vw button").filter({ hasText: /Words/ }).first().click().catch(() => {}); await pg.waitForTimeout(400); await pg.screenshot({ path: "/tmp/aud/lc-timing-words-390.png" }); await pg.setViewportSize({ width: 1366, height: 768 }); await pg.waitForTimeout(400); await pg.screenshot({ path: "/tmp/aud/lc-timing-1366.png" });
+    const how = await pg.evaluate(() => document.body.innerHTML.includes("Your own timing"));
+    assert(how, "How it works explains ~ and _");
+    assert(!errs.length, errs.join(" | ")); await ctx.close();
+  });
   await S.test("REAL TAPS: Lyric Lab clean view (Dec 19) — a song opens in the clean screen: genre tabs, one player row (▶ 🔁 ● ⚙), big syllable lines — amber on beats 1 and 3, a beat count under every syllable — and A/B rhyme letters; tap a line to edit just it (live split, count, rhyme with …), Enter moves on, edits are saved and kept after reload; Words | Notes switches to a piano roll with each syllable in its note; Soulful puts RIGHT on beat 3 and WRONG on beat 4, weak words off the strong beats; words split like hold-ing / ev-ery; Melodic house stretches lines over 2 bars at a quarter-note pace and resolves; Lock the rhythm underlines a fighting word; 🔁 chooses a loop length (1, 2, 4 lines, section, off); ⚙ Swing pushes off-beats late; a line with a take says 🎤 and 🗑 deletes it; ✨ Ideas / 🎯 Fit the beat offer lines to Use and Undo; ▶ lights the syllables gold; ⚙ → All tools opens the full view and Clean view comes back; nothing else in the song changes", async () => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const errs = [];
     const s0 = song("cv1", "Ups and Downs", ["I've been holding on", "I've been right and wrong", "and every time I rise", "call me dough phenom"], { bpm: 120, key: { root: 9, minor: true }, rhyme: { Verse: "AABA" }, mel: {}, takes: { Verse: 1 }, takeMeta: { x: { at: { 0: 1 } }, "cv1:Verse": { at: { 0: 0.5 }, bpm: 120 } } }); delete s0.view;
